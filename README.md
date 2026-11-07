@@ -56,10 +56,11 @@ pnpm gen:api     # 由 ../cc-team-go/contracts/openapi/openapi.yaml 生成 src/a
 ```
 src/
   app/          路由、QueryClient、可见性钩子
-  api/          client.ts（fetch/CSRF/mock 回退）、endpoints.ts（按 OpenAPI 封装）、
-                types.ts（手写业务类型）、settings-model.ts（配置↔设置视图模型）、
+  api/          client.ts（fetch/CSRF/mock 回退）、endpoints.ts（按 OpenAPI + 实际实现封装）、
+                adapters.ts（实际响应→视图模型）、types.ts（手写业务类型）、
+                settings-model.ts（配置↔设置视图模型）、
                 generated/（openapi-typescript 生成，禁止手改）、mock/
-  stores/       session（登录探针 /api/settings）、ui（toast）
+  stores/       session（登录探针 /api/session）、ui（toast）
   components/   layout/（AppShell）、charts/（ChartCanvas：按需注册、destroy 重建、隐藏恢复）、ui/
   views/        login / dashboard（15 工作区）/ settings（12 视图）/ my-usage（10 section）/
                 setup / errors
@@ -95,4 +96,7 @@ VITE_USE_MOCK=1 pnpm e2e
 
 - `src/api/generated/schema.d.ts` 由 `pnpm gen:api` 生成；`src/api/endpoints.ts` 的路径、方法、请求体以 `../cc-team-go/contracts/openapi/openapi.yaml` 为准。
 - 部分响应 schema 在契约中是宽松对象（`additionalProperties: true`），`src/api/types.ts` 保留了更具体的业务形状；契约升级后优先使用生成类型。
-- 后端尚未落地的运行时行为（如历史导出文件内容）以 mock 作为占位，不阻塞前端开发。
+- **实际 HTTP 行为与契约的差异**（如 `GET /api/session`、`/api/settings` 配置视图、plan-export/upstream/schedule 的响应包装、
+  成员 `/api/my-usage` 分区式载荷）统一在 `src/api/adapters.ts` 归一，并在
+  [`docs/CONTRACT-NOTES.md`](docs/CONTRACT-NOTES.md) 记录；后端改回契约形状时删除对应适配即可。
+- 后端尚未落地的运行时行为（如 `console-login` 501、历史导出文件内容）以 mock 作为占位，不阻塞前端开发。

@@ -97,12 +97,14 @@ export function statusTone(status?: string): string {
 
 /** 排行榜维度/窗口来自 types.ts 的常量，这里做一次容错包装。 */
 export function leaderboardUnit(dimension: string): string {
-  if (dimension === 'tokens' || dimension === 'weighted' || dimension === 'cache_hit')
-    return 'token'
-  if (dimension === 'points') return '点'
+  if (dimension === 'cacheRate') return '%'
   if (dimension === 'requests') return '次'
-  if (dimension === 'sessions') return '会话'
-  return '天'
+  return 'token'
+}
+
+/** 缓存命中率维度展示为百分比。 */
+export function leaderboardDisplay(dimension: string, value: number): string {
+  return dimension === 'cacheRate' ? value.toFixed(1) + '%' : String(Math.round(value))
 }
 
 /** 成员页「用量分析」筛选条件（与 MyUsageView 的 query 参数联动）。 */

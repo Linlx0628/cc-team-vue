@@ -31,7 +31,13 @@
       </div>
       <div v-if="previewResult" class="notice">
         <p>数据指纹：{{ sourceHash }}</p>
-        <p v-for="(count, key) in previewResult.counts" :key="key">{{ key }}：{{ count }} 条</p>
+        <p v-for="(value, key) in previewResult.summary" :key="key">
+          {{ key }}：{{ JSON.stringify(value) }}
+        </p>
+        <p v-if="previewResult.sourceProfiles?.length" class="small muted">
+          来源方案：
+          {{ previewResult.sourceProfiles.map((item) => item.suffix).join('、') }}
+        </p>
         <p v-for="warning in previewResult.warnings" :key="warning" class="warn-text">
           ⚠ {{ warning }}
         </p>
@@ -52,9 +58,9 @@
         </thead>
         <tbody>
           <tr v-for="item in cleanupItems" :key="`${item.user ?? ''}-${item.model ?? ''}`">
-            <td>{{ item.user ?? item.model ?? '—' }}</td>
+            <td>{{ item.user_name ?? item.user ?? item.model ?? '—' }}</td>
             <td>{{ item.rows ?? '—' }}</td>
-            <td>{{ item.oldest ?? '—' }}</td>
+            <td>{{ item.tokens !== undefined ? item.tokens + ' token' : (item.oldest ?? '—') }}</td>
             <td>{{ item.newest ?? '—' }}</td>
             <td>
               <button v-if="item.user" class="btn danger xs" @click="removeUser(item.user)">
@@ -124,12 +130,21 @@ const password = ref('')
 const clearPassword = ref('')
 const sourceHash = ref('')
 const previewResult = ref<DataImportPreview | null>(null)
+const importData = ref<unknown>(null)
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
 
 const cleanupQuery = useQuery({ queryKey: ['stats-cleanup'], queryFn: getStatsCleanup })
 const cleanupItems = ref<
-  { user?: string; model?: string; rows?: number; oldest?: string; newest?: string }[]
+  {
+    user?: string
+    user_name?: string
+    model?: string
+    rows?: number
+    tokens?: number
+    oldest?: string
+    newest?: string
+  }[]
 >([])
 void cleanupQuery
 import { watchEffect } from 'vue'
@@ -140,6 +155,7 @@ watchEffect(() => {
 async function preview(): Promise<void> {
   try {
     const data = JSON.parse(importText.value) as Record<string, unknown>
+    importData.value = data
     previewResult.value = await previewImport({ data })
     sourceHash.value = previewResult.value.sourceHash ?? ''
     message.value = '预览完成，确认后可应用'
@@ -153,8 +169,10 @@ async function preview(): Promise<void> {
 async function apply(): Promise<void> {
   try {
     await applyImport({
+      data: importData.value,
       sourceHash: sourceHash.value,
       mode: mode.value,
+      profileMap: {},
       password: password.value || undefined,
     })
     message.value = '数据导入已完成'

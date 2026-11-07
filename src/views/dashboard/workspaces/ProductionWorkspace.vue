@@ -6,9 +6,12 @@ import {
   getProductionAlerts,
   getProductionProjects,
   getProductionSummary,
+  getProductionUser,
   markProductionAlertsSeen,
+  productionReportUrl,
 } from '@/api/endpoints'
 import { usePageVisible } from '@/app/usePageVisible'
+import AppDialog from '@/components/ui/AppDialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import { useUiStore } from '@/stores/ui'
@@ -47,6 +50,40 @@ const projects = computed(() => projectsQuery.data.value?.rows ?? [])
 const unseenCount = computed(() => alerts.value.filter((alert) => !alert.seen).length)
 const totalLines = computed(() => rows.value.reduce((sum, row) => sum + (row.net_lines ?? 0), 0))
 const totalFiles = computed(() => rows.value.reduce((sum, row) => sum + (row.files ?? 0), 0))
+
+// ── 单用户产出下钻 ─────────────────────────────────────────────
+const drillKey = ref('')
+const drillOpen = ref(false)
+const drillQuery = useQuery({
+  queryKey: computed(() => ['production-user', drillKey.value]),
+  queryFn: () => getProductionUser(drillKey.value),
+  enabled: computed(() => drillOpen.value && Boolean(drillKey.value)),
+})
+const drill = computed(() => {
+  const raw = (drillQuery.data.value ?? {}) as Record<string, unknown>
+  const rows = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
+  return {
+    userName: String(raw.user_name ?? ''),
+    days: rows<Record<string, number | string>>(raw.days),
+    files: rows<Record<string, number | string>>(raw.files),
+    languages: rows<Record<string, number | string>>(raw.languages),
+    tools: rows<Record<string, number | string>>(raw.tools),
+  }
+})
+
+function openDrill(key: string, event: Event): void {
+  event.preventDefault()
+  drillKey.value = key
+  drillOpen.value = true
+}
+
+function reportHref(): string {
+  return productionReportUrl(range.value)
+}
+
+function downloadReport(): void {
+  window.open(reportHref(), '_blank', 'noopener')
+}
 
 async function markSeen(all = false): Promise<void> {
   try {
@@ -105,6 +142,8 @@ async function markSeen(all = false): Promise<void> {
               近 30 天
             </button>
           </div>
+          <a class="btn btn-sm" :href="reportHref()" target="_blank" rel="noreferrer">下载报告</a>
+          <button class="btn btn-sm" type="button" @click="downloadReport">下载 HTML</button>
           <button class="btn btn-sm" type="button" @click="summaryQuery.refetch()">刷新</button>
         </div>
       </header>
@@ -128,7 +167,9 @@ async function markSeen(all = false): Promise<void> {
           <tbody>
             <tr v-for="row in rows" :key="row.user_key">
               <td>
-                <strong>{{ row.user_name }}</strong>
+                <a class="link" href="#" @click="openDrill(row.user_key, $event)">
+                  <strong>{{ row.user_name }}</strong>
+                </a>
               </td>
               <td class="num mono-sm">{{ fmtNum(row.net_lines ?? 0) }}</td>
               <td class="num mono-sm">{{ fmtNum(row.files ?? 0) }}</td>
@@ -241,5 +282,81 @@ async function markSeen(all = false): Promise<void> {
         </div>
       </section>
     </div>
+
+    <AppDialog :open="drillOpen" title="成员产出明细" width="760px" @close="drillOpen = false">
+      <div v-if="drillQuery.isPending.value" class="skeleton" style="height: 120px" />
+      <div v-else-if="drillQuery.isError.value" class="notice bad">成员产出明细加载失败</div>
+      <div v-else class="stack">
+        <p class="small muted">{{ drill.userName || drillKey }} · 所选周期</p>
+        <div class="grid-2">
+          <div>
+            <h3 class="small">语言分布</h3>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>语言</th>
+                  <th class="num">文件</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in drill.languages" :key="String(item.ext ?? item.name)">
+                  <td class="mono-sm">{{ item.ext ?? item.name }}</td>
+                  <td class="num mono-sm">{{ fmtNum(Number(item.files ?? item.count ?? 0)) }}</td>
+                </tr>
+                <tr v-if="drill.languages.length === 0">
+                  <td colspan="2" class="muted small">暂无数据</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <h3 class="small">工具调用</h3>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>工具</th>
+                  <th class="num">调用</th>
+                  <th class="num">编辑</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in drill.tools" :key="String(item.tool)">
+                  <td class="mono-sm">{{ item.tool }}</td>
+                  <td class="num mono-sm">{{ fmtNum(Number(item.calls ?? 0)) }}</td>
+                  <td class="num mono-sm">{{ fmtNum(Number(item.file_edits ?? 0)) }}</td>
+                </tr>
+                <tr v-if="drill.tools.length === 0">
+                  <td colspan="3" class="muted small">暂无数据</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3 class="small">最近文件</h3>
+          <div class="table-wrap" style="max-height: 220px; overflow: auto">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>文件</th>
+                  <th class="num">新增</th>
+                  <th class="num">删除</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in drill.files.slice(0, 20)" :key="String(item.file_path)">
+                  <td class="mono-sm">{{ item.file_path }}</td>
+                  <td class="num mono-sm text-ok">+{{ fmtNum(Number(item.la ?? 0)) }}</td>
+                  <td class="num mono-sm text-bad">-{{ fmtNum(Number(item.ld ?? 0)) }}</td>
+                </tr>
+                <tr v-if="drill.files.length === 0">
+                  <td colspan="3" class="muted small">暂无文件数据</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </AppDialog>
   </div>
 </template>

@@ -93,7 +93,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 
-import { getMyUsage } from '@/api/endpoints'
+import { getMyUsage, getPreferredProfile, getQuotaRequestStatus } from '@/api/endpoints'
+import { adaptMyUsage } from '@/api/adapters'
 import { isMockActive, setMemberKey } from '@/api/client'
 import { MOCK_USERS } from '@/api/mock/data'
 import { useSessionStore } from '@/stores/session'
@@ -160,11 +161,12 @@ const usageQuery = useQuery({
   queryKey: ['my-usage', section, filters.start, filters.end, filters.profile, filters.protocol],
   queryFn: () =>
     getMyUsage({
+      section: section.value,
       start: filters.start,
       end: filters.end,
       profile: filters.profile,
       protocol: filters.protocol,
-      heatmap: 1,
+      heatmap: section.value === 'overview' ? 1 : 0,
     }),
   enabled: computed(() => Boolean(vk.value)),
   refetchInterval: computed(() => {
@@ -173,7 +175,37 @@ const usageQuery = useQuery({
   }),
 })
 
-const usage = computed(() => usageQuery.data.value)
+/** 概览/点数分区需要额外的点数、加量申请与偏好方案数据（后端分区返回）。 */
+const pointsQuery = useQuery({
+  queryKey: ['my-usage-points-extra'],
+  queryFn: () => getMyUsage({ section: 'points' }),
+  enabled: computed(() => Boolean(vk.value) && ['overview', 'points'].includes(section.value)),
+  staleTime: 30_000,
+})
+const quotaRequestQuery = useQuery({
+  queryKey: ['my-quota-request'],
+  queryFn: () => getQuotaRequestStatus(),
+  enabled: computed(() => Boolean(vk.value) && ['overview', 'points'].includes(section.value)),
+  staleTime: 30_000,
+})
+const preferredQuery = useQuery({
+  queryKey: ['my-preferred-profile'],
+  queryFn: () => getPreferredProfile(),
+  enabled: computed(() => Boolean(vk.value) && section.value === 'points'),
+  staleTime: 60_000,
+})
+
+const usage = computed(() => {
+  const raw = usageQuery.data.value
+  if (!raw) return undefined
+  // mock 后端直接返回完整视图模型，跳过真实后端的分区适配。
+  if (isMockActive()) return raw as unknown as ReturnType<typeof adaptMyUsage>
+  return adaptMyUsage(section.value, raw, {
+    points: pointsQuery.data.value,
+    quotaRequest: quotaRequestQuery.data.value,
+    preferred: preferredQuery.data.value,
+  })
+})
 const username = computed(() => usage.value?.username ?? session.username ?? '')
 
 watch(usageQuery.isError, (isError) => {
@@ -220,6 +252,9 @@ function changeKey(): void {
 
 function refetchUsage(): void {
   void usageQuery.refetch()
+  void pointsQuery.refetch()
+  void quotaRequestQuery.refetch()
+  void preferredQuery.refetch()
 }
 </script>
 

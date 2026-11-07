@@ -158,13 +158,13 @@ const exportBusy = ref(false)
 
 const periodsQuery = useQuery({
   queryKey: computed(() => ['export-periods', exportProfile.value]),
-  queryFn: () => getExportPeriods(exportProfile.value || 'all'),
-  enabled: computed(() => exportOpen.value),
+  queryFn: () => getExportPeriods(exportProfile.value),
+  enabled: computed(() => exportOpen.value && Boolean(exportProfile.value)),
 })
 
 const jobsQuery = useQuery({
   queryKey: computed(() => ['export-jobs', exportOpen.value]),
-  queryFn: getExportJobs,
+  queryFn: () => getExportJobs(),
   enabled: computed(() => exportOpen.value),
   refetchInterval: computed(() => (exportOpen.value ? 2500 : false)),
 })
@@ -190,9 +190,11 @@ async function submitExport(): Promise<void> {
     ui.toast('请选择周期', 'error')
     return
   }
+  const selected = exportPeriods.value.find((item) => item.value === exportPeriod.value)
+  const periodType = selected?.period ?? 'month'
   exportBusy.value = true
   try {
-    await startExport(exportProfile.value, exportPeriod.value)
+    await startExport(exportProfile.value, periodType, exportPeriod.value)
     ui.toast('导出任务已创建')
     await jobsQuery.refetch()
   } catch (error) {

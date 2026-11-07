@@ -14,11 +14,11 @@ defineProps<{ refreshTick: number }>()
 
 const { pageVisible } = usePageVisible()
 const granularity = ref<'second' | 'minute'>('minute')
-const windowMinutes = ref(60)
+const window = ref('30m')
 
 const query = useQuery({
-  queryKey: computed(() => ['concurrency', granularity.value, windowMinutes.value]),
-  queryFn: () => getConcurrency(granularity.value, windowMinutes.value),
+  queryKey: computed(() => ['concurrency', granularity.value, window.value]),
+  queryFn: () => getConcurrency(granularity.value, window.value),
   refetchInterval: computed(() =>
     pageVisible.value ? (granularity.value === 'second' ? 5_000 : 30_000) : false,
   ),
@@ -117,11 +117,13 @@ const chart = computed(() => ({
               分钟级
             </button>
           </div>
-          <select v-model.number="windowMinutes" class="select">
-            <option :value="15">近 15 分钟</option>
-            <option :value="60">近 1 小时</option>
-            <option :value="180">近 3 小时</option>
-            <option :value="720">近 12 小时</option>
+          <select v-model="window" class="select">
+            <option value="5m">近 5 分钟</option>
+            <option value="30m">近 30 分钟</option>
+            <option value="2h">近 2 小时</option>
+            <option value="today">今日</option>
+            <option value="7d">近 7 天</option>
+            <option value="30d">近 30 天</option>
           </select>
           <button class="btn btn-sm" type="button" @click="query.refetch()">刷新</button>
         </div>

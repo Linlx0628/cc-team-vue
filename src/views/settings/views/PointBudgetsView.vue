@@ -186,6 +186,7 @@ import {
 import { globalUserOptions } from '@/api/settings-model'
 import type { BudgetPeriod, PointSettings, SettingsView } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
+import { addDays, todayBJ } from '@/utils/time'
 
 const props = defineProps<{ view: SettingsView }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -329,7 +330,8 @@ async function grant(): Promise<void> {
     await grantPoints(
       grantUser.value,
       Number(grantPointsValue.value) || 0,
-      grantExpires.value || undefined,
+      // cc-team-go 要求 expiresAt 为必填的 YYYY-MM-DD，未填默认 30 天后。
+      grantExpires.value || addDays(todayBJ(), 30),
       grantNote.value,
     )
     ui.toast('点数已发放')
