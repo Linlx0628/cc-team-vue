@@ -480,8 +480,11 @@ export interface CodeReviewSettingsView {
 export interface CodeReviewComment {
   id: number | string
   path?: string
+  /** 旧版字段别名 */
+  file?: string
   line?: number
   body: string
+  message?: string
   severity?: string
   resolved?: boolean
   dismissed?: boolean
@@ -1051,6 +1054,8 @@ export interface NotificationItem {
   status?: 'draft' | 'published' | string
   publishedAt?: string | null
   createdBy?: string
+  /** 成员端是否已读 */
+  read?: boolean
 }
 
 export interface NotificationsResponse {
@@ -1329,6 +1334,9 @@ export interface LeaderboardResponse {
 
 export interface MyReviewRun extends CodeReviewRun {
   repoName?: string
+  /** 评审意见数 / 耗时（OpenAPI ReviewRun 与旧版字段并存） */
+  commentsCount?: number
+  elapsedMs?: number
 }
 
 export interface MyReviewResponse {
@@ -1336,6 +1344,18 @@ export interface MyReviewResponse {
   runs: MyReviewRun[]
   emailGate?: boolean
   note?: string
+}
+
+/** 成员通知偏好（POST /api/my-notify）。 */
+export interface MemberNotifyPrefs {
+  enabled?: boolean
+  email?: string
+  feishuWebhook?: string
+  dingtalkWebhook?: string
+  wecomWebhook?: string
+  serverchanSendKey?: string
+  barkServer?: string
+  barkDeviceKey?: string
 }
 
 export interface MyNotifyConfig {

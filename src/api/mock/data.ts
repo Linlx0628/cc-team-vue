@@ -1482,17 +1482,18 @@ export function buildNotifications(): NotificationItem[] {
 }
 
 export function buildSchedule(config: AppConfig): ScheduleResponse {
+  const protocolState = (protocol: 'anthropic' | 'responses') => ({
+    groups: config.scheduleGroups?.[protocol] ?? {},
+    rules: config.scheduleRules?.[protocol] ?? [],
+    override: config.scheduleOverride?.[protocol] ?? null,
+    activeGroup: protocol === 'anthropic' ? 'Anthropic 默认组' : 'OpenAI 默认组',
+    inPeak: false,
+  })
   return {
-    groups: config.scheduleGroups,
-    rules: config.scheduleRules,
-    override: config.scheduleOverride,
-    active: { anthropic: 'Anthropic 默认组', responses: 'OpenAI 默认组' },
-    profiles: MOCK_PROFILES.map((p) => ({
-      name: p.display,
-      suffix: p.suffix,
-      protocol: p.protocol,
-      isDefault: config.profiles[p.name]?.isDefault,
-    })),
+    protocols: {
+      anthropic: protocolState('anthropic'),
+      responses: protocolState('responses'),
+    },
   }
 }
 

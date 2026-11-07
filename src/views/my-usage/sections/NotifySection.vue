@@ -1,0 +1,226 @@
+<template>
+  <section class="section">
+    <div class="grid-2">
+      <article class="card">
+        <header class="card-head">
+          <div>
+            <h2>通知偏好</h2>
+            <p class="muted">告警与日报会按以下渠道推送，邮箱用于代码评审通知</p>
+          </div>
+          <label class="check-line"
+            ><input v-model="form.enabled" type="checkbox" /> 启用通知</label
+          >
+        </header>
+        <label class="field">
+          <span>邮箱</span>
+          <input
+            v-model.trim="form.email"
+            class="input"
+            type="email"
+            placeholder="name@example.com"
+          />
+        </label>
+        <label class="field">
+          <span>飞书 Webhook</span>
+          <input
+            v-model.trim="form.feishuWebhook"
+            class="input"
+            placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…"
+          />
+        </label>
+        <label class="field">
+          <span>钉钉 Webhook</span>
+          <input v-model.trim="form.dingtalkWebhook" class="input" />
+        </label>
+        <label class="field">
+          <span>企业微信 Webhook</span>
+          <input v-model.trim="form.wecomWebhook" class="input" />
+        </label>
+        <label class="field">
+          <span>Server 酱 SendKey</span>
+          <input v-model.trim="form.serverchanSendKey" class="input" />
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>Bark Server</span>
+            <input v-model.trim="form.barkServer" class="input" />
+          </label>
+          <label class="field">
+            <span>Bark Device Key</span>
+            <input v-model.trim="form.barkDeviceKey" class="input" />
+          </label>
+        </div>
+        <div class="toolbar">
+          <button class="btn primary" :disabled="busy" @click="save">保存通知偏好</button>
+          <button class="btn ghost sm" :disabled="busy" @click="test('feishu')">测试飞书</button>
+          <button class="btn ghost sm" :disabled="busy" @click="test('email')">测试邮箱</button>
+        </div>
+        <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
+      </article>
+
+      <article class="card">
+        <header class="card-head">
+          <div>
+            <h2>站内通知</h2>
+            <p class="muted">管理员发布的通知与个人消息</p>
+          </div>
+          <div class="toolbar">
+            <span v-if="unread" class="badge warn">{{ unread }} 未读</span>
+            <button class="btn ghost sm" :disabled="!unread || busy" @click="readAll">
+              全部已读
+            </button>
+          </div>
+        </header>
+        <ul class="notify-list">
+          <li
+            v-for="item in notifications"
+            :key="item.id"
+            class="notify-item"
+            :class="{ unread: !item.read }"
+          >
+            <div class="row-between">
+              <strong>{{ item.title }}</strong>
+              <span class="muted mono">{{ bjClock(item.createdAt ?? '') }}</span>
+            </div>
+            <p class="notify-body">{{ item.content ?? item.body }}</p>
+            <button v-if="!item.read" class="btn ghost xs" @click="readOne(item.id)">
+              标为已读
+            </button>
+          </li>
+          <li v-if="notifications.length === 0" class="muted">暂无站内通知</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+
+import type { MemberNotifyPrefs, NotificationItem } from '@/api/types'
+import {
+  getMyNotifications,
+  getMyNotify,
+  readMyNotifications,
+  saveMyNotify,
+  testMyNotify,
+} from '@/api/endpoints'
+import { bjClock } from '@/utils/time'
+import { usePageVisible } from '@/app/usePageVisible'
+
+const queryClient = useQueryClient()
+const { pageVisible } = usePageVisible()
+
+const notifyQuery = useQuery({ queryKey: ['my-notify'], queryFn: getMyNotify })
+const notifyListQuery = useQuery({
+  queryKey: ['my-notifications'],
+  queryFn: () => getMyNotifications(false),
+  refetchInterval: computed(() => (pageVisible.value ? 60_000 : false)),
+})
+
+const form = reactive<MemberNotifyPrefs>({
+  enabled: true,
+  email: '',
+  feishuWebhook: '',
+  dingtalkWebhook: '',
+  wecomWebhook: '',
+  serverchanSendKey: '',
+  barkServer: '',
+  barkDeviceKey: '',
+})
+
+const busy = ref(false)
+const message = ref('')
+const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
+
+const notifications = computed<NotificationItem[]>(() => notifyListQuery.data.value?.items ?? [])
+const unread = computed(
+  () =>
+    notifyListQuery.data.value?.unread ?? notifications.value.filter((item) => !item.read).length,
+)
+
+function hydrate(): void {
+  const data = notifyQuery.data.value
+  if (!data) return
+  form.enabled = data.enabled ?? true
+  form.email = String(data.email ?? '')
+  form.feishuWebhook = String(data.feishuWebhook ?? '')
+  form.dingtalkWebhook = String(data.dingtalkWebhook ?? '')
+  form.wecomWebhook = String(data.wecomWebhook ?? '')
+  form.serverchanSendKey = String(data.serverchanSendKey ?? '')
+  form.barkServer = String(data.barkServer ?? '')
+  form.barkDeviceKey = String(data.barkDeviceKey ?? '')
+}
+watch(notifyQuery.data, hydrate, { immediate: true })
+
+async function refresh(): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: ['my-notify'] })
+  await queryClient.invalidateQueries({ queryKey: ['my-notifications'] })
+  hydrate()
+}
+
+async function save(): Promise<void> {
+  busy.value = true
+  try {
+    await saveMyNotify({ ...form })
+    message.value = '通知偏好已保存'
+    messageTone.value = 'ok'
+    await refresh()
+  } catch (err) {
+    message.value = (err as Error).message
+    messageTone.value = 'bad'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function test(channel: string): Promise<void> {
+  busy.value = true
+  try {
+    const result = await testMyNotify(channel)
+    message.value = result.message ?? (result.ok ? '测试消息已发送' : '测试失败')
+    messageTone.value = result.ok ? 'ok' : 'bad'
+  } catch (err) {
+    message.value = (err as Error).message
+    messageTone.value = 'bad'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function readAll(): Promise<void> {
+  await readMyNotifications({ all: true })
+  await queryClient.invalidateQueries({ queryKey: ['my-notifications'] })
+}
+
+async function readOne(id: number | string): Promise<void> {
+  await readMyNotifications({ ids: [id] })
+  await queryClient.invalidateQueries({ queryKey: ['my-notifications'] })
+}
+</script>
+
+<style scoped>
+.notify-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.notify-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.notify-item.unread {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.notify-body {
+  white-space: pre-wrap;
+  font-size: 13px;
+  margin: 6px 0;
+}
+</style>

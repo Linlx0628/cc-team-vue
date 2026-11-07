@@ -148,6 +148,16 @@ function errorFrom(response: RawResponse): ApiError {
   return new ApiError(response.status, code, message)
 }
 
+/** 成员面路径：/api/my-*、签到、加量申请、排行榜。 */
+function isMemberPath(path: string): boolean {
+  return (
+    path.startsWith('/api/my') ||
+    path === '/api/checkin' ||
+    path.startsWith('/api/quota-request') ||
+    path.startsWith('/api/leaderboard')
+  )
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -157,6 +167,10 @@ async function request<T>(
   const headers = new Headers(extraHeaders)
   headers.set('Accept', 'application/json')
   if (body !== undefined) headers.set('Content-Type', 'application/json')
+  // 成员面接口用虚拟 Key 走 Bearer 鉴权（管理员面继续用 HttpOnly cookie）。
+  if (memberKey && !headers.has('Authorization') && isMemberPath(path)) {
+    headers.set('Authorization', `Bearer ${memberKey}`)
+  }
   if (method !== 'GET' && method !== 'HEAD') {
     const token = csrfToken()
     if (token) headers.set('X-CSRF-Token', token)
@@ -180,9 +194,9 @@ async function request<T>(
   }
 
   if (response.status === 401) {
-    const isMemberPath =
-      path.startsWith('/api/my') || path === '/api/checkin' || path.startsWith('/api/quota-request')
-    if (!isMemberPath && path !== '/api/login' && !path.startsWith('/api/setup')) onUnauthorized?.()
+    if (!isMemberPath(path) && path !== '/api/login' && !path.startsWith('/api/setup')) {
+      onUnauthorized?.()
+    }
   }
   if (response.status < 200 || response.status >= 300) throw errorFrom(response)
   if (response.status === 204) return undefined as T
