@@ -4,7 +4,23 @@
  * 宽松响应用手写类型（types.ts），结构明确的响应可用生成类型。
  */
 
+import { isMockActive } from './client'
 import { apiDelete, apiGet, apiGetQuiet, apiPost, apiPut, apiText } from './client'
+import {
+  adaptAdminSettings,
+  adaptConcurrency,
+  adaptLeaderboard,
+  adaptMyActivity,
+  adaptMyNotify,
+  adaptMyRequests,
+  adaptMyReview,
+  adaptPlanExportJobs,
+  adaptPlanExportPeriods,
+  adaptPointBudgets,
+  adaptScheduleResponse,
+  adaptSessions,
+  adaptUpstreamQuota,
+} from './adapters'
 import type {
   AppConfig,
   AuditLogResponse,
@@ -23,7 +39,6 @@ import type {
   MyNotifyConfig,
   MyRequestsResponse,
   MyReviewResponse,
-  MyUsageResponse,
   NotificationItem,
   NotificationsResponse,
   OkResult,
@@ -65,12 +80,26 @@ export function logout(): Promise<OkResult> {
   return apiPost<OkResult>('/api/logout')
 }
 
+export interface SessionProbe {
+  authenticated?: boolean
+  username?: string
+  authDisabled?: boolean
+}
+
 /**
- * 会话探测：OpenAPI 未提供 /api/session，用管理员专属的 GET /api/settings 判定。
- * 200 = 已登录；401 = 未登录（由调用方处理）。
+ * 会话探测：cc-team-go 实际提供 GET /api/session（始终 200）。
+ * mock 模式没有该端点时退回 GET /api/settings 判 401。
  */
-export function getSessionProbe(): Promise<SettingsView> {
-  return apiGetQuiet<SettingsView>('/api/settings')
+export function getSessionProbe(): Promise<SessionProbe> {
+  return apiGetQuiet<SessionProbe>('/api/session').catch((error) => {
+    if (isMockActive()) {
+      return apiGetQuiet<SessionProbe>('/api/settings').then(() => ({
+        authenticated: true,
+        username: 'admin',
+      }))
+    }
+    throw error
+  })
 }
 
 // ───────────────────────────── 统计看板 ─────────────────────────────
@@ -100,11 +129,17 @@ export function getUserHours(user: string, start: string, end: string): Promise<
   return apiGet<UserHoursResponse>(`/api/user-hours${qs({ user, start, end })}`)
 }
 
+/**
+ * 并发曲线。cc-team-go 的 window 只接受字符串窗口：
+ * today | 7d | 30d | 2h | 30m | 5m（其它值回退 5m），granularity second 会被强制成 minute。
+ */
 export function getConcurrency(
   granularity: 'second' | 'minute',
-  window = 0,
+  window = '5m',
 ): Promise<ConcurrencyResponse> {
-  return apiGet<ConcurrencyResponse>(`/api/concurrency${qs({ granularity, window })}`)
+  return apiGet(`/api/concurrency${qs({ granularity, window })}`).then((raw) =>
+    isMockActive() ? (raw as ConcurrencyResponse) : adaptConcurrency(raw),
+  )
 }
 
 export function clearErrors(): Promise<OkResult & { cleared: number }> {
@@ -114,7 +149,14 @@ export function clearErrors(): Promise<OkResult & { cleared: number }> {
 // ───────────────────────────── 上游额度 ─────────────────────────────
 
 export function getUpstreamQuota(ids?: string): Promise<UpstreamQuotaResponse> {
-  return apiGet<UpstreamQuotaResponse>(`/api/upstream-quota${qs({ ids })}`)
+  return apiGet(`/api/upstream-quota${qs({ ids })}`).then((raw) =>
+    isMockActive() ? (raw as UpstreamQuotaResponse) : adaptUpstreamQuota(raw),
+  )
+}
+
+/** GET /api/notifier：通知渠道配置（管理面）。 */
+export function getNotifier(): Promise<Record<string, unknown>> {
+  return apiGet('/api/notifier')
 }
 
 export function refreshUpstreamQuota(): Promise<OkResult> {
@@ -131,24 +173,28 @@ export function saveUpstreamConfig(config: Record<string, unknown>): Promise<OkR
 
 export function startConsoleLogin(
   id: string,
-): Promise<{ ok: boolean; state?: string; message?: string }> {
+): Promise<{ ok?: boolean; state?: string; message?: string }> {
   return apiPost('/api/upstream-quota/console-login/start', { id })
 }
 
+/** cc-team-go 暂未实现（501 not_implemented），调用方需优雅降级。 */
 export function pollConsoleLogin(
-  state: string,
-): Promise<{ ok?: boolean; state: string; message?: string }> {
-  return apiGet(`/api/upstream-quota/console-login/poll${qs({ state })}`)
+  id: string,
+  state?: string,
+): Promise<{ ok?: boolean; state?: string; message?: string }> {
+  return apiPost('/api/upstream-quota/console-login/poll', { id, state })
 }
 
 export function clearConsoleToken(id: string): Promise<OkResult> {
-  return apiPost('/api/upstream-quota/clear-console-token', { id })
+  return apiPost('/api/upstream-quota/console-login/clear', { id })
 }
 
 // ───────────────────────────── 点数预算 ─────────────────────────────
 
 export function getPointBudgets(): Promise<PointBudgetsResponse> {
-  return apiGet<PointBudgetsResponse>('/api/point-budgets')
+  return apiGet('/api/point-budgets').then((raw) =>
+    isMockActive() ? (raw as PointBudgetsResponse) : adaptPointBudgets(raw),
+  )
 }
 
 export function savePointBudget(key: string, budget: Record<string, unknown>): Promise<OkResult> {
@@ -223,8 +269,9 @@ export function getProductionCosts(): Promise<ProductionCostsResponse> {
   return apiGet<ProductionCostsResponse>('/api/production/costs')
 }
 
-export function getProductionReport(key?: string): Promise<Record<string, unknown>> {
-  return apiGet(`/api/production/report${qs({ key })}`)
+/** cc-team-go 的产出报告是 HTML 附件，用新窗口下载（cookie 鉴权）。 */
+export function productionReportUrl(range = '7d'): string {
+  return `/api/production/report${qs({ range })}`
 }
 
 export function getProductionUser(key: string): Promise<Record<string, unknown>> {
@@ -244,7 +291,9 @@ export function pruneProduction(days: number): Promise<OkResult> {
 }
 
 export function getSessions(range = '7d', user = ''): Promise<SessionsResponse> {
-  return apiGet<SessionsResponse>(`/api/sessions${qs({ range, user })}`)
+  return apiGet(`/api/sessions${qs({ range, user })}`).then((raw) =>
+    isMockActive() ? (raw as SessionsResponse) : adaptSessions(raw),
+  )
 }
 
 // ───────────────────────────── 代码评审 ─────────────────────────────
@@ -264,8 +313,9 @@ export function getReviewRun(id: string | number): Promise<{
   return apiGet(`/api/code-review/run${qs({ id })}`)
 }
 
-export function getReviewReport(id: string | number): Promise<CodeReviewReport> {
-  return apiGet<CodeReviewReport>(`/api/code-review/report${qs({ id })}`)
+/** 评审报告由后端直接渲染 HTML（text/html），用 apiText 取回后在新窗口打开。 */
+export function getReviewReport(id: string | number): Promise<string> {
+  return apiText(`/api/code-review/report${qs({ id })}`)
 }
 
 export function getReviewStandard(): Promise<{ standard?: string; ok?: boolean; error?: string }> {
@@ -347,7 +397,9 @@ export function notifyReview(id: string | number): Promise<OkResult> {
 // ───────────────────────────── 导出 / 方案分析 ─────────────────────────────
 
 export function getExportPeriods(profile: string): Promise<PlanExportPeriodsResponse> {
-  return apiGet<PlanExportPeriodsResponse>(`/api/plan-export/periods${qs({ profile })}`)
+  return apiGet(`/api/plan-export/periods${qs({ profile })}`).then((raw) =>
+    isMockActive() ? (raw as PlanExportPeriodsResponse) : adaptPlanExportPeriods(raw),
+  )
 }
 
 export function startExport(
@@ -358,8 +410,23 @@ export function startExport(
   return apiPost('/api/plan-export', { profile, period, value })
 }
 
-export function getExportJobs(): Promise<{ ok?: boolean; rows: PlanExportJob[]; total?: number }> {
-  return apiGet('/api/plan-export/jobs')
+export function getExportJobs(
+  page = 0,
+  pageSize = 10,
+): Promise<{
+  ok?: boolean
+  rows: PlanExportJob[]
+  total?: number
+}> {
+  return apiGet(`/api/plan-export/jobs${qs({ page, pageSize })}`).then((raw) =>
+    isMockActive()
+      ? (raw as { ok?: boolean; rows: PlanExportJob[]; total?: number })
+      : adaptPlanExportJobs(raw),
+  )
+}
+
+export function getExportJob(id: string): Promise<{ ok?: boolean; job?: PlanExportJob }> {
+  return apiGet(`/api/plan-export/job${qs({ id })}`)
 }
 
 export function getPlanModelAnalysis(
@@ -376,7 +443,9 @@ export function exportFileUrl(jobId: string, kind: 'html' | 'xlsx'): string {
 // ───────────────────────────── 设置 ─────────────────────────────
 
 export function getSettings(): Promise<SettingsView> {
-  return apiGet<SettingsView>('/api/settings')
+  return apiGet<unknown>('/api/settings').then((raw) =>
+    isMockActive() ? (raw as SettingsView) : adaptAdminSettings(raw),
+  )
 }
 
 export function saveSettings(
@@ -441,7 +510,11 @@ export function saveRestrictGroupSuffix(on: boolean): Promise<OkResult> {
 // ───────────────────────────── 方案组调度 ─────────────────────────────
 
 export function getSchedule(): Promise<ScheduleResponse> {
-  return apiGet<ScheduleResponse>('/api/schedule')
+  return apiGet<unknown>('/api/schedule').then((raw) => {
+    const value = raw as ScheduleResponse
+    if (value.protocols) return value
+    return adaptScheduleResponse(raw)
+  })
 }
 
 export function saveScheduleGroups(
@@ -456,14 +529,14 @@ export function renameScheduleGroup(
   name: string,
   to: string,
 ): Promise<OkResult> {
-  return apiPost('/api/schedule/groups/rename', { protocol, name, to })
+  return apiPost('/api/schedule/groups-rename', { protocol, name, to })
 }
 
 export function deleteScheduleGroup(
   protocol: 'anthropic' | 'responses',
   name: string,
 ): Promise<OkResult> {
-  return apiPost('/api/schedule/groups/delete', { protocol, name })
+  return apiPost('/api/schedule/groups-delete', { protocol, name })
 }
 
 export function saveScheduleRules(
@@ -524,12 +597,16 @@ export function resetCircuitBreaker(profile?: string): Promise<OkResult> {
   return apiPost('/api/circuit-breaker-reset', { profile })
 }
 
-export function resetRateLimitAdmin(profile?: string): Promise<OkResult> {
-  return apiPost('/api/rate-limit-reset', { profile })
-}
-
 export function previewImport(payload: Record<string, unknown>): Promise<DataImportPreview> {
-  return apiPost<DataImportPreview>('/api/data-import/preview', payload)
+  return apiPost<Record<string, unknown>>('/api/data-import/preview', payload).then((raw) => ({
+    ok: Boolean(raw.ok),
+    sourceHash: String(raw.sourceHash ?? ''),
+    summary: (raw.summary ?? {}) as Record<string, unknown>,
+    sourceProfiles: Array.isArray(raw.sourceProfiles)
+      ? (raw.sourceProfiles as { suffix: string; matchedTarget: string | null }[])
+      : [],
+    warnings: Array.isArray(raw.warnings) ? raw.warnings.map((item) => String(item)) : [],
+  }))
 }
 
 export function applyImport(payload: DataImportApplyRequest): Promise<OkResult> {
@@ -537,7 +614,27 @@ export function applyImport(payload: DataImportApplyRequest): Promise<OkResult> 
 }
 
 export function getStatsCleanup(): Promise<{ items: StatsCleanupItem[] }> {
-  return apiGet('/api/stats-cleanup/list')
+  return apiGet<{ users?: Record<string, unknown>[]; models?: Record<string, unknown>[] }>(
+    '/api/stats-cleanup/list',
+  ).then((raw) => {
+    const items: StatsCleanupItem[] = []
+    for (const user of raw.users ?? []) {
+      items.push({
+        user: String(user.key ?? ''),
+        user_name: String(user.name ?? ''),
+        rows: Number(user.requests ?? 0),
+        newest: String(user.lastActive ?? ''),
+      })
+    }
+    for (const model of raw.models ?? []) {
+      items.push({
+        model: String(model.model ?? ''),
+        rows: Number(model.requests ?? 0),
+        tokens: Number(model.tokens ?? 0),
+      })
+    }
+    return { items }
+  })
 }
 
 export function deleteStatsUser(key: string): Promise<OkResult> {
@@ -646,15 +743,34 @@ export function deleteGlobalUser(key: string): Promise<OkResult> {
 // ───────────────────────────── 成员面（Bearer VK） ─────────────────────────────
 
 export interface MyUsageQuery {
+  section?: string
   start?: string
   end?: string
   profile?: string
   protocol?: string
   heatmap?: 0 | 1
+  dimension?: string
+  window?: string
+  limit?: number
+  beforeId?: string
 }
 
-export function getMyUsage(query: MyUsageQuery = {}): Promise<MyUsageResponse> {
-  return apiGet<MyUsageResponse>(`/api/my-usage${qs(query)}`)
+/**
+ * 成员面 /api/my-usage 是**分区式**接口：?section=overview|analysis|points|rates|requests|sessions|leaderboard|review|notify|agent，
+ * 各 section 返回不同键。视图层用 adaptMyUsage 适配。
+ */
+export function getMyUsage(query: MyUsageQuery = {}): Promise<Record<string, unknown>> {
+  return apiGet(`/api/my-usage${qs(query)}`)
+}
+
+/** GET /api/quota-request：成员加量申请状态与历史。 */
+export function getQuotaRequestStatus(): Promise<Record<string, unknown>> {
+  return apiGet('/api/quota-request')
+}
+
+/** GET /api/my-preferred-profile：成员偏好方案。 */
+export function getPreferredProfile(): Promise<Record<string, unknown>> {
+  return apiGet('/api/my-preferred-profile')
 }
 
 export function checkIn(): Promise<{ ok: boolean; amount: number; pools: string[] }> {
@@ -670,19 +786,27 @@ export function getMyRequests(
   beforeId?: string,
   limit = 20,
 ): Promise<MyRequestsResponse> {
-  return apiGet<MyRequestsResponse>(`/api/my-usage/requests${qs({ date, beforeId, limit })}`)
+  return apiGet(`/api/my-usage/requests${qs({ date, beforeId, limit })}`).then((raw) =>
+    isMockActive() ? (raw as MyRequestsResponse) : adaptMyRequests(raw),
+  )
 }
 
 export function getMyActivity(range: string): Promise<MyActivityResponse> {
-  return apiGet<MyActivityResponse>(`/api/my-activity${qs({ range })}`)
+  return apiGet(`/api/my-activity${qs({ range })}`).then((raw) =>
+    isMockActive() ? (raw as MyActivityResponse) : adaptMyActivity(raw),
+  )
 }
 
 export function getLeaderboard(dimension: string, window: string): Promise<LeaderboardResponse> {
-  return apiGet(`/api/leaderboard${qs({ dimension, window })}`)
+  return apiGet<unknown>(`/api/my-usage${qs({ section: 'leaderboard', dimension, window })}`).then(
+    (raw) => (isMockActive() ? (raw as LeaderboardResponse) : adaptLeaderboard(raw)),
+  )
 }
 
 export function getMyReview(limit = 1): Promise<MyReviewResponse> {
-  return apiGet<MyReviewResponse>(`/api/my-review${qs({ limit })}`)
+  return apiGet(`/api/my-review${qs({ limit })}`).then((raw) =>
+    isMockActive() ? (raw as MyReviewResponse) : adaptMyReview(raw),
+  )
 }
 
 export function markMyReviewSeen(id?: number | string): Promise<OkResult> {
@@ -706,7 +830,9 @@ export function dismissMyReviewComment(
 }
 
 export function getMyNotify(): Promise<MyNotifyConfig> {
-  return apiGet<MyNotifyConfig>('/api/my-notify')
+  return apiGet(`/api/my-notify`).then((raw) =>
+    isMockActive() ? (raw as MyNotifyConfig) : adaptMyNotify(raw),
+  )
 }
 
 export function saveMyNotify(payload: Record<string, unknown>): Promise<OkResult> {

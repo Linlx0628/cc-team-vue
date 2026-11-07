@@ -214,7 +214,11 @@ export function profileSavePayload(profile: SettingsProfileDetail): Record<strin
     peakModelAliases: profile.peakModelAliases ?? {},
     modelContextWindows: profile.modelContextWindows ?? {},
     modelMultimodal: profile.modelMultimodal ?? {},
-    imageBridge: profile.imageBridge ?? { enabled: false, model: '' },
+    // 后端 ImageBridgeConfig 是 {profile,model}：方案级只保存辅助模型，profile 走全局设置。
+    imageBridge: {
+      profile: '',
+      model: profile.imageBridge?.enabled === false ? '' : (profile.imageBridge?.model ?? ''),
+    },
     contextWindow: Number(profile.contextWindow ?? 128000) || 128000,
     quotaPool: profile.quotaPool ?? '',
     responsesPath: profile.responsesPath ?? '/v1/responses',

@@ -19,11 +19,11 @@ export const useSessionStore = defineStore('session', () => {
   async function bootstrap(force = false): Promise<void> {
     if (bootstrapped && !force) return
     try {
-      // OpenAPI 未定义 /api/session：用管理员专属的 GET /api/settings 作为登录探针。
+      // GET /api/session 始终 200：{authenticated,username,authDisabled}。
       const info = await getSessionProbe()
-      status.value = 'authenticated'
-      username.value = typeof info.username === 'string' && info.username ? info.username : 'admin'
-      role.value = 'admin'
+      status.value = info.authenticated === false ? 'anonymous' : 'authenticated'
+      username.value = info.authenticated === false ? '' : info.username || 'admin'
+      role.value = info.authenticated === false ? '' : 'admin'
     } catch (err) {
       // 401 即未登录；其他错误（网络/后端未就绪）按「已登录」处理，等受保护接口 401 再跳登录。
       if (err instanceof ApiError && err.status === 401) {

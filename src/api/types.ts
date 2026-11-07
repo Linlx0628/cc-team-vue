@@ -393,6 +393,7 @@ export interface SessionRow {
   start?: string
   end?: string
   time?: string
+  date?: string
   durationMs?: number
   requests?: number
   inputTokens?: number
@@ -587,6 +588,7 @@ export interface ProfileMember {
   key: string
   disabled?: boolean
   expiresAt?: string | null
+  dailyTokenLimit?: number | null
 }
 
 export interface ModelRate {
@@ -1076,23 +1078,29 @@ export interface NotificationSaveRequest {
 // ───────────────────────────── 数据管理 ─────────────────────────────
 
 export interface DataImportPreview {
+  ok?: boolean
   sourceHash?: string
   summary?: Record<string, unknown>
+  sourceProfiles?: { suffix: string; matchedTarget: string | null }[]
   conflicts?: { kind: string; id: string; reason?: string }[]
   counts?: Record<string, number>
   warnings?: string[]
 }
 
 export interface DataImportApplyRequest {
+  data?: unknown
   sourceHash: string
   mode: 'merge' | 'replace'
+  profileMap?: Record<string, string | null>
   password?: string
 }
 
 export interface StatsCleanupItem {
   user?: string
+  user_name?: string
   model?: string
   rows?: number
+  tokens?: number
   oldest?: string
   newest?: string
 }
@@ -1117,6 +1125,8 @@ export interface MyQuotaInfo {
   cacheReadQuotaRate?: number
   cacheInInput?: boolean
   pointsMode?: boolean
+  poolMode?: boolean
+  unlimited?: boolean
   nextRateChange?: { at: string; toPeak: boolean; rate?: number }
 }
 
@@ -1274,6 +1284,7 @@ export interface MyUsageResponse {
   hourly?: Record<string, UsageRow>
   trend?: Record<string, { total: number; points?: number }>
   heatmap?: HeatmapData
+  leaderboard?: Record<string, unknown>
   production?: { available: boolean /** 其他字段在 production/me 单独拉取 */ }
 }
 
@@ -1372,19 +1383,17 @@ export interface MyNotificationsResponse {
 }
 
 /** GET /api/leaderboard 支持的维度 / 窗口（旧版 7 维度 × 今日/7天/30天）。 */
+// 与 cc-team-go 成员排行榜一致：维度 requests/tokens/cacheRate/output，窗口 today/week/30d。
 export const LEADERBOARD_DIMENSIONS = [
-  { key: 'tokens', label: '总用量' },
   { key: 'requests', label: '请求数' },
-  { key: 'weighted', label: '计权用量' },
-  { key: 'points', label: '点数消耗' },
-  { key: 'cache_hit', label: '缓存命中' },
-  { key: 'sessions', label: '会话数' },
-  { key: 'streak', label: '连续使用' },
+  { key: 'tokens', label: '总用量' },
+  { key: 'cacheRate', label: '缓存命中率' },
+  { key: 'output', label: '输出 Tokens' },
 ] as const
 
 export const LEADERBOARD_WINDOWS = [
   { key: 'today', label: '今日' },
-  { key: '7d', label: '近 7 天' },
+  { key: 'week', label: '本周' },
   { key: '30d', label: '近 30 天' },
 ] as const
 
