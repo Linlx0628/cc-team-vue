@@ -163,6 +163,7 @@ async function request<T>(
   path: string,
   body?: unknown,
   extraHeaders?: Record<string, string>,
+  options: { quiet?: boolean } = {},
 ): Promise<T> {
   const headers = new Headers(extraHeaders)
   headers.set('Accept', 'application/json')
@@ -194,7 +195,12 @@ async function request<T>(
   }
 
   if (response.status === 401) {
-    if (!isMemberPath(path) && path !== '/api/login' && !path.startsWith('/api/setup')) {
+    if (
+      !options.quiet &&
+      !isMemberPath(path) &&
+      path !== '/api/login' &&
+      !path.startsWith('/api/setup')
+    ) {
       onUnauthorized?.()
     }
   }
@@ -205,6 +211,11 @@ async function request<T>(
 
 export function apiGet<T>(path: string): Promise<T> {
   return request<T>('GET', path)
+}
+
+/** GET 但 401 不触发全局跳登录（用于会话探针 / 公共页）。 */
+export function apiGetQuiet<T>(path: string): Promise<T> {
+  return request<T>('GET', path, undefined, undefined, { quiet: true })
 }
 
 export function apiPost<T>(path: string, body?: unknown): Promise<T> {

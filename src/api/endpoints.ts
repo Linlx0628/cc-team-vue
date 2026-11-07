@@ -4,7 +4,7 @@
  * 宽松响应用手写类型（types.ts），结构明确的响应可用生成类型。
  */
 
-import { apiDelete, apiGet, apiPost, apiPut, apiText } from './client'
+import { apiDelete, apiGet, apiGetQuiet, apiPost, apiPut, apiText } from './client'
 import type {
   AppConfig,
   AuditLogResponse,
@@ -70,7 +70,7 @@ export function logout(): Promise<OkResult> {
  * 200 = 已登录；401 = 未登录（由调用方处理）。
  */
 export function getSessionProbe(): Promise<SettingsView> {
-  return apiGet<SettingsView>('/api/settings')
+  return apiGetQuiet<SettingsView>('/api/settings')
 }
 
 // ───────────────────────────── 统计看板 ─────────────────────────────

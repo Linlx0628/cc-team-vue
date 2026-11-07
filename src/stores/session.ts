@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { ApiError, setUnauthorizedHandler } from '@/api/client'
-import { getSettings, login as loginRequest, logout as logoutRequest } from '@/api/endpoints'
+import { getSessionProbe, login as loginRequest, logout as logoutRequest } from '@/api/endpoints'
 
 export type SessionStatus = 'unknown' | 'authenticated' | 'anonymous'
 
@@ -20,7 +20,7 @@ export const useSessionStore = defineStore('session', () => {
     if (bootstrapped && !force) return
     try {
       // OpenAPI 未定义 /api/session：用管理员专属的 GET /api/settings 作为登录探针。
-      const info = await getSettings()
+      const info = await getSessionProbe()
       status.value = 'authenticated'
       username.value = typeof info.username === 'string' && info.username ? info.username : 'admin'
       role.value = 'admin'
