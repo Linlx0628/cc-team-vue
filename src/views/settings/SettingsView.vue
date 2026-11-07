@@ -1,12 +1,439 @@
 <template>
-  <main class="page-centered">
-    <section class="card">
-      <p class="eyebrow">Settings</p>
-      <h1>设置</h1>
-      <p class="muted">
-        P0 骨架占位：方案 / 额度池 / 点数 / 调度 / 通知 / 上游额度 / 评审等 10 个视图在 P4 迁移。
-      </p>
-      <RouterLink to="/dashboard" class="nav-link">← 返回总览</RouterLink>
-    </section>
-  </main>
+  <div class="settings-page">
+    <aside class="settings-side">
+      <div class="settings-side-head">
+        <span class="brand-mark">CC Team</span>
+        <h2>设置</h2>
+        <p class="muted">方案、额度与通知</p>
+      </div>
+
+      <div class="seg seg-block">
+        <button
+          v-for="item in protocolTabs"
+          :key="item.value"
+          class="seg-item"
+          :class="{ 'is-active': protocol === item.value }"
+          @click="selectProtocol(item.value)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+
+      <div class="settings-profiles">
+        <button
+          v-for="profile in protocolProfiles"
+          :key="profile.name"
+          class="profile-chip"
+          :class="{ 'is-active': !creating && profile.name === selectedName }"
+          @click="selectProfile(profile.name)"
+        >
+          <span class="profile-chip-name">{{ profile.name }}</span>
+          <span class="muted">/{{ profile.suffix }}</span>
+          <span v-if="profile.isDefault" class="badge info">默认</span>
+        </button>
+        <button class="btn ghost sm block" :class="{ 'is-active': creating }" @click="startCreate">
+          ＋ 新建方案
+        </button>
+      </div>
+
+      <div v-if="groupNames.length" class="settings-group">
+        <h3>默认方案组</h3>
+        <ol>
+          <li v-for="(name, index) in groupNames" :key="name">{{ index + 1 }}. {{ name }}</li>
+        </ol>
+        <label class="check-line">
+          <input
+            type="checkbox"
+            :checked="restrictSuffix"
+            :disabled="scheduleActive"
+            @change="toggleRestrict(($event.target as HTMLInputElement).checked)"
+          />
+          限制直连（未指定方案时按组顺序）
+        </label>
+        <RouterLink :to="`/settings/schedule?protocol=${protocol}`" class="link"
+          >编辑调度 →</RouterLink
+        >
+      </div>
+
+      <nav class="settings-nav">
+        <RouterLink
+          v-for="item in SETTINGS_NAV"
+          :key="item.key"
+          :to="`/settings/${item.key}`"
+          class="settings-nav-item"
+          :class="{ 'is-active': view === item.key }"
+        >
+          <span>{{ item.label }}</span>
+          <small class="muted">{{ item.hint }}</small>
+        </RouterLink>
+      </nav>
+
+      <div class="settings-side-foot">
+        <RouterLink to="/settings/upstream" class="link">上游额度</RouterLink>
+        <RouterLink to="/settings/users" class="link">用户管理</RouterLink>
+        <RouterLink to="/settings/notifications" class="link">通知管理</RouterLink>
+        <RouterLink to="/settings/notifier" class="link">通知设置</RouterLink>
+      </div>
+    </aside>
+
+    <main class="settings-main">
+      <header class="settings-head">
+        <div>
+          <p class="eyebrow">Settings / {{ navLabel }}</p>
+          <h1>{{ navLabel }}</h1>
+        </div>
+        <div class="toolbar">
+          <span v-if="updatedAt" class="muted">更新于 {{ updatedAt }}</span>
+          <button class="btn ghost sm" :disabled="settingsQuery.isFetching.value" @click="reload">
+            刷新配置
+          </button>
+          <RouterLink to="/dashboard/overview" class="btn ghost sm">返回总览</RouterLink>
+        </div>
+      </header>
+
+      <div v-if="settingsQuery.isPending.value" class="skeleton-block" />
+      <div v-else-if="settingsQuery.isError.value" class="notice bad">
+        读取设置失败：{{ (settingsQuery.error.value as Error)?.message ?? '未知错误' }}
+      </div>
+
+      <template v-else-if="data">
+        <ProfileFormView
+          v-if="view === 'profiles'"
+          :view="data"
+          :profile-name="creating ? '' : selectedName"
+          :creating="creating"
+          @saved="onSaved"
+          @cancel="creating = false"
+          @select="onSaved"
+        />
+        <QuotaPoolsView v-else-if="view === 'quota-pools'" :view="data" @saved="onSaved" />
+        <PointBudgetsView v-else-if="view === 'point-budgets'" :view="data" @saved="onSaved" />
+        <ScheduleView
+          v-else-if="view === 'schedule'"
+          :view="data"
+          :protocol="protocol"
+          @saved="onSaved"
+        />
+        <ReviewView v-else-if="view === 'review'" />
+        <UsersView v-else-if="view === 'users'" :view="data" @saved="onSaved" />
+        <NotificationsView v-else-if="view === 'notifications'" />
+        <NotifierView v-else-if="view === 'notifier'" :view="data" @saved="onSaved" />
+        <UpstreamView v-else-if="view === 'upstream'" />
+        <DataView v-else-if="view === 'data'" />
+        <AuditView v-else-if="view === 'audit'" />
+        <QuotaRequestsView v-else-if="view === 'quota-requests'" />
+        <section v-else class="card">
+          <h2>未知视图</h2>
+          <p class="muted">请从左侧选择设置视图。</p>
+        </section>
+      </template>
+    </main>
+  </div>
 </template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+
+import { getSettings, saveRestrictGroupSuffix } from '@/api/endpoints'
+import { activeProfile } from '@/api/settings-model'
+import type { Protocol } from '@/api/types'
+import { bjClock } from '@/utils/time'
+import { useUiStore } from '@/stores/ui'
+
+import { SETTINGS_NAV, settingsNavLabel } from './helpers'
+import ProfileFormView from './views/ProfileFormView.vue'
+import QuotaPoolsView from './views/QuotaPoolsView.vue'
+import PointBudgetsView from './views/PointBudgetsView.vue'
+import ScheduleView from './views/ScheduleView.vue'
+import ReviewView from './views/ReviewView.vue'
+import UsersView from './views/UsersView.vue'
+import NotificationsView from './views/NotificationsView.vue'
+import NotifierView from './views/NotifierView.vue'
+import UpstreamView from './views/UpstreamView.vue'
+import DataView from './views/DataView.vue'
+import AuditView from './views/AuditView.vue'
+import QuotaRequestsView from './views/QuotaRequestsView.vue'
+
+const route = useRoute()
+const router = useRouter()
+const queryClient = useQueryClient()
+const ui = useUiStore()
+
+const protocolTabs: { value: Protocol; label: string }[] = [
+  { value: 'anthropic', label: 'Anthropic · /v1' },
+  { value: 'responses', label: 'OpenAI · /v1/responses' },
+]
+
+const protocol = ref<Protocol>('anthropic')
+const creating = ref(false)
+const selectedName = ref('')
+const updatedAt = ref('')
+
+const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: getSettings, staleTime: 15_000 })
+const data = computed(() => settingsQuery.data.value)
+watch(
+  () => settingsQuery.dataUpdatedAt.value,
+  (value) => {
+    if (value) updatedAt.value = bjClock(new Date(value))
+  },
+  { immediate: true },
+)
+
+const view = computed(() => {
+  const name = String(route.params.view ?? 'profiles')
+  return SETTINGS_NAV.some((item) => item.key === name) ? name : 'profiles'
+})
+const navLabel = computed(() => settingsNavLabel(view.value))
+
+const protocolProfiles = computed(() =>
+  (data.value?.profiles ?? []).filter((item) => (item.protocol ?? 'anthropic') === protocol.value),
+)
+
+const groupNames = computed(() => {
+  if (!data.value) return []
+  return (
+    (protocol.value === 'responses'
+      ? data.value.responsesProfileGroup
+      : data.value.defaultProfileGroup) ?? []
+  )
+})
+
+const restrictSuffix = computed(() => Boolean(data.value?.restrictGroupSuffix))
+const scheduleActive = ref(false)
+
+function profileNames(): string[] {
+  return protocolProfiles.value.map((item) => item.name)
+}
+
+function selectProtocol(next: Protocol): void {
+  protocol.value = next
+  creating.value = false
+  const names = (data.value?.profiles ?? [])
+    .filter((item) => (item.protocol ?? 'anthropic') === next)
+    .map((item) => item.name)
+  if (!names.includes(selectedName.value)) selectedName.value = names[0] ?? ''
+  if (view.value === 'profiles') router.replace(`/settings/profiles?protocol=${next}`)
+}
+
+function selectProfile(name: string): void {
+  creating.value = false
+  selectedName.value = name
+  if (view.value !== 'profiles') router.push('/settings/profiles')
+}
+
+function startCreate(): void {
+  creating.value = true
+  router.push('/settings/profiles')
+}
+
+async function toggleRestrict(on: boolean): Promise<void> {
+  try {
+    await saveRestrictGroupSuffix(on)
+    ui.toast(on ? '已开启限制直连' : '已关闭限制直连')
+    await queryClient.invalidateQueries({ queryKey: ['settings'] })
+  } catch (err) {
+    ui.toast((err as Error).message || '保存失败', 'error')
+  }
+}
+
+async function reload(): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: ['settings'] })
+}
+
+function onSaved(): void {
+  creating.value = false
+  void reload()
+}
+
+watch(
+  data,
+  (value) => {
+    if (!value) return
+    const profile = activeProfile(value)
+    if (profile?.protocol === 'responses') protocol.value = 'responses'
+    if (!selectedName.value) {
+      selectedName.value = profile?.name ?? profileNames()[0] ?? ''
+    }
+    if (selectedName.value && !profileNames().includes(selectedName.value)) {
+      selectedName.value = profileNames()[0] ?? ''
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => route.query.protocol,
+  (value) => {
+    if (value === 'responses' || value === 'anthropic') protocol.value = value
+  },
+  { immediate: true },
+)
+</script>
+
+<style scoped>
+.settings-page {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 20px;
+  padding: 20px;
+  align-items: start;
+}
+.settings-side {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.settings-side-head h2 {
+  margin: 4px 0 2px;
+  font-size: 20px;
+}
+.settings-side-head p {
+  margin: 0;
+  font-size: 12px;
+}
+.seg-block {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.settings-profiles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
+}
+.profile-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  text-align: left;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+.profile-chip:hover {
+  background: var(--surface-hover);
+}
+.profile-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.profile-chip-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-group h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.settings-group ol {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--dim);
+  display: grid;
+  gap: 2px;
+}
+.check-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--dim);
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.settings-nav-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: none;
+}
+.settings-nav-item small {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-nav-item:hover {
+  background: var(--surface-hover);
+}
+.settings-nav-item.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.settings-side-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  font-size: 12px;
+}
+.settings-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.settings-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.settings-head h1 {
+  margin: 2px 0 0;
+  font-size: 26px;
+}
+.skeleton-block {
+  height: 280px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--surface-subtle), var(--surface), var(--surface-subtle));
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (max-width: 1080px) {
+  .settings-page {
+    grid-template-columns: 1fr;
+  }
+  .settings-side {
+    position: static;
+  }
+}
+</style>

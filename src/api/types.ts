@@ -699,6 +699,8 @@ export interface ScheduleRule {
   end: string
   group: string
   protocol?: Protocol
+  enabled?: boolean
+  note?: string
 }
 
 export interface ScheduleGroupsConfig {
