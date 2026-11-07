@@ -1,0 +1,57 @@
+import type { Protocol } from '@/api/types'
+
+export const PROTOCOL_LABELS: Record<Protocol, string> = {
+  anthropic: 'Anthropic',
+  responses: 'OpenAI',
+}
+
+export function protocolLabel(protocol: Protocol | undefined): string {
+  return protocol === 'responses' ? 'OpenAI · Responses' : 'Anthropic · Messages'
+}
+
+export const BILLING_LABELS: Record<string, string> = {
+  coding_plan: '编程套餐',
+  token_plan: 'Token 套餐',
+  on_demand: '按量付费',
+}
+
+export function billingLabel(value: string | undefined): string {
+  if (!value) return '未设置'
+  return BILLING_LABELS[value] ?? value
+}
+
+export const PERIOD_OPTIONS: { value: string; label: string }[] = [
+  { value: 'day', label: '每日' },
+  { value: 'week', label: '每周' },
+  { value: 'month', label: '每月' },
+  { value: 'total', label: '总量' },
+]
+
+export function periodLabel(value: string | undefined): string {
+  return PERIOD_OPTIONS.find((item) => item.value === value)?.label ?? value ?? '—'
+}
+
+export interface SettingsNavItem {
+  key: string
+  label: string
+  hint?: string
+}
+
+export const SETTINGS_NAV: SettingsNavItem[] = [
+  { key: 'profiles', label: '方案配置', hint: '上游 / 模型 / 倍率 / 成员' },
+  { key: 'quota-pools', label: '额度池', hint: '每日 Token 限额' },
+  { key: 'point-budgets', label: '点数预算', hint: '点数与计费系数' },
+  { key: 'schedule', label: '方案组调度', hint: '默认组 / 规则 / 手动覆盖' },
+  { key: 'review', label: '代码评审', hint: '仓库与模型' },
+  { key: 'users', label: '用户管理', hint: '成员与虚拟 Key' },
+  { key: 'notifications', label: '通知管理', hint: '站内通知' },
+  { key: 'notifier', label: '通知设置', hint: 'Webhook / 邮件' },
+  { key: 'upstream', label: '上游额度', hint: '余额巡检' },
+  { key: 'data', label: '数据管理', hint: '导入 / 清理 / 备份' },
+  { key: 'audit', label: '操作日志', hint: '审计记录' },
+  { key: 'quota-requests', label: '加量申请', hint: '成员申请处理' },
+]
+
+export function settingsNavLabel(key: string): string {
+  return SETTINGS_NAV.find((item) => item.key === key)?.label ?? '设置'
+}

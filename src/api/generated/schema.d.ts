@@ -11,10 +11,2620 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** 健康检查 */
+    /**
+     * 健康检查（公共）
+     * @description 旧版返回 `{status,uptime,activeConnections,upstream,circuitBreaker}`；新后端保持字段兼容并补充 `version`。
+     */
     get: operations['getHealth']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/readyz': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 就绪探针（新增）
+     * @description 依赖（DB/Redis/Blob）可用时 200 `{status:"ok"}`，否则 503。旧版无此端点；REFACTOR-PLAN §6 新增，**待确认**实现细节。
+     */
+    get: operations['getReadyz']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/metrics': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Prometheus 指标（新增）
+     * @description 旧版无此端点（监控仅 `/health`）；REFACTOR-PLAN §6 规划。格式与指标名**待确认**，当前以 OpenMetrics 文本描述。
+     */
+    get: operations['getMetrics']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/login': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 管理员登录
+     * @description 口令 `config.dashboardPassword`（明文 + `timingSafeEqual`）。成功后下发 HttpOnly Cookie `tm_token`
+     *     与 CSRF Cookie `tm_csrf`（Path=/; SameSite=Strict; Max-Age=86400）。同 IP 连续 5 次失败锁 15 分钟。
+     *     未配置口令时服务免鉴权（`hasPassword:false`）。
+     */
+    post: operations['adminLogin']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/logout': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 管理员登出
+     * @description 清除 `tm_token`/`tm_csrf` Cookie。旧版不校验会话也不校验 CSRF。
+     */
+    post: operations['adminLogout']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 读取全局设置（设置页首屏）
+     * @description 返回脱敏后的设置视图（`SettingsView`）。密钥类字段按旧版掩码规则处理（评审 providerKey 只回
+     *     `xxxx****` + `hasProviderKey`；webhookSecret 明文下发便于复制到 Git 平台）；`schedule`、`codeReview`
+     *     与各自专用 GET 同源，避免设置页二次请求。
+     */
+    get: operations['getSettings']
+    put?: never
+    /**
+     * 程序化保存设置（JSON）
+     * @description 设置页「程序化保存」通道，与 `POST /api/settings-save`（浏览器原生表单）等价但返回 JSON。
+     *     只接受显式列出的字段；保存后 `reloadAllRuntimes()` 并写审计 `settings.save`。
+     */
+    post: operations['updateSettings']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/settings-save': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 浏览器表单保存设置（urlencoded）
+     * @description 设置页原生表单提交（`application/x-www-form-urlencoded`）。与 `POST /api/settings` 字段相同。
+     *     * 成功：`302 Location: /settings?saved=1`
+     *     * 未登录：`302 Location: /settings`
+     *     * 失败：`403` **整页 HTML**（`text/html`，文案「保存失败: 安全校验未通过…」），不是 JSON
+     */
+    post: operations['saveSettingsForm']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/restrict-group-suffix': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 切换「限制组内后缀直连」
+     * @description 开启后，非超管成员不能用 `/<组内方案后缀>/v1/*` 直连组内非默认入口的方案（403 `group_member_restricted`）。
+     */
+    post: operations['setRestrictGroupSuffix']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/switch': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 切换默认方案（兼容入口）
+     * @description 旧版保留端点，等价于重新加载指定方案；优先使用 `POST /api/profile/default`。
+     */
+    post: operations['switchProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/default': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 设置默认方案名/suffix/协议
+     * @description 至少提供一个字段；写入 `defaultProfileName`/`defaultProfileSuffix`/`defaultProtocol` 并重载运行时。
+     */
+    post: operations['setDefaultProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/default-group': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 设置基础方案组（默认入口的候选成员）
+     * @description 写入 `defaultProfileGroup`（anthropic）或 `responsesProfileGroup`（responses）。
+     */
+    post: operations['setDefaultProfileGroup']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/save': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 新建/更新方案
+     * @description `profile` 为方案名；提供常用字段（upstream/allowedModels/suffix/modelAliases/billingType/protocol/
+     *     quotaPool/responsesPath）。同名即更新，不存在即新建；保存后重载运行时并写审计 `profile.save`。
+     */
+    post: operations['saveProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 删除方案
+     * @description 删除方案并向用户/成员关系级联清理；被调度规则/方案组引用时按旧版行为处理（组成员被剪空但组保留）。
+     */
+    post: operations['deleteProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/rename': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 方案改名
+     * @description 改方案名（键）；suffix 不变。审计 `profile.rename`。
+     */
+    post: operations['renameProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/clone': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 克隆方案
+     * @description 复制方案配置生成新方案（新名由后端生成，返回在 `profile` 字段）。
+     */
+    post: operations['cloneProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 测试方案连通性
+     * @description 恒返回 HTTP 200，结果由响应体 `ok` 表示（`{ok:true,...tokens...}` 或 `{ok:false,error}`）。
+     */
+    post: operations['testProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/export': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 导出方案为分享码
+     * @description 返回可被 `POST /api/profile/import` 导回的单方案分享码（含上游/模型/计费/点数等，不含成员 Key）。
+     */
+    post: operations['exportProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile/import': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 从分享码导入方案
+     * @description 用 `POST /api/profile/export` 的分享码新建方案；可覆盖名称/后缀/协议/上游/额度池。
+     */
+    post: operations['importProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/schedule': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 读取调度状态
+     * @description 返回 `{ok:true, protocols:{anthropic:{...}, responses:{...}}}`：基础组、方案组、规则、每条规则当前命中、
+     *     当前生效组（含 source：override/rule/base）、下一次切换、健康告警。手动指定优先于规则，规则首条命中胜。
+     */
+    get: operations['getSchedule']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/schedule/groups': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 整体替换某协议的方案组
+     * @description `body.groups` 为该协议下全部组（整体替换语义：省略某个组即删除该组，与「删除」同一入口都会被拦截）。
+     *     组名不能为空、不能以 `@` 开头；成员必须是同协议已存在方案。成员被剪空的组保留并标红。
+     */
+    post: operations['replaceScheduleGroups']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/schedule/groups/delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 删除方案组
+     * @description 被规则引用的组删除后，规则将按「未知组」在健康检查里报出。
+     */
+    post: operations['deleteScheduleGroup']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/schedule/groups/rename': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 方案组改名 */
+    post: operations['renameScheduleGroup']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/schedule/rules': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 整体替换某协议的调度规则
+     * @description 规则数组按顺序匹配，首条命中胜。`days` 指**窗口起始日**（1=周一…7=周日）；`start`/`end` 可跨午夜
+     *     （`22:00`–`02:00`）。`start`/`end` 必须同时给或同时不给；`group` 可为命名组或 `@base`。
+     */
+    post: operations['replaceScheduleRules']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/schedule/override': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 手动指定/取消当前生效方案组
+     * @description `action:"clear"` 取消；否则 `group` 必须存在且与规则「本来会选的组」不同（同一组拒绝，避免假动作）。
+     *     到期时刻钉在下一个会改变生效组的时间边界；规则表无边界时退到下一个北京 00:00。
+     */
+    post: operations['setScheduleOverride']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/upstream-quota': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 读取上游额度快照
+     * @description 返回归一化后的各上游平台额度（`providers` 映射 + `catalog` 目录）。缓存 TTL=`cacheSeconds`（默认 300s），失败保留旧值并标 `stale/fromCache`。
+     */
+    get: operations['getUpstreamQuota']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/upstream-quota/config': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 读取上游额度配置 */
+    get: operations['getUpstreamQuotaConfig']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/upstream-quota/save': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 保存上游额度配置
+     * @description 整体保存上游额度配置（providers/sites/enabled/cacheSeconds/autoRefreshMinutes/alertPercent/timeoutMs）。
+     *     归一夹紧：`autoRefreshMinutes` 0–1440、`cacheSeconds` 0–86400、`timeoutMs` 1000–60000、`alertPercent` 1–100。
+     */
+    post: operations['saveUpstreamQuotaConfig']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/upstream-quota/refresh': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 立即刷新上游额度
+     * @description 传 `id` 只刷新一个平台；不传刷新全部。返回刷新的 provider 或整体快照。
+     */
+    post: operations['refreshUpstreamQuota']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/upstream-quota/console-login/start': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 启动百炼控制台登录
+     * @description 启动浏览器/扫码登录流程，返回待轮询的 `state`；登录态内存缓存 TTL 10 分钟。
+     */
+    post: operations['startConsoleLogin']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/upstream-quota/console-login/poll': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 轮询控制台登录状态 */
+    get: operations['pollConsoleLogin']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/upstream-quota/clear-console-token': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 清除控制台登录态 */
+    post: operations['clearConsoleToken']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/quota-pool/save': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 保存/更新额度池 */
+    post: operations['saveQuotaPool']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/quota-pool/create': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 新建额度池 */
+    post: operations['createQuotaPool']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/quota-pool/delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 删除额度池
+     * @description 池内仍有方案或成员时按旧版校验拒绝（400）。
+     */
+    post: operations['deleteQuotaPool']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/quota/daily-op': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 调整成员当日临时额度（加量/清零重置基线）
+     * @description 按「池 + 北京日」写 `quota_daily_ops`：`action:"bonus"` 累加当日 bonus，`action:"reset"` 记录
+     *     reset_baseline 当日起算基线；`action:"clear"` 清空当日加量。次日自动失效。
+     */
+    post: operations['quotaDailyOp']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/point-budgets': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 读取点数预算列表 */
+    get: operations['getPointBudgets']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/point-usage': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 读取点数用量桶
+     * @description granularity=day|week|month；`points = billingWeightedTokens / 10000`（1 点 = 10000 计权 token）。
+     */
+    get: operations['getPointUsage']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/point-budget/save': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 保存单成员点数预算 */
+    post: operations['savePointBudget']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/point-budget/bulk': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 批量设置成员点数预算
+     * @description 最多 500 个 Key（超限 400）。
+     */
+    post: operations['bulkPointBudget']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/point-budget/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 保存点数计费设置
+     * @description `cacheReadFactor`/`cacheWriteFactor` 各 ∈[0,1]（默认 0.1 / 0.01）；`allowSelfSelect` 控制成员能否自选周期。
+     */
+    post: operations['savePointSettings']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/profile-point-limits/save': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 保存方案级点数上限 */
+    post: operations['saveProfilePointLimits']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/point-budget/grant': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 发放点数
+     * @description 写 `point_grants`（startsAt/expiresAt 为北京日期）。发放期间在预算之外叠加可用点数。
+     */
+    post: operations['grantPoints']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/point-budget/grant/revoke': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 撤销点数发放
+     * @description 软撤销（写 `revoked_at`），已消费部分不回滚。
+     */
+    post: operations['revokePointsGrant']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/point-budget/reset': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 重置成员本周期点数用量
+     * @description 写 `point_period_ops.reset_baseline_weighted`（按当前周期起点），不删除历史统计。
+     */
+    post: operations['resetPointUsage']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/global-user/save': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 批量保存全局用户与方案成员关系
+     * @description `users` 为全局虚拟 Key 表（覆盖写），`profileUsers` 为对某个方案后缀的成员覆盖（{key:{key,disabled}}）。
+     *     支持字符串或对象两种值形状（旧版兼容）。
+     */
+    post: operations['saveGlobalUsers']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/global-user/delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 删除全局用户及其成员关系 */
+    post: operations['deleteGlobalUser']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/stats': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 读取统计（dashboard 主数据源）
+     * @description 无 `section` 时返回全量；带 `section` 时只保留白名单 `overview/users/clients/detail/profiles/rates/errors` 对应块
+     *     （白名单外的键会被删除，测试有断言）。`userQuotas` 键为掩码 Key（前 8 位 + `****`）。未知 profile 后缀 404。
+     */
+    get: operations['getStats']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/concurrency': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 读取并发时间线
+     * @description 秒级：内存事件环最多回看 6 小时；分钟级：`concurrency_minute` 最多 30 天。窗口缺省 秒级 `5m`、分钟级 `2h`。
+     */
+    get: operations['getConcurrency']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/sessions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 读取会话使用情况 */
+    get: operations['getSessions']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/user-hours': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 读取用户 × 小时的用量热力图 */
+    get: operations['getUserHours']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/leaderboard': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 团队排行榜（7 维度 × 3 窗口）
+     * @description dimension 白名单 `cache_rate/code_quality/code_lines/tokens/efficiency/context_health/activity`；window
+     *     `today/week/month`。非法值在 reader 内回落默认档，响应回传实际生效的 dimension/window。
+     */
+    get: operations['getLeaderboard']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/plan-model-analysis': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 方案 × 模型用量分析 */
+    get: operations['getPlanModelAnalysis']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/plan-export/periods': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 列出可导出的周/月周期 */
+    get: operations['listPlanExportPeriods']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/plan-export/jobs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 列出导出任务 */
+    get: operations['listPlanExportJobs']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/plan-export/file': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 下载导出文件（附件）
+     * @description `kind=html` 返回 `text/html`（`disposition=inline` 可内联预览）；`kind=xlsx` 返回
+     *     `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`。文件不存在或已删除 404。
+     */
+    get: operations['downloadPlanExportFile']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/plan-export': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 创建导出任务（HTML/XLSX）
+     * @description 后台串行生成；HTML 单文件（9 指标卡 + 每日/用户/模型明细），XLSX 5 sheet（汇总/每日用量/每日×用户/用户汇总/模型使用）。重启后未完成任务标 failed 不重放。
+     */
+    post: operations['createPlanExport']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/data-import/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 预览旧版 data.json 导入
+     * @description 解析并归一旧版 `data.json`（users/profiles/usage 等），返回摘要与 `sourceHash`（sha256）；apply 时必须回传同一个 hash 与预览一致。
+     */
+    post: operations['previewDataImport']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/data-import/apply': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 应用数据导入
+     * @description `mode=merge|replace`；replace 需二次口令。`sourceHash` 必须与预览一致（不一致 400），同一 hash 二次提交返回 409
+     *     （`kv_meta` 键 `dataImport:<hash>`）。导入为单事务；失败回滚。
+     */
+    post: operations['applyDataImport']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/data-clear': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 清空业务数据（需二次口令）
+     * @description `{password}` 二次校验（失败 401 `{error:"密码错误"}`）。成功：先备份 config + db，事务内
+     *     `clearRequestData` + 重置为未配置状态；**保留审计日志**。返回 `{ok:true}`。
+     */
+    post: operations['clearData']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/data-export': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 导出全量业务数据（新增）
+     * @description 与 `data-import` 对称的导出入口（旧版仅有 plan-export；REFACTOR-PLAN §6 要求保留 /api/data-export）。
+     *     返回旧版 data.json 兼容结构或分卷 JSON；**待确认**具体格式与是否压缩。
+     */
+    get: operations['exportData']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/circuit-breaker-reset': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 重置熔断器 */
+    post: operations['resetCircuitBreaker']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/rate-limit-reset': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 重置请求限流状态 */
+    post: operations['resetRateLimit']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/clear-errors': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 清空错误日志 */
+    post: operations['clearErrors']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/sticky/clear': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 清空粘性会话绑定 */
+    post: operations['clearStickySession']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/rate-limit/clear': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 清空上游限流状态 */
+    post: operations['clearUpstreamRateLimit']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/image-bridge/cache/clear': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 清空图片桥缓存 */
+    post: operations['clearImageBridgeCache']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/audit-log': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 读取审计日志
+     * @description 最多保留 3000 条（超限裁旧）。`limit`/`offset` 分页；`actor` 为 admin/system/guest/成员 Key。
+     */
+    get: operations['getAuditLog']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/stats-cleanup/list': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 列出可清理的统计维度（用户/模型） */
+    get: operations['listStatsCleanup']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/stats-user/delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 删除某成员的统计记录 */
+    post: operations['deleteStatsUser']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/stats-model/delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 删除某模型的统计记录 */
+    post: operations['deleteStatsModel']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notifications': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 列出站内信与可见用户 */
+    get: operations['listNotifications']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notifications/create': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 新建站内信（草稿） */
+    post: operations['createNotification']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notifications/update': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 更新站内信 */
+    post: operations['updateNotification']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notifications/publish': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 发布站内信 */
+    post: operations['publishNotification']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notifications/unpublish': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 取消发布站内信 */
+    post: operations['unpublishNotification']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notifications/delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 删除站内信 */
+    post: operations['deleteNotification']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/quota-requests': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 加量申请列表 */
+    get: operations['listQuotaRequests']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/quota-request/grant': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 通过加量申请并加临时额度 */
+    post: operations['grantQuotaRequest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/quota-request/update': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 拒绝/更新加量申请 */
+    post: operations['updateQuotaRequest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notifier/save': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 保存外部通知渠道配置 */
+    post: operations['saveNotifier']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/notifier/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 发送通知测试消息 */
+    post: operations['testNotifier']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/summary': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 代码产出与工具调用汇总 */
+    get: operations['productionSummary']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/user/{key}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 单个成员的产出明细 */
+    get: operations['productionUser']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/projects': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 按项目/仓库聚合 */
+    get: operations['productionProjects']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/alerts/unread': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 未读产出告警数（自定义规则：空转/错误循环/编辑失败爆发） */
+    get: operations['productionAlertsUnread']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/alerts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 产出告警列表 */
+    get: operations['productionAlerts']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/alerts/seen': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 标记告警已读 */
+    post: operations['productionAlertsSeen']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/costs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 成本估算（USD，DEFAULT_COST_RATES + costRates 覆盖，前缀最长匹配 + "*" 回落） */
+    get: operations['productionCosts']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/report': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 下载产出报告 */
+    get: operations['productionReport']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/prune': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 清理旧产出数据 */
+    post: operations['productionPrune']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 保存产出统计设置（productionTracking / costRates） */
+    post: operations['productionSettings']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/trigger': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 成员用虚拟 Key 手动触发一次评审 */
+    post: operations['codeReviewTrigger']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/webhook': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * GitLab/GitHub/Gitee push webhook（秒回，防抖默认 300s）
+     * @description 鉴权按平台：GitHub 用 `X-Hub-Signature-256: sha256=<HMAC-SHA256(secret, 原始 body)>`（旧版回退 `X-Hub-Signature` sha1）；
+     *     GitLab 用 `X-Gitlab-Token`；Gitee 用 `X-Gitee-Token`。缺平台事件头 → 400；未配置 webhookSecret → 403；
+     *     签名/token 不匹配 → 403；非 push / tag / 删分支 / 无匹配仓库 / 功能关闭 / 分支不匹配 / push 触发关闭 → 200 `{ignored:...}`；
+     *     命中 → 202 `{triggered:true,...}`（多仓库时 `runs` 数组）；防抖窗口内 → 200 `{ignored:"debounced",seconds}`。
+     */
+    post: operations['codeReviewWebhook']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 评审状态（队列、运行中、仓库游标、OCR 探测、设置摘要） */
+    get: operations['codeReviewStatus']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/standard': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 评审标准（7 规则 6 段；版本号 = 内容 sha256 前 12 位） */
+    get: operations['codeReviewStandard']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/runs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 评审运行列表 */
+    get: operations['codeReviewRuns']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/run': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 评审运行详情（含评论） */
+    get: operations['codeReviewRun']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 保存评审设置（含仓库列表、provider、webhook、预算、并发等） */
+    post: operations['codeReviewSettings']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/repos/save': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 新增/更新仓库配置 */
+    post: operations['codeReviewRepoSave']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/repos/delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 删除仓库配置 */
+    post: operations['codeReviewRepoDelete']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/repos/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 测试仓库连通性（ls-remote） */
+    post: operations['codeReviewRepoTest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/repos/branches': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 列出仓库远端分支 */
+    post: operations['codeReviewRepoBranches']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/runs/start': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 手动启动评审（管理员） */
+    post: operations['codeReviewRunStart']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/runs/cancel': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 取消评审（排队中直接取消，运行中置 cancel_requested） */
+    post: operations['codeReviewRunCancel']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/runs/resolve': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 标记运行已处理/未处理 */
+    post: operations['codeReviewRunResolve']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/runs/delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 删除运行及评论 */
+    post: operations['codeReviewRunDelete']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/comment/dismiss': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 忽略/恢复评论（理由必填，≤500 字） */
+    post: operations['codeReviewCommentDismiss']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/runs/notify': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 重发某次运行的通知 */
+    post: operations['codeReviewRunNotify']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/key/create': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 创建成员虚拟 Key（明文只返回一次） */
+    post: operations['codeReviewKeyCreate']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/report': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 下载评审 HTML 报告 */
+    get: operations['codeReviewReport']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/selfcheck': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 自检（git/ocr CLI/工作区/配置） */
+    post: operations['codeReviewSelfcheck']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/maintenance': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 维护（清理旧运行/工作区/回收过期租约） */
+    post: operations['codeReviewMaintenance']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/code-review/data-clear': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 清空评审数据（二次口令；可选清理工作区） */
+    post: operations['codeReviewDataClear']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/checkin': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 每日签到（额度池加量 / 点数，按方案模式二选一） */
+    post: operations['memberCheckin']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/quota-request': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 提交加量申请（每日 1 次、理由 ≤200 字；每周已处理 <3） */
+    post: operations['memberQuotaRequest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-review': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 我的评审列表（隐藏 failed/timeout/canceled） */
+    get: operations['memberReviews']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-review/run': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 我的评审详情（不可见一律 404） */
+    get: operations['memberReviewRun']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-review/resolve': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 标记我的评审已处理/未处理 */
+    post: operations['memberReviewResolve']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-review/comment/dismiss': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 忽略/恢复我的评审评论（理由必填，≤500 字） */
+    post: operations['memberReviewCommentDismiss']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-review/seen': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 标记评审已查看 */
+    post: operations['memberReviewSeen']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-activity': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 我的活跃度（默认本周） */
+    get: operations['memberActivity']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-notify': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 读取我的通知渠道偏好 */
+    get: operations['memberNotifyGet']
+    put?: never
+    /** 保存我的通知渠道偏好（空串=保留、null=清除） */
+    post: operations['memberNotifySave']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-notify/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 发送一条通知渠道测试消息 */
+    post: operations['memberNotifyTest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-notifications': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 我的站内信（poll=1 取未读数；id= 取详情） */
+    get: operations['memberNotifications']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-notifications/read': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 标记站内信已读 */
+    post: operations['memberNotificationsRead']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-preferred-profile': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 保存我的首选方案（按协议各一个） */
+    post: operations['memberPreferredProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-usage/requests': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 我的请求明细（游标分页） */
+    get: operations['memberUsageRequests']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/my-usage': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 我的用量（30s 轮询；heatmap=0 为轻量模式） */
+    get: operations['memberUsage']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/production/me': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 我的代码产出统计 */
+    get: operations['memberProduction']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 首页（已登录=仪表盘，未登录=登录页） */
+    get: operations['pageIndex']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/dashboard': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 管理后台仪表盘（未登录返回 200 登录页，不重定向） */
+    get: operations['pageDashboard']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 设置页（未登录返回 200 登录页） */
+    get: operations['pageSettings']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/setup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 接入向导入口（公共） */
+    get: operations['pageSetup']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/setup/{key}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 接入向导（公共；无效 Key 也返回 200 页面并提示） */
+    get: operations['pageSetupKey']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/usage/{key}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 成员用量页（公共；无效 Key 返回 404 整页） */
+    get: operations['pageUsageKey']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/my-usage': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 成员我的用量页（?key= 为公共落地页） */
+    get: operations['pageMyUsage']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/wiki': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 使用手册入口（301 到 /wiki/，免登录） */
+    get: operations['pageWikiRedirect']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/wiki/{path}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 使用手册静态页（免登录；?scope=member 切成员版侧栏） */
+    get: operations['pageWiki']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/assets/{path}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 前端静态资源（内容哈希 ?v=，max-age=604800） */
+    get: operations['pageAssets']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/codex-setup/{key}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Codex（macOS/Linux）接入脚本（text/plain，正文含完整 Key） */
+    get: operations['setupCodex']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/codex-setup-win/{key}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Codex（Windows PowerShell）接入脚本 */
+    get: operations['setupCodexWin']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/claude-setup/{key}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Claude Code（macOS/Linux）接入脚本 */
+    get: operations['setupClaude']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/claude-setup-win/{key}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Claude Code（Windows）接入脚本 */
+    get: operations['setupClaudeWin']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/mcp': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * MCP 无状态 streamable HTTP 端点（JSON-RPC 2.0，9 工具 + wiki 资源）
+     * @description - 每 POST 独立、无会话、无 SSE；GET 返回 405 `Allow: POST`。
+     *     - 支持方法 initialize/ping/tools/list/tools/call/resources/list/resources/read；`notifications/*` 返回 202 空体。
+     *     - 未知方法 -32601、坏 JSON -32700、resources/read 未知 uri -32602、不支持 batch；请求体上限 100KB。
+     *     - initialize 返回 `{protocolVersion, capabilities:{tools:{},resources:{}}, serverInfo:{name:"cc-team",version:"1.0.0"}}`，
+     *       协议版本 ["2025-06-18","2025-03-26","2024-11-05"]，缺省取最新。
+     *     - tools/list 按 Key 权限过滤：评审三工具仅 canTrigger 为真可见（普通 Key 见 6 个）。
+     */
+    post: operations['mcpEndpoint']
     delete?: never
     options?: never
     head?: never
@@ -31,10 +2641,17 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Anthropic Messages 透明代理（Claude Code）
-     * @description P0 仅占位，P2 补齐请求/响应与 SSE 契约。
+     * Anthropic Messages 协议代理（流式/非流式原样透传）
+     * @description - 鉴权：`Authorization: Bearer jx-...`（优先）或 `x-api-key: jx-...`；未知/缺失 Key 返回 404 text/plain `Not found`。
+     *     - 流式判定：`Accept: text/event-stream` 或 body `stream:true`；SSE 事件名/JSON 原样透传，
+     *       首个真实事件前最多缓冲 64KB prelude（保证 200+首帧失败仍可 failover）。
+     *     - 非流式：同上游对 429/502/503/504 重试最多 3 次，退避 min(1000×2^attempt,10000)±25%；
+     *       `retry429Mode=retry-after` 且上游 Retry-After>20s 时原样透传 429。
+     *     - 自愈链（共用一次机会）：tool pattern 剥离 → thinking 回传剥离 → R 协议空 input 占位注入。
+     *     - 错误体（Anthropic 三种 + quota + points）见 ProxyError schema；429 可能带 `Retry-After` 与 `X-CC-Points-Reset`。
+     *     - 上游真实 Key 与 host/content-length 由网关改写，客户端虚拟 Key 绝不外发；删除 connection/transfer-encoding/accept-encoding。
      */
-    post: operations['postMessages']
+    post: operations['proxyAnthropicMessages']
     delete?: never
     options?: never
     head?: never
@@ -48,13 +2665,94 @@ export interface paths {
       path?: never
       cookie?: never
     }
+    /**
+     * Codex remote compact WebSocket 升级（GET + Upgrade: websocket）
+     * @description 手写 RFC6455 升级端点：帧内 `response.create` 转为内部代理请求，SSE 事件翻译为 WS JSON 文本帧；
+     *     `compaction`/`compaction_summary` 私有条目双向翻译。单连接单帧（忙时拒绝）、文本帧不压缩、单帧上限 64MB、
+     *     SSE 空闲 120s / 整体 600s。错误帧形状 `{type:"error",error:{type,code,message}}`。
+     */
+    get: operations['proxyResponsesWebSocket']
+    put?: never
+    /**
+     * OpenAI Responses 协议代理（流式/非流式原样透传）
+     * @description - 鉴权/路由/重试/自愈链同 `/v1/messages`；错误体统一为 `{error:{code,message,...}}`（ResponsesError）。
+     *     - 可用方案：`responsesProfileGroup`；无可用方案返回 503 `{error:{code:"no_responses_profile",message}}`。
+     *     - 流式判定：`Accept: text/event-stream` 或 body `stream:true`；忽略 `response.created` 做 prelude 判定。
+     */
+    post: operations['proxyResponses']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/responses': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Responses 路由别名（等价 /v1/responses） */
+    post: operations['proxyResponsesAlias']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/models': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** 本地合成模型列表（不触上游；allowedModels 去 * ∪ 别名 ∪ 别名目标） */
+    get: operations['proxyModels']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    /** 模型列表 HEAD（空体） */
+    head: operations['proxyModelsHead']
+    patch?: never
+    trace?: never
+  }
+  '/{suffix}/v1/messages': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
     get?: never
     put?: never
     /**
-     * OpenAI Responses 透明代理（Codex）
-     * @description P0 仅占位，P2 补齐请求/响应与 SSE 契约。
+     * 指定方案后缀的 Anthropic Messages 代理
+     * @description 按方案 suffix 强制路由到该方案（`/<suffix>/v1/messages`）；多成员组且非超管时访问组内方案返回
+     *     403 `{type:"error",error:{type:"group_member_restricted",message},hint}`。
      */
-    post: operations['postResponses']
+    post: operations['proxyAnthropicMessagesSuffix']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/{suffix}/v1/responses': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** 指定方案后缀的 Responses 代理 */
+    post: operations['proxyResponsesSuffix']
     delete?: never
     options?: never
     head?: never
@@ -65,34 +2763,1078 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
-    Health: {
-      /** @constant */
-      status: 'ok'
-      role?: string
-      version?: string
-      uptime_seconds?: number
+    /**
+     * @description 上游协议族：Anthropic Messages 或 OpenAI Responses。
+     * @enum {string}
+     */
+    Protocol: 'anthropic' | 'responses'
+    /** @description 通用成功响应（多数写接口返回 `{ok:true}`，可能附带其它字段） */
+    OkResponse: {
+      ok: boolean
+    } & {
+      [key: string]: unknown
     }
-    Error: {
-      error?: {
-        code?: string
-        message?: string
+    /** @description 自由形状 JSON 对象（字段随端点而定，见对应端点 description） */
+    JsonObject: {
+      [key: string]: unknown
+    }
+    /** @description 控制面/成员面通用错误体（中文文案） */
+    ErrorBody: {
+      error: string
+    } & {
+      [key: string]: unknown
+    }
+    LoginRequest: {
+      /** @description 管理员口令（config.dashboardPassword）。 */
+      password: string
+    }
+    /** @description 全局用户（config.users 的 value） */
+    UserEntry: {
+      username?: string
+      /** @description 过期时间（epoch ms）；缺省/0 表示不过期 */
+      expiresAt?: number
+      /** @default false */
+      disabled: boolean
+      /** @default false */
+      superUser: boolean
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 方案成员（config.profiles[*].users 的 value） */
+    ProfileUserEntry: {
+      /** @description 虚拟 Key（仅设置页下发；API 视图可能省略） */
+      key?: string
+      /** @default false */
+      disabled: boolean
+      username?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 代理默认值（毫秒/次数/状态码） */
+    ProxyConfig: {
+      /**
+       * @description 非流式上游超时（ms）
+       * @default 180000
+       */
+      timeout: number
+      /**
+       * @description 流式整体超时（ms）
+       * @default 600000
+       */
+      streamTimeout: number
+      /** @default 3 */
+      maxRetries: number
+      /** @default 1000 */
+      retryDelay: number
+      /**
+       * @default [
+       *       429,
+       *       502,
+       *       503,
+       *       504
+       *     ]
+       */
+      retryableStatusCodes: number[]
+      /** @default 5 */
+      maxConcurrentPerUser: number
+      /** @default 60 */
+      rateLimitPerMinute: number
+      /** @default 5 */
+      circuitBreakerFailures: number
+      /** @default 30000 */
+      circuitBreakerCooldown: number
+      /** @default 120 */
+      rateLimitFallbackSeconds: number
+      /** @default 120000 */
+      streamIdleTimeout: number
+      /** @default 300 */
+      stickySessionTtlSeconds: number
+      /**
+       * @default retry
+       * @enum {string}
+       */
+      retry429Mode: 'retry' | 'retry-after'
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 方案摘要（下拉/列表用） */
+    ProfileSummary: {
+      name?: string
+      suffix?: string
+      protocol?: components['schemas']['Protocol']
+      /** @enum {string} */
+      billingType?: 'coding_plan' | 'token_plan' | 'on_demand'
+      upstream?: string
+      pointsEligible?: boolean
+      quotaPool?: string
+      isDefault?: boolean
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 额度池（config.quotaPools 的 value） */
+    QuotaPool: {
+      label?: string
+      /**
+       * @description 0=不限
+       * @default 0
+       */
+      dailyTokenLimit: number
+      users?: {
+        [key: string]: {
+          dailyTokenLimit?: number
+        }
       }
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 点数全局设置 */
+    PointSettings: {
+      /**
+       * @default month
+       * @enum {string}
+       */
+      defaultPeriod: 'month' | 'week'
+      /** @default true */
+      allowSelfSelect: boolean
+      /** @default 0.1 */
+      cacheReadFactor: number
+      /** @default 0.01 */
+      cacheWriteFactor: number
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 成员点数预算（config.pointBudgets 的 value） */
+    PointBudget: {
+      enabled?: boolean
+      budgetPoints?: number
+      /** @enum {string} */
+      period?: 'day' | 'week' | 'month'
+      /** @description 周期起点（北京日期 YYYY-MM-DD） */
+      startsAt?: string
+      note?: string
+      /** @default 1 */
+      billingFactor: number
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 方案点数上限（config.profilePointLimits 的 value） */
+    ProfilePointLimit: {
+      enabled?: boolean
+      total?: {
+        points?: number
+        /** @enum {string} */
+        period?: 'day' | 'week' | 'month'
+        startsAt?: string
+      }
+      users?: {
+        [key: string]: {
+          [key: string]: unknown
+        }
+      }
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 点数用量桶（point_usage 聚合视图） */
+    PointUsageRow: {
+      key?: string
+      username?: string
+      /** @enum {string} */
+      granularity?: 'day' | 'week' | 'month'
+      /** @description 桶起点（北京日期） */
+      bucketStart?: string
+      /** @description 1 位小数展示值 */
+      points?: number
+      /** @description 精确值 */
+      pointsExact?: number
+      billingWeightedTokens?: number
+      requests?: number
+      updatedAt?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 点数发放记录 */
+    PointGrant: {
+      id?: number
+      userKey?: string
+      points?: number
+      startsAt?: string
+      expiresAt?: string
+      note?: string
+      createdAt?: string
+      createdBy?: string
+      revokedAt?: string | null
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 点数预算列表（rows + 全局设置） */
+    PointBudgetListResponse: {
+      ok?: boolean
+      rows?: {
+        [key: string]: unknown
+      }[]
+    } & {
+      [key: string]: unknown
+    }
+    /**
+     * @description 公开设置视图（GET /api/settings 与若干保存接口返回）。字段与旧版 getPublicSettings() 对齐：
+     *     凭据按旧版口径处理（codeReview.providerKey 掩码为前 8 位+****；webhookSecret 明文下发以便管理员复制）。
+     */
+    SettingsView: {
+      upstream?: string
+      proxy?: components['schemas']['ProxyConfig']
+      allowedModels?: string[]
+      modelAliases?: {
+        [key: string]: string
+      }
+      peakModelAliases?: {
+        [key: string]: string
+      }
+      profileUsers?: {
+        [key: string]: components['schemas']['ProfileUserEntry']
+      }
+      /** @description 每个方案 suffix 下的成员映射 */
+      profileAssignments?: {
+        [key: string]: {
+          [key: string]: components['schemas']['ProfileUserEntry']
+        }
+      }
+      globalUsers?: {
+        [key: string]: components['schemas']['UserEntry']
+      }
+      activeProfile?: string
+      profiles?: components['schemas']['ProfileSummary'][]
+      quotaPools?: {
+        [key: string]: unknown
+      }[]
+      pointSettings?: components['schemas']['PointSettings']
+      pointBudgets?: {
+        [key: string]: components['schemas']['PointBudget']
+      }
+      profilePointLimits?: {
+        [key: string]: components['schemas']['ProfilePointLimit']
+      }
+      defaultProfileGroup?: string[]
+      responsesProfileGroup?: string[]
+      selectedProfileSuffix?: string
+      circuitBreaker?: {
+        /** @enum {string} */
+        state?: 'CLOSED' | 'OPEN' | 'HALF_OPEN' | 'UNKNOWN'
+        failureCount?: number
+        totalSuccesses?: number
+        totalFailures?: number
+        /** @description 冷却剩余毫秒 */
+        cooldownRemaining?: number
+      }
+      /** @default 6789 */
+      port: number
+      hasPassword?: boolean
+      profileQuota?: {
+        [key: string]: unknown
+      }
+      autoQuotaAdjust?: {
+        [key: string]: unknown
+      }
+      checkIn?: {
+        [key: string]: unknown
+      }
+      quotaRequest?: {
+        [key: string]: unknown
+      }
+      schedule?: components['schemas']['ScheduleState']
+      codeReview?: {
+        [key: string]: unknown
+      }
+      imageBridgeProfile?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 设置保存（POST /api/settings 的 JSON 形状；settings-save 为同名表单字段） */
+    SettingsUpdateRequest: {
+      profileName?: string
+      profileSuffix?: string
+      upstream?: string
+      proxy?: components['schemas']['ProxyConfig']
+      allowedModels?: string[]
+      modelAliases?: {
+        [key: string]: string
+      }
+      peakModelAliases?: {
+        [key: string]: string
+      }
+      users?: {
+        [key: string]: unknown
+      }
+      imageBridgeProfile?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 调度组（scheduleGroups[协议][组名]） */
+    ScheduleGroup: {
+      protocol: components['schemas']['Protocol']
+      /** @description 有序方案名列表（顺序即优先级） */
+      members: string[]
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 调度规则；首条命中胜。start/end 只给一端或 start==end 时该规则被丢弃。 */
+    ScheduleRule: {
+      /** @description ISO 周几（1=周一…7=周日），指窗口起始日；跨午夜时次日照常命中。 */
+      days: number[]
+      /** @description HH:MM（北京），null/缺省表示全天起点 */
+      start?: string
+      /** @description HH:MM（北京），null/缺省表示全天终点 */
+      end?: string
+      /** @description 组名或 @base */
+      group: string
+      /** @default true */
+      enabled: boolean
+      note?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 调度状态（GET /api/schedule 与写操作返回的同一结构） */
+    ScheduleState: {
+      protocols?: {
+        anthropic?: {
+          [key: string]: unknown
+        }
+        responses?: {
+          [key: string]: unknown
+        }
+      }
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 单个上游平台/实例的额度快照 */
+    UpstreamQuotaProviderResult: {
+      id?: string
+      label?: string
+      enabled?: boolean
+      status?: string
+      remaining?: number
+      limit?: number
+      unit?: string
+      percent?: number
+      updatedAt?: string
+      stale?: boolean
+      fromCache?: boolean
+      planCovered?: boolean
+      error?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 上游额度快照（providers 以 id 为键） */
+    UpstreamQuotaSnapshot: {
+      generatedAt?: string
+      providers?: {
+        [key: string]: components['schemas']['UpstreamQuotaProviderResult']
+      }
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 上游额度配置（config.upstreamQuota） */
+    UpstreamQuotaConfig: {
+      /** @default true */
+      enabled: boolean
+      /** @default 0 */
+      autoRefreshMinutes: number
+      /** @default 300 */
+      cacheSeconds: number
+      /** @default 10000 */
+      timeoutMs: number
+      /** @default 90 */
+      alertPercent: number
+      providers?: {
+        [key: string]: {
+          [key: string]: unknown
+        }
+      }
+      sites?: {
+        [key: string]: unknown
+      }[]
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 上游额度配置 + 可选平台目录 */
+    UpstreamQuotaConfigResponse: {
+      ok?: boolean
+      config?: components['schemas']['UpstreamQuotaConfig']
+      catalog?: {
+        [key: string]: unknown
+      }
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 控制台登录（console-login）状态机快照，前端 1.5s 轮询 */
+    ConsoleLoginState: {
+      /** @description 登录/二维码状态（由 provider 适配器定义） */
+      state?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description data.json 导入预览（含 sourceHash，apply 时必须原样回传） */
+    DataImportPreview: {
+      ok?: boolean
+      /** @description sha256；apply 时回传用于校验与二次导入去重 */
+      sourceHash?: string
+      warnings?: string[]
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 计划导出任务（HTML 或 XLSX） */
+    ExportJob: {
+      id?: string
+      /** @enum {string} */
+      kind?: 'html' | 'xlsx'
+      /** @enum {string} */
+      status?: 'queued' | 'running' | 'done' | 'failed' | 'canceled'
+      fileName?: string
+      size?: number
+      error?: string
+      createdAt?: string
+      startedAt?: string
+      finishedAt?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 审计日志 */
+    AuditLogEntry: {
+      id?: number
+      /** @description UTC ISO 时间 */
+      time?: string
+      /** @description admin/system/guest/成员 Key */
+      actor?: string
+      /** @description 命名域.action，例如 settings.save、quota.auto_adjust */
+      action?: string
+      target?: string
+      detail?: string
+      ip?: string
+      /** @description auth/system/admin/checkin/request */
+      category?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 外部通知渠道配置（config.notifier） */
+    NotifierConfig: {
+      enabled?: boolean
+      /** @default 300 */
+      minIntervalSeconds: number
+      notifyRecovery?: boolean
+      feishuWebhook?: string
+      dingtalkWebhook?: string
+      wecomWebhook?: string
+      serverchanSendKey?: string
+      barkServer?: string
+      barkDeviceKey?: string
+      smtpHost?: string
+      /** @default 465 */
+      smtpPort: number
+      /** @default true */
+      smtpSecure: boolean
+      smtpUser?: string
+      smtpPass?: string
+      smtpFrom?: string
+      smtpFromName?: string
+      smtpTo?: string
+      /** @default false */
+      smtpInsecure: boolean
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 站内信 */
+    Notification: {
+      id?: number
+      title?: string
+      content?: string
+      noticeType?: string
+      /** @description all=全员 / selected=定向成员（见 targetKeys） */
+      targetType?: string
+      targetKeys?: string[]
+      /** @enum {string} */
+      status?: 'draft' | 'published'
+      createdAt?: string
+      publishedAt?: string | null
+      createdBy?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 站内信列表与可见用户 */
+    NotificationListResponse: {
+      rows?: components['schemas']['Notification'][]
+      users?: {
+        key?: string
+        username?: string
+      }[]
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 站内信新建/更新请求 */
+    NotificationMutationRequest: {
+      id?: number
+      title?: string
+      content?: string
+      noticeType?: string
+      targetType?: string
+      targetKeys?: string[]
+    } & {
+      [key: string]: unknown
+    }
+    NotificationMutationResponse: {
+      ok?: boolean
+      notification?: components['schemas']['Notification']
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 加量申请列表 */
+    QuotaRequestListResponse: {
+      ok?: boolean
+      rows?: ({
+        id?: number
+        userKey?: string
+        username?: string
+        reason?: string
+        amount?: number
+        pool?: string
+        /** @enum {string} */
+        status?: 'pending' | 'handled' | 'rejected'
+        adminNote?: string
+        createdAt?: string
+        handledAt?: string | null
+      } & {
+        [key: string]: unknown
+      })[]
+    } & {
+      [key: string]: unknown
+    }
+    /** @description MCP JSON-RPC 2.0 请求（无 id 视为通知） */
+    McpRequest: {
+      /** @constant */
+      jsonrpc: '2.0'
+      /** @description 请求 id（字符串或整数）；通知类方法可缺省 */
+      id?: unknown
+      /** @enum {string} */
+      method:
+        'initialize' | 'ping' | 'tools/list' | 'tools/call' | 'resources/list' | 'resources/read'
+      params?: {
+        [key: string]: unknown
+      }
+    } & {
+      [key: string]: unknown
+    }
+    /** @description MCP JSON-RPC 2.0 响应（result 或 error 二选一） */
+    McpResponse: {
+      /** @constant */
+      jsonrpc: '2.0'
+      id?: unknown
+      result?: {
+        [key: string]: unknown
+      }
+      error?: {
+        /** @description -32700 解析错误 / -32601 方法不存在 / -32602 参数错误 / 业务错误码 */
+        code?: number
+        message?: string
+        data?: unknown
+      }
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 本地合成模型列表（不触上游） */
+    ModelsResponse: {
+      /** @constant */
+      object: 'list'
+      data: {
+        id: string
+        /** @constant */
+        object: 'model'
+        /** @constant */
+        created?: 0
+        /** @constant */
+        owned_by?: 'cc-team'
+      }[]
+    } & {
+      [key: string]: unknown
+    }
+    /** @description Anthropic Messages 请求体（网关按字节透传，仅对自愈链需要的字段做局部解析） */
+    AnthropicMessagesRequest: {
+      model: string
+      messages: {
+        [key: string]: unknown
+      }[]
+      max_tokens?: number
+      /** @description true 且请求头未拒绝 SSE 时走流式 */
+      stream?: boolean
+      system?: unknown
+      tools?: {
+        [key: string]: unknown
+      }[]
+      thinking?: unknown
+      metadata?: unknown
+    } & {
+      [key: string]: unknown
+    }
+    /** @description OpenAI Responses 请求体（网关按字节透传，仅局部解析 input 以做空 input 自愈） */
+    ResponsesRequest: {
+      model: string
+      input?: unknown
+      stream?: boolean
+      instructions?: string
+      tools?: {
+        [key: string]: unknown
+      }[]
+      previous_response_id?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 生产统计采集设置（config.productionTracking） */
+    ProductionTracking: {
+      enabled?: boolean
+      storeFilePaths?: boolean
+      fileTools?: string[]
+      alerts?: {
+        [key: string]: unknown
+      }
+    } & {
+      [key: string]: unknown
+    }
+    /** @description USD / 1M token 成本表（可覆盖 DEFAULT_COST_RATES；模型名支持前缀最长匹配与 "*" 回落） */
+    CostRates: {
+      [key: string]: {
+        input?: number
+        output?: number
+        cacheWrite?: number
+        cacheRead?: number
+        peakInput?: number
+      } & {
+        [key: string]: unknown
+      }
+    }
+    /** @description 生产统计汇总/告警/成本等接口的自由形状响应（净行数、失败率、重写率、验证密度、token/行、告警、成本 4 位小数等） */
+    ProductionPayload: {
+      [key: string]: unknown
+    }
+    /** @description 统计快照（GET /api/stats；section 白名单 overview/users/clients/detail/profiles/rates/errors；含 userQuotas 掩码键与 userQuotaEff） */
+    StatsPayload: {
+      [key: string]: unknown
+    }
+    /** @description 会话列表/统计（用量根因：会话归属率 = attributed/totals） */
+    SessionsPayload: {
+      [key: string]: unknown
+    }
+    /** @description 成员小时分布 */
+    UserHoursPayload: {
+      [key: string]: unknown
+    }
+    /** @description 并发快照（秒级保留 6h、分钟级 30d；window 回传实际生效值） */
+    ConcurrencyPayload: {
+      [key: string]: unknown
+    }
+    /** @description 排行榜（7 维度：cache_rate/code_quality/code_lines/tokens/efficiency/context_health/activity；回传实际生效 dimension/window） */
+    LeaderboardPayload: {
+      [key: string]: unknown
+    }
+    /** @description 计划/模型分析 */
+    PlanModelAnalysisPayload: {
+      [key: string]: unknown
+    }
+    /** @description 统计清理候选列表（按用户/模型聚合） */
+    StatsCleanupListPayload: {
+      [key: string]: unknown
+    }
+    /** @description 成员个人通知渠道（member_notify 表；空串=保留、null=清除） */
+    MemberNotifyPrefs: {
+      enabled?: boolean
+      feishuWebhook?: string
+      dingtalkWebhook?: string
+      wecomWebhook?: string
+      serverchanSendKey?: string
+      barkServer?: string
+      barkDeviceKey?: string
+      email?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 评审仓库配置（config.codeReview.repos[]） */
+    ReviewRepoConfig: {
+      /** @description 归一化仓库标识（protocol 之外 host/path 去 .git） */
+      id?: string
+      name?: string
+      url?: string
+      branches?: string[]
+      /** @default true */
+      pushTrigger: boolean
+      /** @default true */
+      enabled: boolean
+      members?: string[]
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 评审设置保存（config.codeReview 全量或局部；凭据仅写不读） */
+    CodeReviewSettingsRequest: {
+      [key: string]: unknown
+    }
+    /** @description 评审状态（enabled、队列/运行中、repoStates、OCR 探测、设置摘要） */
+    CodeReviewStatusResponse: {
+      [key: string]: unknown
+    }
+    /** @description 评审标准；读取失败时 ok=false + error */
+    CodeReviewStandardResponse: {
+      [key: string]: unknown
+    }
+    /** @description 单次评审详情 */
+    ReviewRunResponse: {
+      run?: components['schemas']['ReviewRun']
+      comments?: components['schemas']['ReviewComment'][]
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 评审运行列表 */
+    ReviewRunsResponse: {
+      rows?: components['schemas']['ReviewRun'][]
+      total?: number
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 评审运行（code_review_runs） */
+    ReviewRun: {
+      id?: number
+      repoId?: string
+      repoName?: string
+      /** @enum {string} */
+      trigger?: 'webhook' | 'manual' | 'cold-start'
+      actor?: string
+      branch?: string
+      fromCommit?: string
+      toCommit?: string
+      rangeMode?: string
+      /** @enum {string} */
+      rangeSource?: 'cursor' | 'cold' | 'rewritten' | 'manual' | 'single'
+      /** @enum {string} */
+      status?:
+        | 'queued'
+        | 'syncing'
+        | 'running'
+        | 'parsing'
+        | 'success'
+        | 'completed_with_warnings'
+        | 'completed_with_errors'
+        | 'partial'
+        | 'failed'
+        | 'timeout'
+        | 'canceled'
+        | 'skipped'
+      exitCode?: number
+      error?: string
+      note?: string
+      filesReviewed?: number
+      commentsCount?: number
+      droppedComments?: number
+      unreviewedCount?: number
+      inputTokens?: number
+      outputTokens?: number
+      cacheReadTokens?: number
+      cacheWriteTokens?: number
+      elapsedMs?: number
+      attributedRequests?: number
+      ocrModel?: string
+      ocrProvider?: string
+      standardVersion?: string
+      cursorAdvanced?: boolean
+      notified?: boolean
+      resolved?: boolean
+      resolvedAt?: string
+      createdAt?: string
+      startedAt?: string
+      finishedAt?: string
+    } & {
+      [key: string]: unknown
+    }
+    /** @description 评审评论（code_review_comments） */
+    ReviewComment: {
+      id?: number
+      runId?: number
+      repoId?: string
+      idx?: number
+      path?: string
+      startLine?: number
+      endLine?: number
+      content?: string
+      existingCode?: string
+      suggestionCode?: string
+      thinking?: string
+      truncated?: boolean
+      dismissed?: boolean
+      dismissedAt?: string
+      dismissedBy?: string
+      dismissReason?: string
+    } & {
+      [key: string]: unknown
     }
   }
   responses: {
-    /** @description 代理错误（两协议形状不同，P0 冻结 fixture） */
-    ProxyError: {
+    /** @description 通用成功响应 */
+    OkResponse: {
       headers: {
         [name: string]: unknown
       }
       content: {
-        'application/json': components['schemas']['Error']
+        'application/json': components['schemas']['OkResponse']
+      }
+    }
+    /** @description 管理员鉴权失败（旧版固定纯文本） */
+    AdminUnauthorized: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'text/plain': string
+      }
+    }
+    /** @description 二次口令错误（JSON 错误体） */
+    Error401Plain: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorBody']
+      }
+    }
+    /** @description CSRF 校验失败（旧版固定纯文本） */
+    CsrfForbidden: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'text/plain': string
+      }
+    }
+    /** @description 无权限/密钥不匹配（纯文本） */
+    Error403Plain: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'text/plain': string
+      }
+    }
+    /** @description 请求参数错误 */
+    BadRequest: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorBody']
+      }
+    }
+    Error400: {
+      headers: {
+        [name: string]: unknown
+      }
+      content?: never
+    }
+    /** @description 资源不存在 */
+    NotFound: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorBody']
+      }
+    }
+    Error404: {
+      headers: {
+        [name: string]: unknown
+      }
+      content?: never
+    }
+    /** @description 资源冲突（重复导入/重复提交等） */
+    Conflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorBody']
+      }
+    }
+    Error409: {
+      headers: {
+        [name: string]: unknown
+      }
+      content?: never
+    }
+    /** @description 服务内部错误 */
+    ServerError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorBody']
+      }
+    }
+    Error500: {
+      headers: {
+        [name: string]: unknown
+      }
+      content?: never
+    }
+    /** @description 请求体超限（纯文本；各端点上限不同，见端点说明） */
+    Error413: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'text/plain': string
+      }
+    }
+    /** @description 限流或额度不足 */
+    Error429RetryAfter: {
+      headers: {
+        'Retry-After': components['headers']['RetryAfter']
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorBody']
+      }
+    }
+    /** @description 成员虚拟 Key 缺失/无效 */
+    MemberUnauthorized: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorBody']
+      }
+    }
+    /** @description 成员无权执行该操作 */
+    MemberForbidden: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorBody']
+      }
+    }
+    /** @description MCP 鉴权失败（未知 Key 返回 401） */
+    McpUnauthorized: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['JsonObject']
+      }
+    }
+    /** @description 接入脚本错误：只有 404，正文为 `#` 注释包裹的错误说明（永不回 401/403）。 */
+    SetupTextNotFound: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'text/plain': string
+      }
+    }
+    /**
+     * @description 代理成功响应（原样透传上游）：
+     *     - `application/json`：非流式响应，body 与上游字节一致（不额外包壳）。
+     *     - `text/event-stream`：流式响应；事件名与 data JSON 原样透传，首个真实事件前最多缓冲 64KB prelude。
+     *       响应头固定 `content-type: text/event-stream`、`cache-control: no-cache`、`connection: keep-alive`，
+     *       删除 `transfer-encoding`/`content-encoding`/`content-length`。上游 idle 120s 看门狗、整体 600s 上限。
+     */
+    ProxySuccess: {
+      headers: {
+        'X-CC-Points-Reset': components['headers']['XCCPointsReset']
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['JsonObject']
+        'text/event-stream': string
+      }
+    }
+    /** @description 代理层/上游 400 错误（Anthropic 与 Responses 两套形状见 ProxyError） */
+    ProxyBadRequest: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['JsonObject']
+      }
+    }
+    /** @description 代理鉴权失败（Anthropic 或 Responses 错误形状） */
+    ProxyUnauthorized: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['JsonObject']
+      }
+    }
+    /** @description 组内直连限制/方案点数限制等 403（两套形状） */
+    ProxyForbidden: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['JsonObject']
+      }
+    }
+    /** @description 未知虚拟 Key / 未知方案（旧版固定 404 纯文本 `Not found` 隐藏端点） */
+    ProxyNotFound: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'text/plain': string
+      }
+    }
+    /**
+     * @description 限流/并发/配额/点数超限。
+     *     - 频率/并发/IP 限流：Anthropic 返回 `{error, type:"rate_limit_exceeded"|"concurrency_exceeded"|"ip_rate_limit_exceeded"}` + Retry-After；
+     *     - 配额：`{error, type:"quota_exceeded", quota:{used,limit,remaining,source,rawUsed,discounted,rate}, usageUrl}`；
+     *     - 点数：`{type:"error", error:{type,message,points,usageUrl}}`（可能带 X-CC-Points-Reset）；
+     *     - Responses 统一 `{error:{code,message,points?,usageUrl?}}`。
+     */
+    ProxyRateLimited: {
+      headers: {
+        'Retry-After': components['headers']['RetryAfter']
+        'X-CC-Points-Reset': components['headers']['XCCPointsReset']
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['JsonObject']
+      }
+    }
+    /** @description 代理/上游错误（5xx；Anthropic 或 Responses 错误形状） */
+    ProxyServerError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['JsonObject']
       }
     }
   }
-  parameters: never
+  parameters: {
+    /** @description 方案 suffix；缺省 = 默认方案。 */
+    ProfileQuery: string
+    ProtocolQuery: components['schemas']['Protocol']
+    /** @description 起始北京日期（YYYY-MM-DD，含端点）。 */
+    StartQuery: string
+    /** @description 结束北京日期（YYYY-MM-DD，含端点）。 */
+    EndQuery: string
+    /** @description 条数上限；各端点默认值不同（成员请求明细默认 20，列表类默认 50/100，越界自动夹紧）。 */
+    LimitQuery: number
+    /** @description 时间窗口；today=北京当日，其余为滚动静默时长。 */
+    RangeQuery: 'today' | '5m' | '30m' | '2h' | '7d' | '30d'
+    /** @description 方案 suffix（例如 claude、codex）；命中不到方案返回 404。 */
+    ProfileSuffixPath: string
+    /** @description 成员虚拟 Key（jx-...)。 */
+    MemberKeyPath: string
+  }
   requestBodies: never
-  headers: never
+  headers: {
+    /** @description 建议重试等待秒数（限流/上游 429 透传）。 */
+    RetryAfter: number
+    /** @description 点数周期下次重置时刻（北京日期字符串，由服务端计算）；仅点数模式限额响应携带。 */
+    XCCPointsReset: string
+  }
   pathItems: never
 }
 export type $defs = Record<string, never>
@@ -106,18 +3848,35 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description 进程健康 */
+      /** @description 网关存活 */
       200: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['Health']
+          'application/json': {
+            /** @constant */
+            status: 'ok'
+            /** @enum {string} */
+            role?: 'all' | 'gateway' | 'admin' | 'worker' | 'review-worker'
+            version?: string
+            /** @description 旧版秒数 */
+            uptime?: number
+            uptime_seconds?: number
+            activeConnections?: number
+            /** @description 当前默认方案的 upstream 基址（可能已脱敏） */
+            upstream?: string
+            circuitBreaker?: {
+              [key: string]: unknown
+            }
+          } & {
+            [key: string]: unknown
+          }
         }
       }
     }
   }
-  postMessages: {
+  getReadyz: {
     parameters: {
       query?: never
       header?: never
@@ -126,17 +3885,27 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description 上游响应（JSON 或 SSE） */
+      /** @description 就绪 */
       200: {
         headers: {
           [name: string]: unknown
         }
-        content?: never
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
       }
-      default: components['responses']['ProxyError']
+      /** @description 未就绪 */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
     }
   }
-  postResponses: {
+  getMetrics: {
     parameters: {
       query?: never
       header?: never
@@ -145,14 +3914,4301 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description 上游响应（JSON 或 SSE） */
+      /** @description OpenMetrics 文本 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/plain': string
+        }
+      }
+    }
+  }
+  adminLogin: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 管理员口令 */
+          password: string
+        }
+      }
+    }
+    responses: {
+      /** @description 登录成功 */
+      200: {
+        headers: {
+          /** @description tm_token（HttpOnly）与 tm_csrf（可被 JS 读取，用于双提交） */
+          'Set-Cookie'?: string
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      /** @description 口令错误 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            /** @example wrong password */
+            error: string
+            attemptsRemaining?: number
+          }
+        }
+      }
+      /** @description 连续失败被锁定 */
+      429: {
+        headers: {
+          'Retry-After': components['headers']['RetryAfter']
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            error?: string
+            /** @description 剩余锁定时长（秒） */
+            retryAfter?: number
+          }
+        }
+      }
+    }
+  }
+  adminLogout: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已登出 */
+      200: {
+        headers: {
+          /** @description 清除 tm_token 与 tm_csrf */
+          'Set-Cookie'?: string
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+    }
+  }
+  getSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 设置视图 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SettingsView']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  updateSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SettingsUpdateRequest']
+      }
+    }
+    responses: {
+      /** @description 保存成功 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            settings?: components['schemas']['SettingsView']
+          }
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  saveSettingsForm: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/x-www-form-urlencoded': {
+          [key: string]: unknown
+        }
+      }
+    }
+    responses: {
+      /** @description 保存成功或回到设置页 */
+      302: {
+        headers: {
+          Location?: string
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description CSRF/表单校验失败，返回设置页 HTML */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+    }
+  }
+  setRestrictGroupSuffix: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          on: boolean
+        }
+      }
+    }
+    responses: {
+      /** @description 已更新 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  switchProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 方案名（非 suffix） */
+          profile: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已切换 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  setDefaultProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          profile?: string
+          suffix?: string
+          protocol?: components['schemas']['Protocol']
+        }
+      }
+    }
+    responses: {
+      /** @description 已更新 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  setDefaultProfileGroup: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 方案名有序列表（空数组=无候选） */
+          group: string[]
+          protocol: components['schemas']['Protocol']
+        }
+      }
+    }
+    responses: {
+      /** @description 已更新 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  saveProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 方案名（也是 profile 列取值；suffix 另算） */
+          profile: string
+          /** @description 上游基址（如 https://api.anthropic.com） */
+          upstream?: string
+          /** @description 允许模型列表；支持 "*" 通配 */
+          allowedModels?: string[]
+          /** @description 方案后缀（URL 第一段，如 /<suffix>/v1/messages） */
+          suffix?: string
+          modelAliases?: {
+            [key: string]: string
+          }
+          /** @enum {string} */
+          billingType?: 'coding_plan' | 'token_plan' | 'on_demand'
+          protocol?: components['schemas']['Protocol']
+          /** @description 所属额度池名（空=不归属） */
+          quotaPool?: string
+          /** @description Responses 协议转发路径，默认 /v1/responses */
+          responsesPath?: string
+        } & {
+          [key: string]: unknown
+        }
+      }
+    }
+    responses: {
+      /** @description 已保存 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      /** @description 方案名/后缀冲突 */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  deleteProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          profile: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已删除 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  renameProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 现方案名 */
+          profile: string
+          /** @description 新方案名 */
+          name: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已改名 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  cloneProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 被克隆方案名 */
+          profile: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已克隆 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            /** @description 新方案名 */
+            profile?: string
+          }
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  testProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          profile: string
+        }
+      }
+    }
+    responses: {
+      /** @description 测试结果（恒 200） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            ok: boolean
+            error?: string
+            model?: string
+            latencyMs?: number
+            responseText?: string
+          } & {
+            [key: string]: unknown
+          }
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  exportProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          profile: string
+        }
+      }
+    }
+    responses: {
+      /** @description 导出成功 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            /** @description 分享码（JSON 序列化 + 编码） */
+            code?: string
+            name?: string
+            suffix?: string
+            protocol?: components['schemas']['Protocol']
+          }
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  importProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 分享码 */
+          code: string
+          name?: string
+          suffix?: string
+          protocol?: components['schemas']['Protocol']
+          upstream?: string
+          quotaPool?: string
+          responsesPath?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 导入成功 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            name?: string
+            suffix?: string
+          }
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      409: components['responses']['Conflict']
+    }
+  }
+  getSchedule: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 调度状态 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ScheduleState']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      500: components['responses']['ServerError']
+    }
+  }
+  replaceScheduleGroups: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          protocol: components['schemas']['Protocol']
+          groups: {
+            [key: string]: components['schemas']['ScheduleGroup']
+          }
+        }
+      }
+    }
+    responses: {
+      /** @description 已保存并返回最新调度状态 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ScheduleState']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  deleteScheduleGroup: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          protocol: components['schemas']['Protocol']
+          name: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已删除 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ScheduleState']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  renameScheduleGroup: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          protocol: components['schemas']['Protocol']
+          /** @description 现组名 */
+          name: string
+          /** @description 新组名 */
+          to: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已改名 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ScheduleState']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  replaceScheduleRules: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          protocol: components['schemas']['Protocol']
+          rules: components['schemas']['ScheduleRule'][]
+        }
+      }
+    }
+    responses: {
+      /** @description 已保存并返回最新调度状态 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ScheduleState']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  setScheduleOverride: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          protocol: components['schemas']['Protocol']
+          /**
+           * @example set
+           * @enum {string}
+           */
+          action: 'set' | 'clear'
+          /** @description action=set 必填；命名组或 @base */
+          group?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已设置并返回最新调度状态 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ScheduleState']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  getUpstreamQuota: {
+    parameters: {
+      query?: {
+        /** @description 逗号分隔的平台 id，缺省返回全部 */
+        ids?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 额度快照 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UpstreamQuotaSnapshot']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  getUpstreamQuotaConfig: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 配置与平台目录 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UpstreamQuotaConfigResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  saveUpstreamQuotaConfig: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpstreamQuotaConfig']
+      }
+    }
+    responses: {
+      /** @description 已保存 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UpstreamQuotaConfigResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  refreshUpstreamQuota: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': {
+          id?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 刷新结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['UpstreamQuotaSnapshot']
+            | components['schemas']['UpstreamQuotaProviderResult']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  startConsoleLogin: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 平台 id（如 bailian） */
+          id: string
+        }
+      }
+    }
+    responses: {
+      /** @description 登录流程已启动 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConsoleLoginState']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  pollConsoleLogin: {
+    parameters: {
+      query: {
+        state: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 登录状态（前端按 1.5s 轮询） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConsoleLoginState']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      404: components['responses']['NotFound']
+    }
+  }
+  clearConsoleToken: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          id: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已清除 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  saveQuotaPool: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 池名（profile 成员通过 profile.quotaPool 归属） */
+          pool: string
+          label?: string
+          /** @description 0=不限；单位=计权 token */
+          dailyTokenLimit?: number
+          users?: {
+            [key: string]: {
+              dailyTokenLimit?: number
+            }
+          }
+        }
+      }
+    }
+    responses: {
+      /** @description 已保存 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  createQuotaPool: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          label?: string
+          /** @description 可选；缺省由后端生成 */
+          pool?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已创建 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            pool?: string
+          }
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      409: components['responses']['Conflict']
+    }
+  }
+  deleteQuotaPool: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          pool: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已删除 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  quotaDailyOp: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 方案后缀（定位额度池） */
+          profileSuffix: string
+          /** @description 成员虚拟 Key */
+          key: string
+          /** @enum {string} */
+          action: 'bonus' | 'reset' | 'clear'
+          /** @description bonus/reset 时的 token 量 */
+          amount?: number
+        }
+      }
+    }
+    responses: {
+      /** @description 已生效 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  getPointBudgets: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 预算列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PointBudgetListResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      500: components['responses']['ServerError']
+    }
+  }
+  getPointUsage: {
+    parameters: {
+      query?: {
+        granularity?: 'day' | 'week' | 'month'
+        /** @description 成员虚拟 Key；缺省返回全部 */
+        key?: string
+        from?: string
+        to?: string
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 用量桶 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            ok: boolean
+            rows: components['schemas']['PointUsageRow'][]
+          }
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  savePointBudget: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PointBudget'] & {
+          /** @description 成员虚拟 Key */
+          key: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已保存 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  bulkPointBudget: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PointBudget'] & {
+          keys: string[]
+        }
+      }
+    }
+    responses: {
+      /** @description 已批量保存 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            updated?: number
+          }
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  savePointSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PointSettings']
+      }
+    }
+    responses: {
+      /** @description 已保存 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  saveProfilePointLimits: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          profiles: {
+            [key: string]: components['schemas']['ProfilePointLimit']
+          }
+        }
+      }
+    }
+    responses: {
+      /** @description 已保存 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  grantPoints: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          key: string
+          points: number
+          /**
+           * Format: date
+           * @description 到期日（北京日期）
+           */
+          expiresAt?: string
+          note?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已发放 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            grant?: components['schemas']['PointGrant']
+          }
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  revokePointsGrant: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          key: string
+          /** @description point_grants.id */
+          id: number
+        }
+      }
+    }
+    responses: {
+      /** @description 已撤销 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  resetPointUsage: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          key: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已重置 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  saveGlobalUsers: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          users?: {
+            [key: string]: string | components['schemas']['UserEntry']
+          }
+          profileUsers?: {
+            [key: string]: string | components['schemas']['ProfileUserEntry']
+          }
+          /** @description profileUsers 所属方案后缀 */
+          profileSuffix?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已保存 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  deleteGlobalUser: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          key: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已删除 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  getStats: {
+    parameters: {
+      query?: {
+        section?: 'overview' | 'users' | 'clients' | 'detail' | 'profiles' | 'rates' | 'errors'
+        profile?: string
+        protocol?: components['schemas']['Protocol']
+        start?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 统计载荷（结构随 section 变化） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['StatsPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      404: components['responses']['NotFound']
+    }
+  }
+  getConcurrency: {
+    parameters: {
+      query?: {
+        granularity?: 'second' | 'minute'
+        window?: '5m' | '30m' | '2h' | '7d' | '30d' | 'today'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 并发时间线 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConcurrencyPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      500: components['responses']['ServerError']
+    }
+  }
+  getSessions: {
+    parameters: {
+      query?: {
+        range?: string
+        user?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 会话统计 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SessionsPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  getUserHours: {
+    parameters: {
+      query?: {
+        user?: string
+        start?: string
+        end?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 小时分布 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UserHoursPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  getLeaderboard: {
+    parameters: {
+      query?: {
+        dimension?:
+          | 'cache_rate'
+          | 'code_quality'
+          | 'code_lines'
+          | 'tokens'
+          | 'efficiency'
+          | 'context_health'
+          | 'activity'
+        window?: 'today' | 'week' | 'month'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 排行榜 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LeaderboardPayload']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+      403: components['responses']['MemberForbidden']
+    }
+  }
+  getPlanModelAnalysis: {
+    parameters: {
+      query?: {
+        profile?: string
+        window?: 'today' | 'week' | 'month'
+        value?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 分析结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlanModelAnalysisPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  listPlanExportPeriods: {
+    parameters: {
+      query: {
+        profile: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 周期列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            periods?: {
+              /** @enum {string} */
+              period?: 'week' | 'month'
+              value?: string
+              /** Format: date */
+              from?: string
+              /** Format: date */
+              to?: string
+            }[]
+          }
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      404: components['responses']['NotFound']
+    }
+  }
+  listPlanExportJobs: {
+    parameters: {
+      query?: {
+        page?: number
+        pageSize?: number
+        suffix?: string
+        status?: string
+        period?: 'week' | 'month'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 任务分页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            rows?: components['schemas']['ExportJob'][]
+            total?: number
+            page?: number
+            pageSize?: number
+          }
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  downloadPlanExportFile: {
+    parameters: {
+      query: {
+        job: string
+        kind?: 'html' | 'xlsx'
+        disposition?: 'inline' | 'attachment'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 文件内容（HTML 或 XLSX 二进制） */
+      200: {
+        headers: {
+          'Content-Disposition'?: string
+          'Content-Length'?: number
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      404: components['responses']['NotFound']
+    }
+  }
+  createPlanExport: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 方案后缀 */
+          profile: string
+          /** @enum {string} */
+          period: 'week' | 'month'
+          /** @description 周期值（如 2026-10 / 2026-W45） */
+          value: string
+        }
+      }
+    }
+    responses: {
+      /** @description 任务已创建 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse'] & {
+            job?: components['schemas']['ExportJob']
+          }
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  previewDataImport: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 旧版 data.json 对象 */
+          data: {
+            [key: string]: unknown
+          }
+        }
+      }
+    }
+    responses: {
+      /** @description 预览结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DataImportPreview']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  applyDataImport: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          data: {
+            [key: string]: unknown
+          }
+          /**
+           * @default merge
+           * @enum {string}
+           */
+          mode?: 'merge' | 'replace'
+          /** @description 旧方案名→新方案名/suffix 映射 */
+          profileMap?: {
+            [key: string]: string
+          }
+          /** @description mode=replace 时的管理员口令 */
+          password?: string
+          sourceHash: string
+        }
+      }
+    }
+    responses: {
+      /** @description 导入完成 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      409: components['responses']['Conflict']
+    }
+  }
+  clearData: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          password: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已清空 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      /** @description 口令错误 */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  exportData: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 数据导出（JSON） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            [key: string]: unknown
+          }
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      /** @description 尚未实现（若后端一期不提供） */
+      501: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  resetCircuitBreaker: {
+    parameters: {
+      query?: {
+        profile?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已重置 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  resetRateLimit: {
+    parameters: {
+      query?: {
+        profile?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已重置 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  clearErrors: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已清空 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  clearStickySession: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已清空 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  clearUpstreamRateLimit: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已清空 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  clearImageBridgeCache: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已清空 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  getAuditLog: {
+    parameters: {
+      query?: {
+        actor?: string
+        category?: 'auth' | 'system' | 'admin' | 'checkin' | 'request'
+        limit?: number
+        offset?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 审计分页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            rows?: components['schemas']['AuditLogEntry'][]
+            total?: number
+          }
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  listStatsCleanup: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 维度清单 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['StatsCleanupListPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  deleteStatsUser: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          key: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已删除 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  deleteStatsModel: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          model: string
+        }
+      }
+    }
+    responses: {
+      /** @description 已删除 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  listNotifications: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 站内信列表与用户下拉 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationListResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  createNotification: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NotificationMutationRequest']
+      }
+    }
+    responses: {
+      /** @description 新建后的站内信 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationMutationResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      413: components['responses']['Error413']
+    }
+  }
+  updateNotification: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NotificationMutationRequest']
+      }
+    }
+    responses: {
+      /** @description 更新后的站内信 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationMutationResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      413: components['responses']['Error413']
+    }
+  }
+  publishNotification: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 站内信 id */
+          id: number
+        }
+      }
+    }
+    responses: {
+      /** @description 发布后的站内信 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationMutationResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  unpublishNotification: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 站内信 id */
+          id: number
+        }
+      }
+    }
+    responses: {
+      /** @description 取消发布后的站内信 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationMutationResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  deleteNotification: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 站内信 id */
+          id: number
+        }
+      }
+    }
+    responses: {
+      /** @description 删除结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  listQuotaRequests: {
+    parameters: {
+      query?: {
+        status?: 'pending' | 'handled' | 'rejected'
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 加量申请列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['QuotaRequestListResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  grantQuotaRequest: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 申请 id */
+          id: number
+          /** @description 目标额度池名；缺省 = 申请里记录的池 */
+          pool?: string
+          /** @description 加量计权 token 数；缺省 = 申请金额 */
+          amount?: number
+        }
+      }
+    }
+    responses: {
+      /** @description 处理结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      404: components['responses']['Error404']
+    }
+  }
+  updateQuotaRequest: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          id: number
+          /** @enum {string} */
+          status?: 'pending' | 'handled' | 'rejected'
+          /** @description 管理员备注 */
+          note?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 处理结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      404: components['responses']['Error404']
+    }
+  }
+  saveNotifier: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NotifierConfig']
+      }
+    }
+    responses: {
+      /** @description 保存结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  testNotifier: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['NotifierConfig']
+      }
+    }
+    responses: {
+      /** @description 测试投递结果（各渠道成功/失败明细） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  productionSummary: {
+    parameters: {
+      query?: {
+        /** @description 时间窗口；today=北京当日，其余为滚动静默时长。 */
+        range?: components['parameters']['RangeQuery']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 产出汇总（net_lines、edit/fail/rewrite/verify 计数与比率、token_per_line 等） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ProductionPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  productionUser: {
+    parameters: {
+      query?: {
+        /** @description 时间窗口；today=北京当日，其余为滚动静默时长。 */
+        range?: components['parameters']['RangeQuery']
+      }
+      header?: never
+      path: {
+        key: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 成员产出明细 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ProductionPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  productionProjects: {
+    parameters: {
+      query?: {
+        /** @description 时间窗口；today=北京当日，其余为滚动静默时长。 */
+        range?: components['parameters']['RangeQuery']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 项目聚合 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ProductionPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  productionAlertsUnread: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 未读告警数量 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ProductionPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  productionAlerts: {
+    parameters: {
+      query?: {
+        /** @description 时间窗口；today=北京当日，其余为滚动静默时长。 */
+        range?: components['parameters']['RangeQuery']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 告警列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ProductionPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  productionAlertsSeen: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 告警 id；缺省表示全部已读 */
+          id?: number
+        }
+      }
+    }
+    responses: {
+      /** @description 标记结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  productionCosts: {
+    parameters: {
+      query?: {
+        /** @description 时间窗口；today=北京当日，其余为滚动静默时长。 */
+        range?: components['parameters']['RangeQuery']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 成本估算（4 位小数） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ProductionPayload']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  productionReport: {
+    parameters: {
+      query?: {
+        /** @description 时间窗口；today=北京当日，其余为滚动静默时长。 */
+        range?: components['parameters']['RangeQuery']
+        key?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description HTML 报告附件 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  productionPrune: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 保留天数 */
+          days: number
+        }
+      }
+    }
+    responses: {
+      /** @description 清理结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  productionSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          productionTracking?: components['schemas']['ProductionTracking']
+          costRates?: components['schemas']['CostRates']
+        }
+      }
+    }
+    responses: {
+      /** @description 保存结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewTrigger: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 仓库标识（见 /api/code-review/status 的 repos）；也接受 owner/repo 形式 */
+          repo: string
+        }
+      }
+    }
+    responses: {
+      /** @description 触发结果；已在跑/防抖命中时 triggered=false */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['MemberUnauthorized']
+      403: components['responses']['MemberForbidden']
+      413: components['responses']['Error413']
+      429: components['responses']['Error429RetryAfter']
+    }
+  }
+  codeReviewWebhook: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['JsonObject']
+      }
+    }
+    responses: {
+      /** @description 已忽略 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      /** @description 已入队 */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      403: components['responses']['Error403Plain']
+    }
+  }
+  codeReviewStatus: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 评审状态 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CodeReviewStatusResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  codeReviewStandard: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 标准内容；读取失败时 ok=false */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CodeReviewStandardResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  codeReviewRuns: {
+    parameters: {
+      query?: {
+        repo?: string
+        status?:
+          | 'queued'
+          | 'syncing'
+          | 'running'
+          | 'parsing'
+          | 'success'
+          | 'completed_with_warnings'
+          | 'completed_with_errors'
+          | 'partial'
+          | 'failed'
+          | 'timeout'
+          | 'canceled'
+          | 'skipped'
+        limit?: number
+        offset?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 运行列表与总数 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReviewRunsResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+    }
+  }
+  codeReviewRun: {
+    parameters: {
+      query: {
+        id: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 运行与评论 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReviewRunResponse']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      404: components['responses']['Error404']
+    }
+  }
+  codeReviewSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CodeReviewSettingsRequest']
+      }
+    }
+    responses: {
+      /** @description 保存后的设置（凭据脱敏） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewRepoSave: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReviewRepoConfig']
+      }
+    }
+    responses: {
+      /** @description 保存结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewRepoDelete: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 仓库 id（归一化后的仓库名） */
+          id: string
+        }
+      }
+    }
+    responses: {
+      /** @description 删除结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewRepoTest: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          url?: string
+          branch?: string
+          id?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 连通性结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewRepoBranches: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          id?: string
+          url?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 分支列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewRunStart: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          repo: string
+          branch?: string
+          /** @description 起始 commit（不含）；也可用 fromCommit */
+          from?: string
+          /** @description 结束 commit；缺省 HEAD */
+          to?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 入队/运行结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+      413: components['responses']['Error413']
+    }
+  }
+  codeReviewRunCancel: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          id: number
+        }
+      }
+    }
+    responses: {
+      /** @description 取消结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewRunResolve: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          id: number
+          /** @default true */
+          resolved?: boolean
+        }
+      }
+    }
+    responses: {
+      /** @description 处理结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewRunDelete: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          id: number
+        }
+      }
+    }
+    responses: {
+      /** @description 删除结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewCommentDismiss: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 评论 id */
+          id: number
+          /** @default true */
+          dismissed?: boolean
+          reason?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 处理结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewRunNotify: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          id: number
+        }
+      }
+    }
+    responses: {
+      /** @description 通知结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewKeyCreate: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 方案名；缺省为默认方案 */
+          profile?: string
+          username?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 新 Key（仅此一次返回明文） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            ok?: boolean
+            /** @description 形如 jx-... 的虚拟 Key */
+            key: string
+          }
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewReport: {
+    parameters: {
+      query: {
+        id: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description HTML 报告附件 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      404: components['responses']['Error404']
+    }
+  }
+  codeReviewSelfcheck: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 自检结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewMaintenance: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 维护结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['AdminUnauthorized']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  codeReviewDataClear: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          password: string
+          /** @default false */
+          includeWorkspace?: boolean
+        }
+      }
+    }
+    responses: {
+      /** @description 清空结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['Error401Plain']
+      403: components['responses']['CsrfForbidden']
+    }
+  }
+  memberCheckin: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 签到结果（额度池列表或点数） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberQuotaRequest: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          reason: string
+          /** @description 额度池名 */
+          pool: string
+        }
+      }
+    }
+    responses: {
+      /** @description 申请已提交 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['MemberUnauthorized']
+      403: components['responses']['MemberForbidden']
+    }
+  }
+  memberReviews: {
+    parameters: {
+      query?: {
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 我的评审列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberReviewRun: {
+    parameters: {
+      query: {
+        id: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 运行与评论 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+      404: components['responses']['Error404']
+    }
+  }
+  memberReviewResolve: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          id: number
+          /** @default true */
+          resolved?: boolean
+        }
+      }
+    }
+    responses: {
+      /** @description 处理结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+      404: components['responses']['Error404']
+    }
+  }
+  memberReviewCommentDismiss: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          id: number
+          /** @default true */
+          dismissed?: boolean
+          reason?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 处理结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+      404: components['responses']['Error404']
+    }
+  }
+  memberReviewSeen: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': {
+          /** @description 运行 id；缺省表示全部已查看 */
+          id?: number
+        }
+      }
+    }
+    responses: {
+      /** @description 标记结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberActivity: {
+    parameters: {
+      query?: {
+        /** @description 起始北京日期（YYYY-MM-DD，含端点）。 */
+        start?: components['parameters']['StartQuery']
+        /** @description 结束北京日期（YYYY-MM-DD，含端点）。 */
+        end?: components['parameters']['EndQuery']
+        /** @description 条数上限；各端点默认值不同（成员请求明细默认 20，列表类默认 50/100，越界自动夹紧）。 */
+        limit?: components['parameters']['LimitQuery']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 活跃度数据 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberNotifyGet: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 通知偏好 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberNotifySave: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MemberNotifyPrefs']
+      }
+    }
+    responses: {
+      /** @description 保存结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberNotifyTest: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': {
+          /** @description 可选，指定仅测试某渠道 */
+          channel?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 测试投递结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberNotifications: {
+    parameters: {
+      query?: {
+        poll?: '1'
+        id?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 站内信列表/详情/未读数 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberNotificationsRead: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          ids?: number[]
+          /** @description true=全部已读 */
+          all?: boolean
+        }
+      }
+    }
+    responses: {
+      /** @description 标记结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OkResponse']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberPreferredProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          protocol: 'anthropic' | 'responses'
+          /** @description 方案 suffix；空串/缺省表示清除偏好 */
+          suffix?: string
+        }
+      }
+    }
+    responses: {
+      /** @description 保存结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      400: components['responses']['Error400']
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberUsageRequests: {
+    parameters: {
+      query?: {
+        /** @description 条数上限；各端点默认值不同（成员请求明细默认 20，列表类默认 50/100，越界自动夹紧）。 */
+        limit?: components['parameters']['LimitQuery']
+        beforeId?: number
+        /** @description 起始北京日期（YYYY-MM-DD，含端点）。 */
+        start?: components['parameters']['StartQuery']
+        /** @description 结束北京日期（YYYY-MM-DD，含端点）。 */
+        end?: components['parameters']['EndQuery']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 请求明细（rows + nextBeforeId） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberUsage: {
+    parameters: {
+      query?: {
+        /** @description 方案 suffix；缺省 = 默认方案。 */
+        profile?: components['parameters']['ProfileQuery']
+        protocol?: components['parameters']['ProtocolQuery']
+        /** @description 起始北京日期（YYYY-MM-DD，含端点）。 */
+        start?: components['parameters']['StartQuery']
+        /** @description 结束北京日期（YYYY-MM-DD，含端点）。 */
+        end?: components['parameters']['EndQuery']
+        heatmap?: 0 | 1
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 用量聚合（今日/配额/签到/加量/请求明细摘要） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['JsonObject']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  memberProduction: {
+    parameters: {
+      query?: {
+        /** @description 时间窗口；today=北京当日，其余为滚动静默时长。 */
+        range?: components['parameters']['RangeQuery']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 我的产出统计 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ProductionPayload']
+        }
+      }
+      401: components['responses']['MemberUnauthorized']
+    }
+  }
+  pageIndex: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description HTML 页面 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+    }
+  }
+  pageDashboard: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description HTML 页面 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+    }
+  }
+  pageSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description HTML 页面 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+    }
+  }
+  pageSetup: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description HTML 页面 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+    }
+  }
+  pageSetupKey: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 成员虚拟 Key（jx-...)。 */
+        key: components['parameters']['MemberKeyPath']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description HTML 页面（state=ok|invalid|no-profile） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+    }
+  }
+  pageUsageKey: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 成员虚拟 Key（jx-...)。 */
+        key: components['parameters']['MemberKeyPath']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description HTML 页面 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+      /** @description 无效 Key 的 404 整页 HTML */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+    }
+  }
+  pageMyUsage: {
+    parameters: {
+      query?: {
+        key?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description HTML 页面 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/html': string
+        }
+      }
+    }
+  }
+  pageWikiRedirect: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 重定向到 /wiki/ */
+      301: {
+        headers: {
+          /** @description /wiki/ */
+          Location?: string
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  pageWiki: {
+    parameters: {
+      query?: {
+        scope?: 'member'
+      }
+      header?: never
+      path: {
+        path: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Markdown/HTML 资源 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/markdown': string
+        }
+      }
+      /** @description 不存在 */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  pageAssets: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        path: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 静态资源 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          '*/*': string
+        }
+      }
+    }
+  }
+  setupCodex: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 成员虚拟 Key（jx-...)。 */
+        key: components['parameters']['MemberKeyPath']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description shell 脚本 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/plain': string
+        }
+      }
+      404: components['responses']['SetupTextNotFound']
+    }
+  }
+  setupCodexWin: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 成员虚拟 Key（jx-...)。 */
+        key: components['parameters']['MemberKeyPath']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description PowerShell 脚本 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/plain': string
+        }
+      }
+      404: components['responses']['SetupTextNotFound']
+    }
+  }
+  setupClaude: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 成员虚拟 Key（jx-...)。 */
+        key: components['parameters']['MemberKeyPath']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description shell 脚本 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/plain': string
+        }
+      }
+      404: components['responses']['SetupTextNotFound']
+    }
+  }
+  setupClaudeWin: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 成员虚拟 Key（jx-...)。 */
+        key: components['parameters']['MemberKeyPath']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description PowerShell 脚本 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/plain': string
+        }
+      }
+      404: components['responses']['SetupTextNotFound']
+    }
+  }
+  mcpEndpoint: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['McpRequest']
+      }
+    }
+    responses: {
+      /** @description JSON-RPC 响应（调用业务失败时 tools/call 返回 HTTP 200 + result.isError=true） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['McpResponse']
+        }
+      }
+      /** @description notifications/* 通知的回执（空体） */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['McpUnauthorized']
+      /** @description 非 POST（GET 等）返回 405，Allow: POST */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  proxyAnthropicMessages: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnthropicMessagesRequest']
+      }
+    }
+    responses: {
+      200: components['responses']['ProxySuccess']
+      400: components['responses']['ProxyBadRequest']
+      401: components['responses']['ProxyUnauthorized']
+      403: components['responses']['ProxyForbidden']
+      404: components['responses']['ProxyNotFound']
+      413: components['responses']['Error413']
+      429: components['responses']['ProxyRateLimited']
+      500: components['responses']['ProxyServerError']
+      502: components['responses']['ProxyServerError']
+      503: components['responses']['ProxyServerError']
+      504: components['responses']['ProxyServerError']
+    }
+  }
+  proxyResponsesWebSocket: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已切换协议（WebSocket） */
+      101: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description 缺少 Upgrade/握手非法 */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['ProxyUnauthorized']
+    }
+  }
+  proxyResponses: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResponsesRequest']
+      }
+    }
+    responses: {
+      200: components['responses']['ProxySuccess']
+      400: components['responses']['ProxyBadRequest']
+      401: components['responses']['ProxyUnauthorized']
+      403: components['responses']['ProxyForbidden']
+      404: components['responses']['ProxyNotFound']
+      413: components['responses']['Error413']
+      429: components['responses']['ProxyRateLimited']
+      500: components['responses']['ProxyServerError']
+      502: components['responses']['ProxyServerError']
+      503: components['responses']['ProxyServerError']
+      504: components['responses']['ProxyServerError']
+    }
+  }
+  proxyResponsesAlias: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResponsesRequest']
+      }
+    }
+    responses: {
+      200: components['responses']['ProxySuccess']
+      400: components['responses']['ProxyBadRequest']
+      401: components['responses']['ProxyUnauthorized']
+      403: components['responses']['ProxyForbidden']
+      429: components['responses']['ProxyRateLimited']
+      500: components['responses']['ProxyServerError']
+      502: components['responses']['ProxyServerError']
+      503: components['responses']['ProxyServerError']
+      504: components['responses']['ProxyServerError']
+    }
+  }
+  proxyModels: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 模型列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ModelsResponse']
+        }
+      }
+      401: components['responses']['ProxyUnauthorized']
+      404: components['responses']['ProxyNotFound']
+    }
+  }
+  proxyModelsHead: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 空体 */
       200: {
         headers: {
           [name: string]: unknown
         }
         content?: never
       }
-      default: components['responses']['ProxyError']
+      404: components['responses']['ProxyNotFound']
+    }
+  }
+  proxyAnthropicMessagesSuffix: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 方案 suffix（例如 claude、codex）；命中不到方案返回 404。 */
+        suffix: components['parameters']['ProfileSuffixPath']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnthropicMessagesRequest']
+      }
+    }
+    responses: {
+      200: components['responses']['ProxySuccess']
+      400: components['responses']['ProxyBadRequest']
+      401: components['responses']['ProxyUnauthorized']
+      403: components['responses']['ProxyForbidden']
+      404: components['responses']['ProxyNotFound']
+      413: components['responses']['Error413']
+      429: components['responses']['ProxyRateLimited']
+      500: components['responses']['ProxyServerError']
+      502: components['responses']['ProxyServerError']
+      503: components['responses']['ProxyServerError']
+      504: components['responses']['ProxyServerError']
+    }
+  }
+  proxyResponsesSuffix: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 方案 suffix（例如 claude、codex）；命中不到方案返回 404。 */
+        suffix: components['parameters']['ProfileSuffixPath']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResponsesRequest']
+      }
+    }
+    responses: {
+      200: components['responses']['ProxySuccess']
+      400: components['responses']['ProxyBadRequest']
+      401: components['responses']['ProxyUnauthorized']
+      403: components['responses']['ProxyForbidden']
+      404: components['responses']['ProxyNotFound']
+      413: components['responses']['Error413']
+      429: components['responses']['ProxyRateLimited']
+      500: components['responses']['ProxyServerError']
+      502: components['responses']['ProxyServerError']
+      503: components['responses']['ProxyServerError']
+      504: components['responses']['ProxyServerError']
     }
   }
 }

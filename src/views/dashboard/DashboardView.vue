@@ -1,70 +1,505 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
-import { getHealth } from '@/api/client'
-import StatusBadge from '@/components/ui/StatusBadge.vue'
+import {
+  exportFileUrl,
+  getExportJobs,
+  getExportPeriods,
+  getStats,
+  startExport,
+} from '@/api/endpoints'
+import type { StatsPayload } from '@/api/types'
+import AppDialog from '@/components/ui/AppDialog.vue'
+import { useUiStore } from '@/stores/ui'
+import { fmtCompact } from '@/utils/format'
+import { PERIOD_LABELS, type Period, bjClock, todayBJ } from '@/utils/time'
 
-const health = useQuery({
-  queryKey: ['health'],
-  queryFn: getHealth,
-  refetchInterval: 30_000,
+import ClientsWorkspace from './workspaces/ClientsWorkspace.vue'
+import ConcurrencyWorkspace from './workspaces/ConcurrencyWorkspace.vue'
+import CostsWorkspace from './workspaces/CostsWorkspace.vue'
+import DetailWorkspace from './workspaces/DetailWorkspace.vue'
+import ErrorsWorkspace from './workspaces/ErrorsWorkspace.vue'
+import OverviewWorkspace from './workspaces/OverviewWorkspace.vue'
+import PointsWorkspace from './workspaces/PointsWorkspace.vue'
+import ProductionWorkspace from './workspaces/ProductionWorkspace.vue'
+import ProfilesWorkspace from './workspaces/ProfilesWorkspace.vue'
+import RatesWorkspace from './workspaces/RatesWorkspace.vue'
+import ReviewWorkspace from './workspaces/ReviewWorkspace.vue'
+import SessionsWorkspace from './workspaces/SessionsWorkspace.vue'
+import UpstreamWorkspace from './workspaces/UpstreamWorkspace.vue'
+import UsersWorkspace from './workspaces/UsersWorkspace.vue'
+import {
+  WORKSPACES,
+  type DashboardFilters,
+  type WorkspaceKey,
+  defaultFilters,
+  workspaceLabel,
+} from './helpers'
+
+defineOptions({ name: 'DashboardView' })
+
+const route = useRoute()
+const router = useRouter()
+const ui = useUiStore()
+
+const STATS_WORKSPACES = new Set<WorkspaceKey>([
+  'overview',
+  'users',
+  'clients',
+  'detail',
+  'profiles',
+  'rates',
+  'planrates',
+  'errors',
+])
+const SECTION_MAP: Partial<Record<WorkspaceKey, string>> = {
+  users: 'users',
+  clients: 'clients',
+  detail: 'detail',
+  profiles: 'profiles',
+  rates: 'rates',
+  planrates: 'rates',
+  errors: 'errors',
+}
+
+const workspace = computed<WorkspaceKey>(() => {
+  const key = String(route.params.workspace ?? 'overview')
+  return (WORKSPACES.some((item) => item.key === key) ? key : 'overview') as WorkspaceKey
 })
 
-const badge = computed(() =>
-  health.isPending.value ? 'loading' : health.isError.value ? 'error' : 'ok',
+watch(
+  () => route.params.workspace,
+  (value) => {
+    if (value && !WORKSPACES.some((item) => item.key === value)) {
+      void router.replace('/dashboard/overview')
+    }
+  },
+  { immediate: true },
 )
-const role = computed(() => health.data.value?.role ?? '—')
-const version = computed(() => health.data.value?.version ?? '—')
+
+const filters = reactive<DashboardFilters>(defaultFilters())
+const periodOptions = (Object.keys(PERIOD_LABELS) as Period[]).map((period) => ({
+  value: period,
+  label: PERIOD_LABELS[period],
+}))
+const polling = ref(true)
+const refreshTick = ref(0)
+const pageHidden = ref(typeof document !== 'undefined' ? document.hidden : false)
+const generatedAt = ref('')
+
+function onVisibility(): void {
+  pageHidden.value = document.hidden
+}
+
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
+
+const statsSection = computed(() => SECTION_MAP[workspace.value])
+
+const statsQuery = useQuery({
+  queryKey: computed(() => [
+    'dashboard-stats',
+    workspace.value,
+    filters.profile,
+    filters.protocol,
+    filters.start,
+    filters.end,
+    refreshTick.value,
+  ]),
+  queryFn: () =>
+    getStats({
+      section: statsSection.value,
+      profile: filters.profile === 'all' ? undefined : filters.profile,
+      protocol: filters.protocol === 'all' ? undefined : filters.protocol,
+      start: filters.start || undefined,
+      end: filters.end || undefined,
+    }),
+  enabled: computed(() => STATS_WORKSPACES.has(workspace.value)),
+  refetchInterval: computed(() =>
+    polling.value && !pageHidden.value && STATS_WORKSPACES.has(workspace.value) ? 30_000 : false,
+  ),
+})
+
+const stats = computed<StatsPayload | undefined>(() => statsQuery.data.value)
+const loading = computed(() => statsQuery.isPending.value && !stats.value)
+const errorText = computed(() => {
+  const error = statsQuery.error.value
+  return error instanceof Error ? error.message : ''
+})
+
+watch(
+  () => statsQuery.dataUpdatedAt.value,
+  () => {
+    generatedAt.value = bjClock(new Date())
+  },
+)
+
+const profileOptions = computed(() => stats.value?.profiles ?? stats.value?.profileSummaries ?? [])
+const userOptions = computed(() =>
+  Object.entries(stats.value?.users ?? {}).map(([key, user]) => ({ key, name: user.name || key })),
+)
+
+function resetFilters(): void {
+  Object.assign(filters, defaultFilters())
+}
+
+function refresh(): void {
+  refreshTick.value += 1
+  void statsQuery.refetch()
+  ui.toast('已刷新')
+}
+
+// ── 导出弹窗 ───────────────────────────────────────────────────────────────
+const exportOpen = ref(false)
+const exportProfile = ref('')
+const exportPeriod = ref('')
+const exportBusy = ref(false)
+
+const periodsQuery = useQuery({
+  queryKey: computed(() => ['export-periods', exportProfile.value]),
+  queryFn: () => getExportPeriods(exportProfile.value || 'all'),
+  enabled: computed(() => exportOpen.value),
+})
+
+const jobsQuery = useQuery({
+  queryKey: computed(() => ['export-jobs', exportOpen.value]),
+  queryFn: getExportJobs,
+  enabled: computed(() => exportOpen.value),
+  refetchInterval: computed(() => (exportOpen.value ? 2500 : false)),
+})
+
+const exportPeriods = computed(() => periodsQuery.data.value?.periods ?? [])
+const exportJobs = computed(() => jobsQuery.data.value?.rows ?? [])
+
+watch(exportPeriods, (list) => {
+  if (!exportPeriod.value && list.length > 0) exportPeriod.value = list[0]?.value ?? ''
+})
+
+function periodLabelOf(value: string): string {
+  const found = exportPeriods.value.find((item) => item.value === value)
+  return found ? `${found.period === 'week' ? '周' : '月'} · ${value}` : value
+}
+
+async function submitExport(): Promise<void> {
+  if (!exportProfile.value) {
+    ui.toast('请选择方案', 'error')
+    return
+  }
+  if (!exportPeriod.value) {
+    ui.toast('请选择周期', 'error')
+    return
+  }
+  exportBusy.value = true
+  try {
+    await startExport(exportProfile.value, exportPeriod.value)
+    ui.toast('导出任务已创建')
+    await jobsQuery.refetch()
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : '导出失败', 'error')
+  } finally {
+    exportBusy.value = false
+  }
+}
+
+function openExport(): void {
+  exportOpen.value = true
+  const first = profileOptions.value[0]
+  if (!exportProfile.value && first) exportProfile.value = first.suffix
+  void periodsQuery.refetch()
+  void jobsQuery.refetch()
+}
+
+function jobLabel(state: string): string {
+  if (state === 'done') return '已完成'
+  if (state === 'running' || state === 'queued') return '生成中'
+  if (state === 'error') return '失败'
+  return state
+}
 </script>
 
 <template>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <p class="brand">CC Team</p>
-      <nav class="stack-sm">
-        <RouterLink to="/dashboard" class="nav-link">总览</RouterLink>
-        <RouterLink to="/settings" class="nav-link">设置</RouterLink>
-        <RouterLink to="/my-usage" class="nav-link">我的用量</RouterLink>
-      </nav>
-      <p class="sidebar-foot muted">P0 骨架 · Vue 3 + TS</p>
-    </aside>
+  <div class="page dashboard-page">
+    <header class="page-head">
+      <div>
+        <h1 class="page-title">数据看板</h1>
+        <p class="page-sub">
+          数据总览与配额运营 · 全部时间口径为北京时间
+          <span v-if="generatedAt"> · 更新于 {{ generatedAt }}</span>
+        </p>
+      </div>
+      <div class="row" style="gap: 8px">
+        <button class="btn btn-sm" type="button" @click="openExport">导出报表</button>
+        <button
+          class="btn btn-sm"
+          type="button"
+          :disabled="statsQuery.isFetching.value"
+          @click="refresh"
+        >
+          {{ statsQuery.isFetching.value ? '刷新中…' : '刷新' }}
+        </button>
+      </div>
+    </header>
 
-    <main class="content">
-      <header class="page-head">
-        <div>
-          <p class="eyebrow">Dashboard</p>
-          <h1>总览</h1>
+    <nav class="tabs workspace-tabs" aria-label="数据看板工作区">
+      <RouterLink
+        v-for="item in WORKSPACES"
+        :key="item.key"
+        class="tab"
+        :class="{ 'is-active': workspace === item.key }"
+        :to="`/dashboard/${item.key}`"
+      >
+        {{ item.label }}
+      </RouterLink>
+    </nav>
+
+    <section class="card toolbar-card">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="协议筛选">
+          <button
+            v-for="option in [
+              { value: 'all', label: '全部协议' },
+              { value: 'anthropic', label: 'Anthropic' },
+              { value: 'responses', label: 'OpenAI' },
+            ]"
+            :key="option.value"
+            type="button"
+            class="seg-item"
+            :class="{ 'is-active': filters.protocol === option.value }"
+            @click="filters.protocol = option.value as DashboardFilters['protocol']"
+          >
+            {{ option.label }}
+          </button>
         </div>
-        <StatusBadge :status="badge" />
-      </header>
 
-      <section class="grid">
-        <article class="card">
-          <p class="muted">后端健康</p>
-          <p class="metric">{{ health.isError.value ? '未连接' : '已连接' }}</p>
-          <p class="muted small">GET /health · 30s 轮询</p>
-        </article>
-        <article class="card">
-          <p class="muted">进程角色</p>
-          <p class="metric">{{ role }}</p>
-          <p class="muted small">lite = cc-team</p>
-        </article>
-        <article class="card">
-          <p class="muted">构建版本</p>
-          <p class="metric small-metric">{{ version }}</p>
-          <p class="muted small">ldflags 注入</p>
-        </article>
-      </section>
+        <label class="field field-inline">
+          <span>周期</span>
+          <select v-model="filters.period" class="select">
+            <option v-for="item in periodOptions" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </option>
+          </select>
+        </label>
 
-      <section class="card">
-        <h2>下一步</h2>
-        <ul class="list">
-          <li>P0：OpenAPI v0.1、golden fixtures、旧版压测基线。</li>
-          <li>P4：按旧版逐页迁移 15 个工作区；图表保真 Chart.js 4.4.7。</li>
-          <li>鉴权、统计、配额等接口在 P1/P3 接入，本页仅验证前后端骨架连通。</li>
-        </ul>
-      </section>
-    </main>
+        <div class="seg" role="group" aria-label="指标">
+          <button
+            type="button"
+            class="seg-item"
+            :class="{ 'is-active': filters.metric === 'tokens' }"
+            @click="filters.metric = 'tokens'"
+          >
+            Token
+          </button>
+          <button
+            type="button"
+            class="seg-item"
+            :class="{ 'is-active': filters.metric === 'requests' }"
+            @click="filters.metric = 'requests'"
+          >
+            请求数
+          </button>
+        </div>
+
+        <label class="field field-inline">
+          <span>方案</span>
+          <select v-model="filters.profile" class="select">
+            <option value="all">全部方案</option>
+            <option v-for="profile in profileOptions" :key="profile.suffix" :value="profile.suffix">
+              {{ profile.name }}
+            </option>
+          </select>
+        </label>
+
+        <label class="field field-inline">
+          <span>用户</span>
+          <select v-model="filters.user" class="select">
+            <option value="all">全部用户</option>
+            <option v-for="user in userOptions" :key="user.key" :value="user.key">
+              {{ user.name }}
+            </option>
+          </select>
+        </label>
+
+        <label class="field field-inline">
+          <span>开始</span>
+          <input
+            v-model="filters.start"
+            class="input"
+            type="date"
+            :max="filters.end || todayBJ()"
+          />
+        </label>
+        <label class="field field-inline">
+          <span>结束</span>
+          <input
+            v-model="filters.end"
+            class="input"
+            type="date"
+            :min="filters.start"
+            :max="todayBJ()"
+          />
+        </label>
+
+        <label class="check">
+          <input v-model="polling" type="checkbox" />
+          <span>自动刷新（30s）</span>
+        </label>
+        <button class="btn btn-sm btn-ghost" type="button" @click="resetFilters">重置</button>
+      </div>
+      <p class="small muted" style="margin: 8px 2px 0">
+        {{ workspaceLabel(workspace) }} · 当前筛选仅作用于数据类工作区；趋势图默认展示最近 30 个{{
+          PERIOD_LABELS[filters.period]
+        }}桶，设置日期范围可查看更早数据。
+      </p>
+    </section>
+
+    <div v-if="loading" class="card">
+      <div class="skeleton" style="height: 22px; width: 40%; margin-bottom: 12px" />
+      <div class="skeleton" style="height: 120px" />
+    </div>
+
+    <div v-else-if="errorText && STATS_WORKSPACES.has(workspace)" class="notice bad">
+      数据加载失败：{{ errorText }}
+      <button
+        class="btn btn-sm"
+        type="button"
+        style="margin-left: 8px"
+        @click="statsQuery.refetch()"
+      >
+        重试
+      </button>
+    </div>
+
+    <OverviewWorkspace
+      v-if="workspace === 'overview'"
+      :stats="stats"
+      :filters="filters"
+      :refresh-tick="refreshTick"
+      :export-jobs="exportJobs"
+    />
+    <UsersWorkspace v-else-if="workspace === 'users'" :stats="stats" :filters="filters" />
+    <ClientsWorkspace v-else-if="workspace === 'clients'" :stats="stats" :filters="filters" />
+    <DetailWorkspace v-else-if="workspace === 'detail'" :stats="stats" :filters="filters" />
+    <ProfilesWorkspace v-else-if="workspace === 'profiles'" :stats="stats" :filters="filters" />
+    <RatesWorkspace
+      v-else-if="workspace === 'rates'"
+      mode="rates"
+      :stats="stats"
+      :filters="filters"
+    />
+    <RatesWorkspace
+      v-else-if="workspace === 'planrates'"
+      mode="planrates"
+      :stats="stats"
+      :filters="filters"
+    />
+    <ErrorsWorkspace v-else-if="workspace === 'errors'" :stats="stats" :filters="filters" />
+    <ConcurrencyWorkspace v-else-if="workspace === 'concurrency'" :refresh-tick="refreshTick" />
+    <UpstreamWorkspace v-else-if="workspace === 'upstream'" :refresh-tick="refreshTick" />
+    <PointsWorkspace v-else-if="workspace === 'points'" :refresh-tick="refreshTick" />
+    <ProductionWorkspace v-else-if="workspace === 'production'" :refresh-tick="refreshTick" />
+    <SessionsWorkspace
+      v-else-if="workspace === 'sessions'"
+      :refresh-tick="refreshTick"
+      :user="filters.user"
+    />
+    <CostsWorkspace v-else-if="workspace === 'costs'" :refresh-tick="refreshTick" />
+    <ReviewWorkspace v-else-if="workspace === 'review'" :refresh-tick="refreshTick" />
+
+    <AppDialog :open="exportOpen" title="导出方案报表" width="720px" @close="exportOpen = false">
+      <div class="stack">
+        <p class="small muted">
+          导出当前方案的用量报表（HTML / XLSX）。任务在后台生成，队列刷新间隔 2.5
+          秒；页面隐藏时暂停轮询。
+        </p>
+        <div class="row wrap" style="gap: 10px">
+          <label class="field field-inline">
+            <span>方案</span>
+            <select v-model="exportProfile" class="select">
+              <option
+                v-for="profile in profileOptions"
+                :key="profile.suffix"
+                :value="profile.suffix"
+              >
+                {{ profile.name }}
+              </option>
+            </select>
+          </label>
+          <label class="field field-inline">
+            <span>周期</span>
+            <select v-model="exportPeriod" class="select">
+              <option v-for="period in exportPeriods" :key="period.value" :value="period.value">
+                {{ periodLabelOf(period.value) }}
+              </option>
+            </select>
+          </label>
+          <button
+            class="btn btn-primary"
+            type="button"
+            :disabled="exportBusy"
+            @click="submitExport"
+          >
+            {{ exportBusy ? '提交中…' : '开始导出' }}
+          </button>
+        </div>
+
+        <div class="table-wrap" style="max-height: 300px; overflow: auto">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>任务</th>
+                <th>方案</th>
+                <th>周期</th>
+                <th>状态</th>
+                <th>创建时间</th>
+                <th>下载</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="job in exportJobs" :key="job.id">
+                <td class="mono-sm">{{ job.id }}</td>
+                <td>{{ job.profile }}</td>
+                <td>{{ job.period }}</td>
+                <td>
+                  <span
+                    class="badge"
+                    :class="job.status === 'done' ? 'ok' : job.status === 'failed' ? 'bad' : 'info'"
+                  >
+                    {{ jobLabel(job.status) }}
+                  </span>
+                </td>
+                <td class="small muted">{{ job.createdAt ? bjClock(job.createdAt) : '—' }}</td>
+                <td class="small">
+                  <template v-if="job.status === 'done'">
+                    <a
+                      class="link"
+                      :href="exportFileUrl(job.id, 'html')"
+                      target="_blank"
+                      rel="noopener"
+                      >HTML</a
+                    >
+                    <span class="muted"> · </span>
+                    <a
+                      class="link"
+                      :href="exportFileUrl(job.id, 'xlsx')"
+                      target="_blank"
+                      rel="noopener"
+                      >XLSX</a
+                    >
+                  </template>
+                  <span v-else class="muted">—</span>
+                </td>
+              </tr>
+              <tr v-if="exportJobs.length === 0">
+                <td colspan="6" class="muted small">暂无导出任务</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="exportJobs.length" class="small muted">
+          最近任务：{{ fmtCompact(exportJobs.length) }} 个
+        </p>
+      </div>
+    </AppDialog>
   </div>
 </template>

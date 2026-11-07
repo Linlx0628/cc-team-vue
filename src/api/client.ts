@@ -1,3 +1,16 @@
+/**
+ * 统一 HTTP 客户端。
+ *
+ * 约定：
+ * - 所有请求走同源相对路径（Vite dev 由 proxy 转发到 Go 后端）；
+ * - Cookie 会话（tm_token HttpOnly）+ 写请求自动带 X-CSRF-Token（来自 tm_csrf cookie）；
+ * - 401 通知应用跳转登录页（成员面 Bearer Key 的 401 不触发跳转）；
+ * - 后端未就绪时自动回退到本地 mock（见 src/api/mock），便于前端独立开发与演示：
+ *   - VITE_USE_MOCK=1 强制 mock；VITE_USE_MOCK=0 禁用；未设置时真实网络错误才回退。
+ */
+
+import { mockBackend } from './mock'
+
 export interface Health {
   status: string
   role?: string
@@ -17,45 +30,190 @@ export class ApiError extends Error {
   }
 }
 
+type MockMode = 'auto' | 'on' | 'off'
+
+function mockMode(): MockMode {
+  const flag = import.meta.env.VITE_USE_MOCK
+  if (flag === '0') return 'off'
+  if (flag === '1') return 'on'
+  return 'auto'
+}
+
+let mockActive = mockMode() === 'on'
+let memberKey: string | null = null
+let onUnauthorized: (() => void) | null = null
+
+export function isMockActive(): boolean {
+  return mockActive
+}
+
+export function enableMock(): void {
+  mockActive = true
+}
+
+export function setMemberKey(key: string | null): void {
+  memberKey = key
+}
+
+export function getMemberKey(): string | null {
+  return memberKey
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler
+}
+
 function csrfToken(): string | undefined {
   const match = document.cookie.match(/(?:^|; )tm_csrf=([^;]+)/)
   return match ? decodeURIComponent(match[1]) : undefined
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers)
-  headers.set('Accept', 'application/json')
-  if (init.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json')
-  }
+interface RawResponse {
+  status: number
+  contentType: string
+  body: unknown
+}
 
-  const method = (init.method ?? 'GET').toUpperCase()
+function mockDelay(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 60 + Math.random() * 160))
+}
+
+async function callMock(
+  method: string,
+  path: string,
+  body: unknown,
+  headers: Headers,
+): Promise<RawResponse> {
+  await mockDelay()
+  const record: Record<string, string> = {}
+  headers.forEach((value, key) => {
+    record[key] = value
+  })
+  if (memberKey && !record.authorization) record.authorization = `Bearer ${memberKey}`
+  const result = mockBackend.handle(method, path, body, record)
+  return {
+    status: result.status,
+    contentType: result.contentType ?? 'application/json',
+    body: result.body,
+  }
+}
+
+async function callFetch(
+  method: string,
+  path: string,
+  body: unknown,
+  headers: Headers,
+): Promise<RawResponse> {
+  const response = await fetch(path, {
+    method,
+    credentials: 'include',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const contentType = response.headers.get('content-type') ?? ''
+  let parsed: unknown = undefined
+  if (response.status !== 204) {
+    if (contentType.includes('application/json')) {
+      parsed = await response.json().catch(() => undefined)
+    } else {
+      parsed = await response.text()
+    }
+  }
+  return { status: response.status, contentType, body: parsed }
+}
+
+function errorFrom(response: RawResponse): ApiError {
+  let code = `http_${response.status}`
+  let message = `请求失败（${response.status}）`
+  const body: unknown = response.body
+  if (body && typeof body === 'object') {
+    const record = body as {
+      error?: { code?: string; message?: string } | string
+      code?: string
+      message?: string
+    }
+    const err = record.error
+    if (err && typeof err === 'object') {
+      code = err.code ?? code
+      message = err.message ?? message
+    } else if (typeof err === 'string') {
+      message = err
+    } else {
+      code = record.code ?? code
+      message = record.message ?? message
+    }
+  } else if (typeof body === 'string' && body.trim()) {
+    message = body.trim().slice(0, 300)
+  }
+  return new ApiError(response.status, code, message)
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  extraHeaders?: Record<string, string>,
+): Promise<T> {
+  const headers = new Headers(extraHeaders)
+  headers.set('Accept', 'application/json')
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
   if (method !== 'GET' && method !== 'HEAD') {
     const token = csrfToken()
     if (token) headers.set('X-CSRF-Token', token)
   }
 
-  const response = await fetch(path, { credentials: 'include', ...init, headers })
-  if (!response.ok) {
-    let code = `http_${response.status}`
-    let message = response.statusText
+  let response: RawResponse
+  if (mockActive) {
+    response = await callMock(method, path, body, headers)
+  } else {
     try {
-      const body = (await response.json()) as {
-        error?: { code?: string; message?: string }
-        code?: string
-        message?: string
+      response = await callFetch(method, path, body, headers)
+    } catch (error) {
+      if (mockMode() === 'off') throw error
+      // 真实后端不可达（网络错误 / dev proxy 502）：回退 mock，并在控制台提示一次。
+      if (!mockActive) {
+        mockActive = true
+        console.info('[cc-team] 后端不可达，已切换到本地演示数据（mock）。')
       }
-      code = body.error?.code ?? body.code ?? code
-      message = body.error?.message ?? body.message ?? message
-    } catch {
-      // non-JSON error body: keep status-based code
+      response = await callMock(method, path, body, headers)
     }
-    throw new ApiError(response.status, code, message)
   }
+
+  if (response.status === 401) {
+    const isMemberPath =
+      path.startsWith('/api/my') || path === '/api/checkin' || path.startsWith('/api/quota-request')
+    if (!isMemberPath && path !== '/api/login' && !path.startsWith('/api/setup')) onUnauthorized?.()
+  }
+  if (response.status < 200 || response.status >= 300) throw errorFrom(response)
   if (response.status === 204) return undefined as T
-  return (await response.json()) as T
+  return response.body as T
+}
+
+export function apiGet<T>(path: string): Promise<T> {
+  return request<T>('GET', path)
+}
+
+export function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>('POST', path, body)
+}
+
+export function apiPut<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>('PUT', path, body)
+}
+
+export function apiDelete<T>(path: string): Promise<T> {
+  return request<T>('DELETE', path)
+}
+
+export function apiText(path: string): Promise<string> {
+  return request<string>('GET', path)
+}
+
+/** 兼容旧版：以表单（_csrf 字段）提交设置。新后端同时接受 JSON，这里统一用 JSON。 */
+export function postForm<T>(path: string, values: Record<string, string>): Promise<T> {
+  return apiPost<T>(path, values)
 }
 
 export function getHealth(): Promise<Health> {
-  return apiFetch<Health>('/health')
+  return apiGet<Health>('/health')
 }
