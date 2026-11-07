@@ -631,8 +631,9 @@ async function exportProfile(): Promise<void> {
   if (!form.value.name) return
   try {
     const result = await exportProfileRequest(form.value.name)
-    await copyText(JSON.stringify(result.profile ?? result, null, 2))
-    ui.toast('方案配置已复制到剪贴板')
+    // cc-team-go 返回 {ok,code,name,suffix,protocol}；分享码优先，兼容旧的 profile 字段。
+    await copyText(result.code ?? JSON.stringify(result.profile ?? result, null, 2))
+    ui.toast(result.code ? '方案分享码已复制' : '方案配置已复制到剪贴板')
   } catch (err) {
     ui.toast((err as Error).message || '导出失败', 'error')
   }

@@ -34,6 +34,7 @@
         <button class="btn ghost sm block" :class="{ 'is-active': creating }" @click="startCreate">
           ＋ 新建方案
         </button>
+        <button class="btn ghost sm block" @click="importOpen = true">⇩ 导入方案</button>
       </div>
 
       <div v-if="groupNames.length" class="settings-group">
@@ -128,6 +129,42 @@
         </section>
       </template>
     </main>
+
+    <AppDialog
+      :open="importOpen"
+      title="导入方案（分享码）"
+      width="560px"
+      @close="importOpen = false"
+    >
+      <div class="stack">
+        <p class="small muted">
+          粘贴旧版 / 其他实例导出的方案分享码；导入后会新增一个方案，名称留空则沿用分享码里的名称。
+        </p>
+        <label class="field">
+          <span>分享码</span>
+          <textarea
+            v-model="importCode"
+            class="textarea"
+            rows="5"
+            placeholder="cc-team-profile 分享码"
+          />
+        </label>
+        <label class="field">
+          <span>方案名（可选）</span>
+          <input v-model="importName" class="input" placeholder="留空则使用分享码中的方案名" />
+        </label>
+        <div class="toolbar">
+          <button
+            class="btn accent sm"
+            :disabled="importing || !importCode.trim()"
+            @click="submitImport"
+          >
+            {{ importing ? '导入中…' : '导入' }}
+          </button>
+          <button class="btn ghost sm" @click="importOpen = false">取消</button>
+        </div>
+      </div>
+    </AppDialog>
   </div>
 </template>
 
@@ -136,12 +173,13 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
-import { getSettings, saveRestrictGroupSuffix } from '@/api/endpoints'
+import { getSettings, importProfile, saveRestrictGroupSuffix } from '@/api/endpoints'
 import { activeProfile } from '@/api/settings-model'
 import type { Protocol } from '@/api/types'
 import { bjClock } from '@/utils/time'
 import { useUiStore } from '@/stores/ui'
 
+import AppDialog from '@/components/ui/AppDialog.vue'
 import { SETTINGS_NAV, settingsNavLabel } from './helpers'
 import ProfileFormView from './views/ProfileFormView.vue'
 import QuotaPoolsView from './views/QuotaPoolsView.vue'
@@ -226,6 +264,29 @@ function selectProfile(name: string): void {
 function startCreate(): void {
   creating.value = true
   router.push('/settings/profiles')
+}
+
+const importOpen = ref(false)
+const importCode = ref('')
+const importName = ref('')
+const importing = ref(false)
+
+async function submitImport(): Promise<void> {
+  const code = importCode.value.trim()
+  if (!code) return
+  importing.value = true
+  try {
+    await importProfile({ code, name: importName.value.trim() || undefined })
+    ui.toast('方案已导入')
+    importOpen.value = false
+    importCode.value = ''
+    importName.value = ''
+    await queryClient.invalidateQueries({ queryKey: ['settings'] })
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : '导入失败', 'error')
+  } finally {
+    importing.value = false
+  }
 }
 
 async function toggleRestrict(on: boolean): Promise<void> {

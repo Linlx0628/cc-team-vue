@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
   getProductionAlerts,
   getProductionProjects,
+  getProductionSettings,
   getProductionSummary,
   getProductionUser,
   markProductionAlertsSeen,
   productionReportUrl,
+  pruneProduction,
+  saveProductionSettings,
 } from '@/api/endpoints'
 import { usePageVisible } from '@/app/usePageVisible'
 import AppDialog from '@/components/ui/AppDialog.vue'
@@ -85,6 +88,71 @@ function downloadReport(): void {
   window.open(reportHref(), '_blank', 'noopener')
 }
 
+// ── 产出设置 ───────────────────────────────────────────────────
+const settingsOpen = ref(false)
+const settingsBusy = ref(false)
+const pruneDays = ref(90)
+const settingsForm = ref({ enabled: false, storeFilePaths: false, fileTools: '', costRates: '{}' })
+
+const settingsQuery = useQuery({
+  queryKey: ['production-settings'],
+  queryFn: getProductionSettings,
+  enabled: computed(() => settingsOpen.value),
+})
+
+watch(settingsQuery.data, (value) => {
+  if (!value) return
+  const tracking = (value.productionTracking ?? {}) as Record<string, unknown>
+  settingsForm.value = {
+    enabled: Boolean(tracking.enabled),
+    storeFilePaths: Boolean(tracking.storeFilePaths),
+    fileTools: Array.isArray(tracking.fileTools) ? tracking.fileTools.join(', ') : '',
+    costRates: JSON.stringify(value.costRates ?? {}, null, 2),
+  }
+})
+
+async function saveSettings(): Promise<void> {
+  settingsBusy.value = true
+  try {
+    let costRates: unknown = {}
+    try {
+      costRates = JSON.parse(settingsForm.value.costRates || '{}')
+    } catch {
+      ui.toast('成本牌价 JSON 格式不正确', 'error')
+      return
+    }
+    await saveProductionSettings({
+      productionTracking: {
+        enabled: settingsForm.value.enabled,
+        storeFilePaths: settingsForm.value.storeFilePaths,
+        fileTools: settingsForm.value.fileTools
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean),
+      },
+      costRates,
+    })
+    ui.toast('产出设置已保存')
+    settingsOpen.value = false
+    await client.invalidateQueries({ queryKey: ['production-summary'] })
+    await client.invalidateQueries({ queryKey: ['production-costs'] })
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : '保存失败', 'error')
+  } finally {
+    settingsBusy.value = false
+  }
+}
+
+async function prune(): Promise<void> {
+  if (!window.confirm(`确认清理 ${pruneDays.value} 天前的产出事件？`)) return
+  try {
+    await pruneProduction(pruneDays.value)
+    ui.toast('产出事件已清理')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : '清理失败', 'error')
+  }
+}
+
 async function markSeen(all = false): Promise<void> {
   try {
     const targets = all ? alerts.value : alerts.value.filter((alert) => !alert.seen)
@@ -144,6 +212,7 @@ async function markSeen(all = false): Promise<void> {
           </div>
           <a class="btn btn-sm" :href="reportHref()" target="_blank" rel="noreferrer">下载报告</a>
           <button class="btn btn-sm" type="button" @click="downloadReport">下载 HTML</button>
+          <button class="btn btn-sm" type="button" @click="settingsOpen = true">产出设置</button>
           <button class="btn btn-sm" type="button" @click="summaryQuery.refetch()">刷新</button>
         </div>
       </header>
@@ -355,6 +424,54 @@ async function markSeen(all = false): Promise<void> {
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+    </AppDialog>
+    <AppDialog
+      :open="settingsOpen"
+      title="产出质量设置"
+      width="640px"
+      @close="settingsOpen = false"
+    >
+      <div class="stack">
+        <p class="small muted">配置产出事件采集与成本牌价；保存后立即生效。</p>
+        <label class="check-line">
+          <input v-model="settingsForm.enabled" type="checkbox" />
+          启用产出追踪
+        </label>
+        <label class="check-line">
+          <input v-model="settingsForm.storeFilePaths" type="checkbox" />
+          记录文件路径（关闭则只存文件数）
+        </label>
+        <label class="field">
+          <span>文件工具（逗号分隔）</span>
+          <input
+            v-model="settingsForm.fileTools"
+            class="input"
+            placeholder="Edit, Write, MultiEdit"
+          />
+        </label>
+        <label class="field">
+          <span>成本牌价 costRates（JSON，USD / 1M tokens）</span>
+          <textarea v-model="settingsForm.costRates" class="textarea mono-sm" rows="8" />
+        </label>
+        <div class="toolbar">
+          <button class="btn accent sm" :disabled="settingsBusy" @click="saveSettings">
+            {{ settingsBusy ? '保存中…' : '保存设置' }}
+          </button>
+          <button class="btn ghost sm" @click="settingsOpen = false">取消</button>
+        </div>
+        <div class="divider" />
+        <div class="row-inline">
+          <span class="small muted">清理历史事件</span>
+          <input
+            v-model.number="pruneDays"
+            type="number"
+            min="1"
+            class="input sm"
+            style="width: 100px"
+          />
+          <button class="btn danger sm" @click="prune">清理</button>
         </div>
       </div>
     </AppDialog>

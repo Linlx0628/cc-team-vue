@@ -240,7 +240,9 @@ export function getPointUsage(
 }
 
 export function getPointGrants(key: string): Promise<{ rows: PointGrant[] }> {
-  return apiGet(`/api/point-budget/grant${qs({ key })}`)
+  return apiGet<{ ok?: boolean; grants?: PointGrant[]; count?: number }>(
+    `/api/point-grants${qs({ user: key })}`,
+  ).then((raw) => ({ rows: raw.grants ?? [] }))
 }
 
 // ───────────────────────────── 产出质量 / 会话 / 成本 ─────────────────────────────
@@ -280,6 +282,10 @@ export function getProductionUser(key: string): Promise<Record<string, unknown>>
 
 export function getProductionMe(range = '7d'): Promise<Record<string, unknown>> {
   return apiGet(`/api/production/me${qs({ range })}`)
+}
+
+export function getProductionSettings(): Promise<Record<string, unknown>> {
+  return apiGet('/api/production/settings')
 }
 
 export function saveProductionSettings(settings: Record<string, unknown>): Promise<OkResult> {

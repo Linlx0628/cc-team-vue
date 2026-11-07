@@ -811,7 +811,12 @@ export function adaptMyUsage(
   const response: MyUsageResponse = {
     username: s(raw.username),
     profile: s(raw.profileName) || s(raw.profile) || s(raw.profiles?.[0]) || '全部方案',
-    availableProfiles: [],
+    availableProfiles: Array.isArray(raw.profiles)
+      ? (raw.profiles as unknown[]).map((item) => {
+          const suffix = s(item)
+          return { name: suffix, suffix, isDefault: false }
+        })
+      : [],
     quota,
     today: {
       total: n(rec(raw.today).total),
@@ -862,6 +867,15 @@ export function adaptMyUsage(
   if (raw.leaderboard) {
     // leaderboard 由 LeaderboardSection 单独渲染，这里只保留以兼容类型。
     response.leaderboard = raw.leaderboard as unknown as MyUsageResponse['leaderboard']
+  }
+  if (response.preferredProfiles && response.availableProfiles.length > 0) {
+    // 后端 /api/my-preferred-profile 只返回当前偏好，不返回可选方案列表；
+    // 用 my-usage 顶层 profiles（已授权方案）填充下拉选项。
+    const plans = response.availableProfiles.map((item) => ({
+      name: item.name,
+      suffix: item.suffix,
+    }))
+    response.preferredProfiles.plans = { anthropic: plans, responses: plans }
   }
   return response
 }

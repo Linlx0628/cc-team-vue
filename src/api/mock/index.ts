@@ -425,10 +425,20 @@ export class MockBackend {
       return ok({ ok: true })
     }
     if (pathname === '/api/production/costs') return ok(buildProductionCosts())
+    if (pathname === '/api/production/settings' && m === 'GET') {
+      return ok({
+        ok: true,
+        productionTracking: state.config.productionTracking ?? { enabled: false },
+        costRates: (state.config as unknown as Record<string, unknown>).costRates ?? {},
+        alerts: {},
+      })
+    }
     if (pathname === '/api/production/settings' && m === 'POST') {
+      const payload = (body ?? {}) as Record<string, unknown>
+      const tracking = (payload.productionTracking ?? payload) as Record<string, unknown>
       state.config.productionTracking = {
         ...(state.config.productionTracking ?? { enabled: false }),
-        ...((body ?? {}) as object),
+        ...tracking,
       }
       this.audit('admin', '产出设置', 'productionTracking', '更新产出质量设置')
       return ok({ ok: true, settings: state.config.productionTracking })
@@ -1112,6 +1122,11 @@ export class MockBackend {
     }
     if (pathname === '/api/my-usage' && m === 'GET') {
       if (!member) return fail(401, 'invalid_key', 'Key 无效或已过期，请重新输入')
+      if ((query.get('section') ?? '') === 'leaderboard') {
+        const dimension = query.get('dimension') ?? 'requests'
+        const window = query.get('window') ?? 'week'
+        return ok(this.leaderboardData(dimension, window, member.username))
+      }
       return ok(this.myUsage(member, query))
     }
     if (pathname === '/api/checkin' && m === 'POST') {
@@ -1171,37 +1186,8 @@ export class MockBackend {
     }
     if (pathname === '/api/leaderboard') {
       const dimension = query.get('dimension') ?? 'tokens'
-      const window = query.get('window') ?? '7d'
-      const scale = window === 'today' ? 0.28 : window === '30d' ? 2.4 : 1
-      const values = [
-        { name: '林晓', base: 4_820_000 },
-        { name: '陈默', base: 3_640_000 },
-        { name: '王珂', base: 2_980_000 },
-        { name: '李航', base: 1_760_000 },
-        { name: '赵敏', base: 1_420_000 },
-        { name: '周舟', base: 980_000 },
-      ]
-      const dimScale: Record<string, number> = {
-        tokens: 1,
-        requests: 1 / 2400,
-        weighted: 0.82,
-        points: 1 / 12000,
-        cache_hit: 0.36,
-        sessions: 1 / 26000,
-        streak: 1 / 120000,
-      }
-      const rows = values.map((entry, index) => ({
-        rank: index + 1,
-        name: entry.name,
-        value: Math.round(entry.base * scale * (dimScale[dimension] ?? 1)),
-        isMe: entry.name === member?.username,
-      }))
-      return ok({
-        rows,
-        dimension,
-        window,
-        note: '排行榜仅统计样本量达到门槛的成员（演示数据）。',
-      })
+      const window = query.get('window') ?? 'week'
+      return ok(this.leaderboardData(dimension, window, member?.username ?? ''))
     }
     if (pathname === '/api/my-review' && m === 'GET') {
       const user = member ?? MOCK_USERS[0]
@@ -1288,6 +1274,37 @@ export class MockBackend {
   }
 
   // ───────────────────────────── 成员页数据组装 ─────────────────────────────
+
+  /** 排行榜演示数据（成员页 my-usage?section=leaderboard 与旧 /api/leaderboard 共用）。 */
+  private leaderboardData(dimension: string, window: string, me: string): Record<string, unknown> {
+    const scale = window === 'today' ? 0.28 : window === '30d' ? 2.4 : 1
+    const dimScale: Record<string, number> = {
+      tokens: 1,
+      requests: 1 / 2400,
+      output: 0.42,
+      cacheRate: 0.0000001,
+    }
+    const values = [
+      { name: '林晓', base: 4_820_000 },
+      { name: '陈默', base: 3_640_000 },
+      { name: '王珂', base: 2_980_000 },
+      { name: '李航', base: 1_760_000 },
+      { name: '赵敏', base: 1_420_000 },
+      { name: '周舟', base: 980_000 },
+    ]
+    const rows = values.map((entry, index) => ({
+      rank: index + 1,
+      name: entry.name,
+      value: Math.round(entry.base * scale * (dimScale[dimension] ?? 1)),
+      isMe: entry.name === me,
+    }))
+    return {
+      rows,
+      dimension,
+      window,
+      note: '排行榜仅统计样本量达到门槛的成员（演示数据）。',
+    }
+  }
 
   private myUsage(member: (typeof MOCK_USERS)[number], query: URLSearchParams): MyUsageResponse {
     const state = this.ensure()
