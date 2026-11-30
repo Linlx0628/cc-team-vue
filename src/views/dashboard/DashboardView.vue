@@ -149,6 +149,28 @@ watch(
 )
 
 const profileOptions = computed(() => stats.value?.profiles ?? stats.value?.profileSummaries ?? [])
+
+const profileLabel = computed(() => {
+  const row = profileOptions.value.find(
+    (item) => (item.suffix ?? item.name) === filters.profile || item.name === filters.profile,
+  )
+  if (!row) return filters.profile
+  return row.suffix && row.suffix !== row.name ? `${row.name}（${row.suffix}）` : row.name
+})
+
+const upstreamHost = computed(() => {
+  if (filters.profile === 'all') return ''
+  const row = profileOptions.value.find(
+    (item) => (item.suffix ?? item.name) === filters.profile || item.name === filters.profile,
+  )
+  const upstream = String(row?.upstream ?? '')
+  if (!upstream) return ''
+  try {
+    return new URL(upstream).host
+  } catch {
+    return upstream
+  }
+})
 const userOptions = computed(() =>
   Object.entries(stats.value?.users ?? {}).map(([key, user]) => ({ key, name: user.name || key })),
 )
@@ -241,6 +263,12 @@ function jobLabel(state: string): string {
         <p class="page-sub">
           数据总览与配额运营 · 全部时间口径为北京时间
           <span v-if="generatedAt"> · 更新于 {{ generatedAt }}</span>
+        </p>
+        <p class="page-meta muted small">
+          <span>方案：{{ filters.profile === 'all' ? '全部方案' : profileLabel }}</span>
+          <span>协议：{{ filters.protocol === 'all' ? '全部协议' : filters.protocol }}</span>
+          <span v-if="upstreamHost">上游：{{ upstreamHost }}</span>
+          <span>刷新：每 30 秒</span>
         </p>
       </div>
       <div class="row" style="gap: 8px">
@@ -519,3 +547,4 @@ function jobLabel(state: string): string {
     </AppDialog>
   </div>
 </template>
+.page-meta { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 0; }
