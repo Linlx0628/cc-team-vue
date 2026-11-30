@@ -132,6 +132,139 @@
       </div>
     </section>
 
+    <details class="card advanced">
+      <summary class="card-head">
+        <div>
+          <div class="card-title">高级参数</div>
+          <div class="card-hint">
+            OCR/工作区/并发与预算等低频配置；修改后需保存。留空表示使用后端默认。
+          </div>
+        </div>
+        <span class="muted">展开 / 收起</span>
+      </summary>
+
+      <div class="form-grid three">
+        <label class="field">
+          <span>OCR 可执行路径</span>
+          <input v-model="form.ocrPath" class="input" placeholder="读取 PATH 中的 ocr" />
+        </label>
+        <label class="field">
+          <span>OCR 配置模式</span>
+          <input v-model="form.ocrConfigMode" class="input" placeholder="留空使用默认" />
+        </label>
+        <label class="field">
+          <span>工作区目录</span>
+          <input v-model="form.workspaceDir" class="input" placeholder="留空使用数据目录" />
+        </label>
+        <label class="field">
+          <span>每仓库磁盘上限（MB）</span>
+          <input
+            v-model.number="form.perRepoDiskLimitMB"
+            type="number"
+            class="input"
+            min="0"
+            step="256"
+          />
+        </label>
+        <label class="field">
+          <span>单次评审超时（分钟）</span>
+          <input
+            v-model.number="form.defaultTimeoutMinutes"
+            type="number"
+            class="input"
+            min="1"
+            step="5"
+          />
+        </label>
+        <label class="field">
+          <span>默认并发数</span>
+          <input
+            v-model.number="form.defaultConcurrency"
+            type="number"
+            class="input"
+            min="1"
+            step="1"
+          />
+        </label>
+        <label class="field">
+          <span>评审强度</span>
+          <select v-model="form.defaultEffort" class="select">
+            <option value="">默认</option>
+            <option value="low">low · 快</option>
+            <option value="medium">medium · 均衡</option>
+            <option value="high">high · 更细</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>单次 Token 预算</span>
+          <input
+            v-model.number="form.defaultMaxTokensBudget"
+            type="number"
+            class="input"
+            min="0"
+            step="100000"
+          />
+        </label>
+        <label class="field">
+          <span>续评轮数</span>
+          <input
+            v-model.number="form.autoResumeRounds"
+            type="number"
+            class="input"
+            min="0"
+            step="1"
+          />
+        </label>
+        <label class="field">
+          <span>LLM 单次超时（秒）</span>
+          <input
+            v-model.number="form.llmRequestTimeoutSeconds"
+            type="number"
+            class="input"
+            min="60"
+            step="30"
+          />
+        </label>
+        <label class="field">
+          <span>供应商模型（可选）</span>
+          <input v-model="form.providerModel" class="input" placeholder="留空跟随方案默认" />
+        </label>
+        <label class="field">
+          <span>排除规则（每行一个 glob）</span>
+          <textarea
+            v-model="excludeText"
+            class="input"
+            rows="3"
+            placeholder="dist/**&#10;node_modules/**"
+          ></textarea>
+        </label>
+        <label class="field field-wide">
+          <span>评审背景说明（可选）</span>
+          <textarea
+            v-model="form.background"
+            class="input"
+            rows="2"
+            placeholder="补充给评审模型的业务背景，例如团队规范、架构约束"
+          ></textarea>
+        </label>
+      </div>
+
+      <div class="check-row">
+        <label class="check-line">
+          <input v-model="form.storeComments" type="checkbox" />
+          保存每条意见到数据库（关闭后只保留运行记录）
+        </label>
+        <label class="check-line">
+          <input v-model="form.notifyCommitAuthor" type="checkbox" />
+          通知提交人
+        </label>
+        <label class="check-line">
+          <input v-model="form.notifyMembers" type="checkbox" />
+          通知仓库成员
+        </label>
+      </div>
+    </details>
+
     <section class="card">
       <header class="card-head">
         <div>
@@ -364,7 +497,24 @@ const form = reactive({
   language: '中文',
   hasProviderKey: false,
   hasWebhookSecret: false,
+  ocrPath: '',
+  ocrConfigMode: '',
+  workspaceDir: '',
+  perRepoDiskLimitMB: 2048,
+  defaultTimeoutMinutes: 30,
+  defaultConcurrency: 4,
+  defaultEffort: '',
+  defaultMaxTokensBudget: 0,
+  autoResumeRounds: 2,
+  llmRequestTimeoutSeconds: 600,
+  providerModel: '',
+  storeComments: true,
+  notifyCommitAuthor: true,
+  notifyMembers: true,
+  background: '',
 })
+
+const excludeText = ref('')
 
 const repos = ref<CodeReviewRepo[]>([])
 const profiles = computed(() => profilesQuery.data.value?.profiles ?? [])
@@ -387,6 +537,22 @@ watchEffect(() => {
   form.language = data.language ?? '中文'
   form.hasProviderKey = Boolean(data.hasProviderKey)
   form.hasWebhookSecret = Boolean(data.hasWebhookSecret)
+  form.ocrPath = String(data.ocrPath ?? '')
+  form.ocrConfigMode = String(data.ocrConfigMode ?? '')
+  form.workspaceDir = String(data.workspaceDir ?? '')
+  form.perRepoDiskLimitMB = Number(data.perRepoDiskLimitMB ?? 2048)
+  form.defaultTimeoutMinutes = Number(data.defaultTimeoutMinutes ?? 30)
+  form.defaultConcurrency = Number(data.defaultConcurrency ?? 4)
+  form.defaultEffort = String(data.defaultEffort ?? '')
+  form.defaultMaxTokensBudget = Number(data.defaultMaxTokensBudget ?? 0)
+  form.autoResumeRounds = Number(data.autoResumeRounds ?? 2)
+  form.llmRequestTimeoutSeconds = Number(data.llmRequestTimeoutSeconds ?? 600)
+  form.providerModel = String(data.providerModel ?? '')
+  form.storeComments = data.storeComments !== false
+  form.notifyCommitAuthor = data.notifyCommitAuthor !== false
+  form.notifyMembers = data.notifyMembers !== false
+  form.background = String(data.background ?? '')
+  excludeText.value = Array.isArray(data.exclude) ? data.exclude.join('\n') : ''
   repos.value = (data.repos ?? []).map((repo) => ({ ...repo }))
 })
 
@@ -420,7 +586,11 @@ async function reload(): Promise<void> {
 
 async function saveSettings(): Promise<void> {
   try {
-    await saveReviewSettings({ ...form })
+    const exclude = excludeText.value
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+    await saveReviewSettings({ ...form, exclude })
     message.value = '评审设置已保存'
     messageTone.value = 'ok'
     await reload()
@@ -624,5 +794,24 @@ async function removeRun(run: CodeReviewRun): Promise<void> {
   .form-grid.three {
     grid-template-columns: 1fr;
   }
+}
+.advanced > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.advanced > summary::-webkit-details-marker {
+  display: none;
+}
+.advanced[open] > summary {
+  margin-bottom: 12px;
+}
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 12px;
+}
+.field-wide {
+  grid-column: 1 / -1;
 }
 </style>
