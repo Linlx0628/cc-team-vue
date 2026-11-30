@@ -463,16 +463,16 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
         title="今日（北京时间）输入 + 输出 + 缓存写入 + 缓存命中"
       />
       <MetricCard
-        label="总用量"
-        :value="`${fmtCompact(cards.totalUsage)} Token`"
-        :sub="`${fmtNum(cards.totalRequests)} 次请求 · 总 Token（含缓存）`"
-        title="当前筛选窗口累计；Token 含缓存写入与缓存命中"
-      />
-      <MetricCard
         label="今日请求"
         :value="fmtNum(cards.todayRequests)"
         sub="请求数口径，与 Token 缓存无关"
         title="今日（北京时间）开始的请求数"
+      />
+      <MetricCard
+        label="总用量"
+        :value="`${fmtCompact(cards.totalUsage)} Token`"
+        :sub="`${fmtNum(cards.totalRequests)} 次请求 · 总 Token（含缓存）`"
+        title="当前筛选窗口累计；Token 含缓存写入与缓存命中"
       />
       <MetricCard
         label="今日错误"
