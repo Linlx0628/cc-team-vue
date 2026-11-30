@@ -102,17 +102,17 @@
           <div class="card-title">模型别名</div>
           <div class="card-hint">成员请求使用的别名 → 上游真实模型；至少一行完整。</div>
         </div>
-        <div class="card-tools">
+        <div class="card-tools alias-tools">
+          <button class="btn btn-sm btn-ghost" @click="addAlias()">＋ 添加别名</button>
+          <span v-if="missingQuickAliases.length" class="quick-label">快捷：</span>
           <button
-            v-for="preset in quickAliases"
+            v-for="preset in missingQuickAliases"
             :key="preset"
             class="btn btn-xs btn-ghost"
-            :disabled="aliasRows.some((row) => row.alias === preset)"
             @click="addAlias(preset)"
           >
             {{ preset }}
           </button>
-          <button class="btn btn-sm btn-ghost" @click="addAlias()">＋ 添加别名</button>
         </div>
       </header>
       <div class="table-wrap">
@@ -738,6 +738,9 @@ function reset(): void {
 }
 
 const quickAliases = ['jx-fable', 'jx-opus', 'jx-haiku', 'jx-sonnet']
+const missingQuickAliases = computed(() =>
+  quickAliases.filter((preset) => !aliasRows.value.some((row) => row.alias === preset)),
+)
 const contextWindowOptions = [
   { value: 32768, label: '32K（32,768）' },
   { value: 65536, label: '64K（65,536）' },
@@ -945,6 +948,18 @@ async function exportProfile(): Promise<void> {
 </script>
 
 <style scoped>
+.alias-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+
+.quick-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .profile-form {
   display: flex;
   flex-direction: column;
