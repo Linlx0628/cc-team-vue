@@ -4,14 +4,15 @@ withDefaults(
     label: string
     value: string
     sub?: string
+    hint?: string
     tone?: 'default' | 'ok' | 'warn' | 'bad'
   }>(),
-  { sub: '', tone: 'default' },
+  { sub: '', hint: '', tone: 'default' },
 )
 </script>
 
 <template>
-  <article class="metric-card">
+  <article class="metric-card" :title="hint || sub || undefined">
     <div class="metric-label">{{ label }}</div>
     <div
       class="metric-value"
