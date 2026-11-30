@@ -457,13 +457,13 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
 
     <section class="metrics">
       <MetricCard
-        label="今日消耗"
+        label="今日用量"
         :value="`${fmtCompact(cards.todayUsage)} Token`"
         :sub="`${fmtNum(cards.todayRequests)} 次请求 · 总 Token（含缓存）`"
         title="今日（北京时间）输入 + 输出 + 缓存写入 + 缓存命中"
       />
       <MetricCard
-        label="筛选范围消耗"
+        label="总用量"
         :value="`${fmtCompact(cards.totalUsage)} Token`"
         :sub="`${fmtNum(cards.totalRequests)} 次请求 · 总 Token（含缓存）`"
         title="当前筛选窗口累计；Token 含缓存写入与缓存命中"
@@ -481,10 +481,10 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
         sub="北京时间今日错误记录数"
       />
       <MetricCard
-        label="活跃用户"
-        :value="fmtNum(cards.activeUsers)"
-        sub="筛选窗口内有请求的用户"
-        title="当前筛选窗口内 requests > 0 的去重用户数"
+        label="总请求"
+        :value="fmtNum(cards.totalRequests)"
+        :sub="`筛选窗口内 · 活跃用户 ${fmtNum(cards.activeUsers)}`"
+        title="当前筛选窗口累计请求数；活跃用户为窗口内 requests > 0 的去重用户数"
       />
       <MetricCard
         label="今日出网"
