@@ -363,8 +363,10 @@ function shortSession(value: string | undefined): string {
               <td class="nowrap">{{ rowLabel(row) }}</td>
               <td class="small nowrap">{{ row.client || '—' }}</td>
               <td class="muted" title="后端未返回项目维度">—</td>
-              <td class="mono-sm sess-session" :title="row.session || ''">
-                {{ shortSession(row.session ?? (row.id != null ? String(row.id) : '')) }}
+              <td class="mono-sm sess-session" :title="row.title || row.session || ''">
+                {{
+                  row.title || shortSession(row.session ?? (row.id != null ? String(row.id) : ''))
+                }}
               </td>
               <td class="mono-sm nowrap">
                 {{ bjClock(row.start ?? row.time ?? row.date ?? '') }}

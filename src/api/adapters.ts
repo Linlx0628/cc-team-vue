@@ -355,6 +355,7 @@ export function adaptSessions(rawValue: unknown): SessionsResponse {
       user: s(row.userName || row.user_name || userKey),
       user_name: s(row.userName || row.user_name) || undefined,
       session,
+      title: s(row.title) || undefined,
       client: s(row.client) || undefined,
       start: s(row.firstSeen || row.first_seen || row.date) || undefined,
       end: s(row.lastSeen || row.last_seen) || undefined,
