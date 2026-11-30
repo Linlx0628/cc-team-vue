@@ -36,6 +36,18 @@
             </option>
           </select>
         </label>
+        <div class="preset-row" role="group" aria-label="日期预设">
+          <button
+            v-for="preset in presets"
+            :key="preset.label"
+            class="btn btn-ghost btn-xs"
+            type="button"
+            :class="{ 'is-active': preset.active }"
+            @click="applyPreset(preset)"
+          >
+            {{ preset.label }}
+          </button>
+        </div>
         <label class="field inline">
           <span class="toolbar-label">开始</span>
           <input v-model="filters.start" class="input date-input" type="date" />
@@ -219,7 +231,7 @@ import { computed } from 'vue'
 
 import type { MyModelStat, MyUsageResponse } from '@/api/types'
 import { clientLabel, fmtNum, fmtPoints, fmtRatio } from '@/utils/format'
-import { HALF_HOUR_LABELS } from '@/utils/time'
+import { HALF_HOUR_LABELS, todayBJ, weekStart } from '@/utils/time'
 import type { AnalysisFilters } from '../helpers'
 import { fmtTokens } from '../helpers'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
@@ -418,6 +430,28 @@ function reset(): void {
   props.filters.profile = ''
   props.filters.protocol = ''
 }
+
+const presets = computed(() => {
+  const today = todayBJ()
+  const monthStart = `${today.slice(0, 7)}-01`
+  const yearStart = `${today.slice(0, 4)}-01-01`
+  const week = weekStart(today)
+  const items = [
+    { label: '今日', start: today, end: today },
+    { label: '本周', start: week, end: today },
+    { label: '本月', start: monthStart, end: today },
+    { label: '今年', start: yearStart, end: today },
+  ]
+  return items.map((item) => ({
+    ...item,
+    active: props.filters.start === item.start && props.filters.end === item.end,
+  }))
+})
+
+function applyPreset(preset: { start: string; end: string }): void {
+  props.filters.start = preset.start
+  props.filters.end = preset.end
+}
 </script>
 
 <style scoped>
@@ -480,5 +514,17 @@ function reset(): void {
     flex: 1;
     width: auto;
   }
+}
+
+.preset-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.preset-row .btn.is-active {
+  background: var(--bg-strong, #e8e6df);
+  color: var(--ink);
 }
 </style>
