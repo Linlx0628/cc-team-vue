@@ -1053,7 +1053,8 @@ export interface ProfileConfig {
   pointTags?: string[]
   /** Responses 出站端点（仅 responses 方案） */
   responsesPath?: string
-  toolPatternCompat?: boolean
+  /** "auto"（默认）| "always" | "off"，旧版三态兼容策略 */
+  toolPatternCompat?: string
   contextWindow?: number
 }
 

@@ -245,6 +245,7 @@ export function profileSavePayload(profile: SettingsProfileDetail): Record<strin
     pointModelRates: profile.pointModelRates ?? {},
     pointsBillingFactor: Number(profile.pointsBillingFactor ?? 1) || 1,
     cacheReadQuotaRate: Number(profile.cacheReadQuotaRate ?? 0) || 0,
+    toolPatternCompat: profile.toolPatternCompat || 'auto',
   }
 }
 

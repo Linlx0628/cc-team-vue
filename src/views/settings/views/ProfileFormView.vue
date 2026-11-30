@@ -81,6 +81,14 @@
           <span class="label">图片桥辅助模型</span>
           <input v-model="imageBridgeModel" class="input" placeholder="留空 = 第一个多模态别名" />
         </label>
+        <label class="field">
+          <span class="label">工具模式兼容</span>
+          <select v-model="toolPatternCompat" class="input">
+            <option value="auto">自动（仅第三方 Anthropic 上游剥离）</option>
+            <option value="always">总是剥离不支持的正则特性</option>
+            <option value="off">关闭（只保留 400 后自愈）</option>
+          </select>
+        </label>
         <label class="check span-2">
           <input v-model="pointsEligible" type="checkbox" />
           参与点数计费（关闭则只走额度池配额）
@@ -627,6 +635,13 @@ function emptyProfile(): SettingsProfileDetail {
     contextWindow: 128000,
   }
 }
+
+const toolPatternCompat = computed({
+  get: () => form.value.toolPatternCompat || 'auto',
+  set: (value: string) => {
+    form.value.toolPatternCompat = value
+  },
+})
 
 const pointsEligible = computed({
   get: () => form.value.pointsEligible !== false,

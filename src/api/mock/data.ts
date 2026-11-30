@@ -228,7 +228,7 @@ function baseProfile(p: MockProfile): ProfileConfig {
     pointTags:
       p.suffix === 'claude' ? ['官方', '稳定'] : p.suffix === 'glm' ? ['国产', '性价比'] : [],
     responsesPath: p.protocol === 'responses' ? '/v1/responses' : undefined,
-    toolPatternCompat: true,
+    toolPatternCompat: 'auto',
   }
 }
 
