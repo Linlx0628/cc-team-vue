@@ -1582,6 +1582,10 @@ export interface MyQuotaInfo {
   pointsMode?: boolean
   poolMode?: boolean
   unlimited?: boolean
+  /** 今日缓存命中 Token（用于「计权折算」提示） */
+  cacheRead?: number
+  /** 今日额度被重置的时间（RFC3339），无重置时为空 */
+  resetAt?: string
   nextRateChange?: { at: string; toPeak: boolean; rate?: number }
 }
 
@@ -1598,6 +1602,13 @@ export interface MyPointsInfo {
   enabled: boolean
   unitTokens: number
   usedPoints: number
+  /** 本期计权 Token（billing-weighted，点数 = 该值 ÷ unitTokens） */
+  usedWeightedTokens?: number
+  /** 本期已过天数（用于日均推算） */
+  periodElapsedDays?: number
+  avgDailyPoints?: number
+  /** 预计耗尽日期（YYYY-MM-DD），余额充足或用量为 0 时为空 */
+  projectedExhaustDate?: string
   budgetPoints: number
   overPoints?: number
   exhausted?: boolean
@@ -1658,10 +1669,13 @@ export interface MyProfileQuota {
   bonus?: number
   resetApplied?: boolean
   rawUsed?: number
+  /** 今日缓存命中 Token（用于「计权折算」提示） */
+  cacheRead?: number
+  /** 今日额度被重置的时间（RFC3339），无重置时为空 */
+  resetAt?: string
   nextRateChange?: { at: string; toPeak: boolean; rate?: number }
   type?: string
   cacheInInput?: boolean
-  cacheRead?: number
   cacheReadQuotaRate?: number
   name?: string
   suffix?: string
@@ -1711,11 +1725,108 @@ export interface PreferredProfileInfo {
   reason?: string
 }
 
+/** 首选方案下拉的一个选项（后端 plans 明细）。 */
+export interface MyPreferredPlan extends PreferredProfileInfo {
+  protocol?: Protocol
+  isDefault?: boolean
+  billingType?: string
+  pointsEligible?: boolean
+  /** 高峰倍率 */
+  peak?: number
+  /** 低谷倍率 */
+  offPeak?: number
+  pointPeak?: number
+  pointOffPeak?: number
+  cacheReadQuotaRate?: number
+  /** 额度池上限（Token） */
+  limit?: number
+  /** 本人上限（Token） */
+  userLimit?: number
+  quotaPool?: string
+  quotaPoolLabel?: string
+  inPeak?: boolean
+  tags?: string[]
+  /** 直连地址，形如 https://host/suffix */
+  directUrl?: string
+}
+
+/** 点数统计里的一行（按模型 / 按方案）。 */
+export interface MyPointStatEntry {
+  name?: string
+  profile?: string
+  model?: string
+  protocol?: string
+  points: number
+  requests: number
+}
+
+export interface MyPointStats {
+  days?: number
+  from?: string
+  to?: string
+  unitTokens?: number
+  /** 最近 30 天（已按天补齐） */
+  daily: { date: string; points: number; requests: number }[]
+  totalPoints: number
+  avgDailyPoints: number
+  todayPoints: number
+  activeDays: number
+  peakDay?: { date: string; points: number } | null
+  requests: number
+  billingWeightedTokens?: number
+  byModel: Record<string, MyPointStatEntry>
+  byProfile: Record<string, MyPointStatEntry>
+  topProfiles: MyPointStatEntry[]
+  topModels: MyPointStatEntry[]
+}
+
+/** analysis 分区按方案聚合的一行。 */
+export interface MyProfileStat {
+  requests: number
+  tokens: number
+  points: number
+  cacheRead?: number
+  cacheWrite?: number
+  weighted?: number
+  billingWeightedTokens?: number
+  todayRequests?: number
+  todayTokens?: number
+  todayPoints?: number
+}
+
+/** analysis 分区按方案 + 模型聚合的一行（旧版模型表口径）。 */
+export interface MyModelStat {
+  profile: string
+  profileName: string
+  model: string
+  protocol?: string
+  requests: number
+  inputTokens: number
+  outputTokens: number
+  cacheRead: number
+  cacheWrite: number
+  total: number
+  weighted: number
+  billingWeightedTokens?: number
+  points: number
+  rate: number
+  rateIsDefault?: boolean
+  inPeak?: boolean
+}
+
+/** 额度提示条（quotaNotice），tone 决定左侧色条。 */
+export interface MyQuotaNotice {
+  kind: string
+  tone?: 'plain' | 'accent' | 'warn' | 'bad'
+  title: string
+  text: string
+}
+
 export interface MyPreferredProfiles {
   selfSelect: boolean
   anthropic: PreferredProfileInfo
   responses: PreferredProfileInfo
-  plans: Record<Protocol, (PreferredProfileInfo & { memberCount?: number; tags?: string[] })[]>
+  plans: Record<Protocol, MyPreferredPlan[]>
   auto?: Record<
     Protocol,
     { available: boolean; groupName?: string; headName?: string; inPeak?: boolean }
@@ -1731,7 +1842,9 @@ export interface MyUsageResponse {
   today: MyTodayInfo
   usageRange?: { start: string; end: string; label?: string }
   points?: MyPointsInfo
-  pointStats?: { byModel?: Record<string, number>; byProfile?: Record<string, number> }
+  pointStats?: MyPointStats
+  /** 额度提示条（临时加量 / 计权折算 / 今日已重置 / 点数耗尽 / 池护栏） */
+  quotaNotice?: MyQuotaNotice[]
   pointHourly?: Record<string, number>
   checkin?: MyCheckInInfo
   quotaRequest?: MyQuotaRequestInfo
@@ -1739,7 +1852,9 @@ export interface MyUsageResponse {
   profileQuotas?: MyProfileQuota[]
   rateCard?: MyRateCardRow[]
   rateCards?: MyRateCardRow[]
-  profileStats?: Record<string, { requests: number; total: number }>
+  profileStats?: Record<string, MyProfileStat>
+  /** analysis 分区按方案 + 模型的明细（含缓存/倍率/点数），旧版模型表用 */
+  modelRows?: MyModelStat[]
   models?: Record<string, MyModelUsage>
   clients?: Record<string, MyModelUsage>
   hourly?: Record<string, UsageRow>
@@ -1761,10 +1876,48 @@ export interface MyUsageResponse {
 }
 
 /** GET /api/production/me 成员产出画像。 */
+export interface MyProductionTotals {
+  net_lines: number
+  files: number
+  fail_rate: number | null
+  rewrite_rate: number | null
+  tool_calls?: number
+  edit_count?: number
+  lines_add?: number
+  lines_del?: number
+  edit_errors?: number
+  verify_runs?: number
+  output_tokens?: number
+  verify_density?: number | null
+  token_per_line?: number | null
+}
+
 export interface MyProductionProfile {
   available: boolean
   reason?: string
   range?: string
+  from?: string
+  to?: string
+  userKey?: string
+  userName?: string
+  totals?: MyProductionTotals
+  days?: { date: string; la: number; ld: number; edits: number; errs: number }[]
+  files?: { path: string; edits: number; lines_add: number }[]
+  languages?: { ext: string; lines_add: number; edits: number }[]
+  tools?: { tool: string; calls: number; file_edits: number; lines_add: number }[]
+  filesTruncated?: boolean
+  /** 缓存健康度（缓存读 / (缓存读+输入)） */
+  health?: {
+    userKey?: string
+    userName?: string
+    cacheRead: number
+    inputTokens: number
+    ratio: number
+    advice: string
+  }
+  /** 空转提示：有 Token 消耗但没有工具产出 */
+  idle?: { active: boolean; tokens: number; window?: string; windowLabel?: string; message: string }
+  advice?: string[]
   rows?: {
     netLines?: number
     files?: number
@@ -1773,7 +1926,6 @@ export interface MyProductionProfile {
     verifyDensity?: number
     tokenPerLine?: number
   }[]
-  advice?: string[]
 }
 
 /** 评审意见（/api/my-review/run 返回）。 */

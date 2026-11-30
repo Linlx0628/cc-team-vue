@@ -570,11 +570,18 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
                   <div v-for="model in plan.models" :key="model.model" class="rate-model-line">
                     <span class="rate-model-name">{{ model.model }}</span>
                     <span
-                      v-for="alias in model.aliases"
+                      v-for="alias in model.aliases.slice(0, 3)"
                       :key="alias"
                       class="badge badge-plain mono-xs"
                     >
                       {{ alias }}
+                    </span>
+                    <span
+                      v-if="model.aliases.length > 3"
+                      class="badge badge-plain mono-xs"
+                      :title="model.aliases.slice(3).join(' / ')"
+                    >
+                      +{{ model.aliases.length - 3 }}
                     </span>
                     <span v-if="model.custom" class="badge badge-info">单独定价</span>
                     <span v-if="isPointMode && model.pointCustom" class="badge badge-info">

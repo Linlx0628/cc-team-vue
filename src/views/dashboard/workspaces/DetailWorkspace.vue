@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { getUserHours } from '@/api/endpoints'
 import type { StatsPayload } from '@/api/types'
@@ -10,7 +10,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import { fmtCompact, fmtNum } from '@/utils/format'
-import { HALF_HOUR_LABELS } from '@/utils/time'
+import { addDays, HALF_HOUR_LABELS, todayBJ } from '@/utils/time'
 
 import { type DashboardFilters, detailRows, userLabel } from '../helpers'
 
@@ -18,23 +18,83 @@ const props = defineProps<{ stats?: StatsPayload; filters: DashboardFilters }>()
 
 const PAGE_SIZE = 10
 const page = ref(1)
-const sort = ref<'time' | 'total'>('time')
+type SortKey = 'time' | 'total' | 'requests'
+const sort = ref<SortKey>('time')
+const keyword = ref('')
+const range = ref<'all' | '7' | '30' | '90'>('all')
+
+const rangeDays = computed(() => (range.value === 'all' ? 0 : Number(range.value)))
+const cutoff = computed(() =>
+  rangeDays.value > 0 ? addDays(todayBJ(), -(rangeDays.value - 1)) : '',
+)
 
 const rows = computed(() => detailRows(props.stats, props.filters))
+const filtered = computed(() => {
+  const text = keyword.value.trim().toLowerCase()
+  const since = cutoff.value
+  return rows.value.filter((row) => {
+    if (since && row.date < since) return false
+    if (
+      text &&
+      !row.user.toLowerCase().includes(text) &&
+      !row.userKey.toLowerCase().includes(text)
+    ) {
+      return false
+    }
+    return true
+  })
+})
 const sorted = computed(() => {
-  const list = [...rows.value]
-  if (sort.value === 'total') list.sort((a, b) => b.total - a.total)
-  else list.sort((a, b) => b.date.localeCompare(a.date))
+  const list = [...filtered.value]
+  if (sort.value === 'total') {
+    list.sort((a, b) => b.total - a.total || b.date.localeCompare(a.date))
+  } else if (sort.value === 'requests') {
+    list.sort((a, b) => b.usage.requests - a.usage.requests || b.date.localeCompare(a.date))
+  } else {
+    list.sort((a, b) => b.date.localeCompare(a.date) || b.total - a.total)
+  }
   return list
 })
+const pageCount = computed(() => Math.max(1, Math.ceil(sorted.value.length / PAGE_SIZE)))
 const pageRows = computed(() =>
   sorted.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
 )
+const hasFilter = computed(
+  () => keyword.value.trim() !== '' || range.value !== 'all' || sort.value !== 'time',
+)
 
-const totalRequests = computed(() => rows.value.reduce((sum, row) => sum + row.usage.requests, 0))
-const totalTokenCount = computed(() => rows.value.reduce((sum, row) => sum + row.total, 0))
-const userCount = computed(() => new Set(rows.value.map((row) => row.userKey)).size)
-const dayCount = computed(() => new Set(rows.value.map((row) => row.date)).size)
+const totalRequests = computed(() =>
+  filtered.value.reduce((sum, row) => sum + row.usage.requests, 0),
+)
+const totalTokenCount = computed(() => filtered.value.reduce((sum, row) => sum + row.total, 0))
+const userCount = computed(() => new Set(filtered.value.map((row) => row.userKey)).size)
+const dayCount = computed(() => new Set(filtered.value.map((row) => row.date)).size)
+
+/** 同日合计，用于「占比」列：与旧版一致，按周期组内占比而不是全表占比。 */
+const totalByDate = computed(() => {
+  const map = new Map<string, number>()
+  for (const row of filtered.value) map.set(row.date, (map.get(row.date) ?? 0) + row.total)
+  return map
+})
+
+function shareOf(row: (typeof rows.value)[number]): number {
+  const dayTotal = totalByDate.value.get(row.date) ?? 0
+  return dayTotal > 0 ? (row.total / dayTotal) * 100 : 0
+}
+
+function resetFilters(): void {
+  keyword.value = ''
+  range.value = 'all'
+  sort.value = 'time'
+}
+
+watch([keyword, range, sort], () => {
+  page.value = 1
+})
+
+watch(pageCount, (total) => {
+  if (page.value > total) page.value = total
+})
 
 const selected = ref<{ userKey: string; date: string } | null>(null)
 const drillOpen = computed({
@@ -132,15 +192,27 @@ function onPage(next: number): void {
         <div>
           <h2 class="card-title">明细记录</h2>
           <p class="card-hint">
-            按「日期 · 用户」汇总，点击行可下钻查看当日半小时分布（保留近 7 天小时数据）
+            按「日期 · 用户」汇总，点击行可下钻查看当日半小时分布与模型/方案构成（小时明细仅保留近 7
+            天）
           </p>
         </div>
         <div class="card-tools">
-          <select v-model="sort" class="select" aria-label="明细排序">
-            <option value="time">按时间</option>
-            <option value="total">按用量</option>
+          <select v-model="range" class="select range-select" aria-label="明细时间范围">
+            <option value="all">全部时间</option>
+            <option value="7">近 7 天</option>
+            <option value="30">近 30 天</option>
+            <option value="90">近 90 天</option>
           </select>
-          <span class="badge badge-plain">{{ rows.length }} 条</span>
+          <input v-model="keyword" class="input search-input" placeholder="搜索用户名 / Key" />
+          <select v-model="sort" class="select sort-select" aria-label="明细排序">
+            <option value="time">按时间</option>
+            <option value="total">按 Token</option>
+            <option value="requests">按请求数</option>
+          </select>
+          <button v-if="hasFilter" class="btn btn-xs" type="button" @click="resetFilters">
+            重置
+          </button>
+          <span class="badge badge-plain">{{ sorted.length }} 条</span>
         </div>
       </header>
 
@@ -156,6 +228,7 @@ function onPage(next: number): void {
               <th class="num">缓存写入</th>
               <th class="num">缓存命中</th>
               <th class="num">合计</th>
+              <th class="num" title="占当日合计 Token">占比</th>
               <th />
             </tr>
           </thead>
@@ -164,7 +237,9 @@ function onPage(next: number): void {
               v-for="row in pageRows"
               :key="`${row.date}-${row.userKey}`"
               class="clickable"
+              tabindex="0"
               @click="openDrill(row)"
+              @keydown.enter="openDrill(row)"
             >
               <td class="mono-sm nowrap">{{ row.date }}</td>
               <td>{{ row.user }}</td>
@@ -176,6 +251,7 @@ function onPage(next: number): void {
               <td class="num mono-sm">
                 <strong>{{ fmtCompact(row.total) }}</strong>
               </td>
+              <td class="num mono-sm muted">{{ shareOf(row).toFixed(1) }}%</td>
               <td class="small nowrap"><span class="link">下钻</span></td>
             </tr>
           </tbody>
@@ -183,10 +259,20 @@ function onPage(next: number): void {
       </div>
       <EmptyState
         v-else
-        text="当前筛选暂无明细记录"
-        hint="放宽开始 / 结束日期，或清除用户筛选后重试。"
+        :text="hasFilter ? '没有符合筛选条件的明细记录' : '当前筛选暂无明细记录'"
+        :hint="
+          hasFilter
+            ? '清除用户名搜索或把时间范围切回「全部时间」后重试。'
+            : '放宽开始 / 结束日期，或清除用户筛选后重试。'
+        "
       />
-      <Pagination :page="page" :page-size="PAGE_SIZE" :total="rows.length" @change="onPage" />
+      <Pagination
+        v-if="sorted.length"
+        :page="page"
+        :page-size="PAGE_SIZE"
+        :total="sorted.length"
+        @change="onPage"
+      />
     </section>
 
     <AppDialog
@@ -220,7 +306,14 @@ function onPage(next: number): void {
                   </span>
                 </li>
               </ul>
-              <EmptyState v-else text="当日无模型数据" hint="该用户当日可能只有缓存或后台请求。" />
+              <p v-if="drillModels.length > 8" class="small muted list-more">
+                另有 {{ drillModels.length - 8 }} 项未显示
+              </p>
+              <EmptyState
+                v-if="drillModels.length === 0"
+                text="当日无模型数据"
+                hint="该用户当日可能只有缓存或后台请求。"
+              />
             </section>
             <section class="drill-block">
               <h3 class="drill-title">按方案</h3>
@@ -233,8 +326,10 @@ function onPage(next: number): void {
               <EmptyState v-else text="当日无方案数据" hint="该用户当日没有可归因到方案的请求。" />
             </section>
           </div>
-          <p v-if="hoursQuery.data.value?.retentionStart" class="small muted">
-            小时数据保留自 {{ hoursQuery.data.value.retentionStart }} 起。
+          <p class="small muted">
+            小时明细仅保留近 7 天<template v-if="hoursQuery.data.value?.retentionStart">
+              ，最早可追溯到 {{ hoursQuery.data.value.retentionStart }}</template
+            >；超出保留期时图表为空。
           </p>
         </template>
       </div>
@@ -248,8 +343,17 @@ function onPage(next: number): void {
 }
 
 .card-tools .select {
-  flex: 0 0 150px;
-  width: 150px;
+  flex: 0 0 120px;
+  width: 120px;
+}
+
+.card-tools .range-select {
+  flex: 0 0 110px;
+  width: 110px;
+}
+
+.search-input {
+  width: 170px;
 }
 
 .ws .card {
@@ -277,6 +381,10 @@ function onPage(next: number): void {
   color: var(--dim);
   font-size: 12px;
   font-weight: 650;
+}
+
+.list-more {
+  margin: 6px 0 0;
 }
 
 .compact-list {

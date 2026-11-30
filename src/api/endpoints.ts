@@ -12,6 +12,7 @@ import {
   adaptLeaderboard,
   adaptMyActivity,
   adaptMyNotify,
+  adaptMyProduction,
   adaptMyRequests,
   adaptMyReview,
   adaptPlanExportJobs,
@@ -42,6 +43,7 @@ import type {
   MyActivityResponse,
   MyNotificationsResponse,
   MyNotifyConfig,
+  MyProductionProfile,
   MyRequestsResponse,
   MyReviewResponse,
   NotificationItem,
@@ -886,9 +888,9 @@ export function resolveMyReviewComment(id: string | number, resolved: boolean): 
   return resolveMyReview(id, resolved)
 }
 
-/** GET /api/production/me：成员产出画像（后端迁移完成前返回 available:false）。 */
-export function getMyProduction(range = '7d'): Promise<Record<string, unknown>> {
-  return apiGet(`/api/production/me${qs({ range })}`)
+/** GET /api/production/me：成员产出画像（产出追踪关闭时返回 available:false）。 */
+export function getMyProduction(range = '7d'): Promise<MyProductionProfile> {
+  return apiGet(`/api/production/me${qs({ range })}`).then((raw) => adaptMyProduction(raw))
 }
 
 export function dismissMyReviewComment(

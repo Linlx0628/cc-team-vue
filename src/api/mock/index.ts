@@ -1558,19 +1558,19 @@ export class MockBackend {
           : buildHeatmap(state.stats.daily ?? {}, member.key),
       production: { available: true },
       profileStats: Object.fromEntries(
-        filtered.map((profile) => [
-          profile.suffix,
-          {
-            requests: Object.values(state.stats.profileDaily?.[profile.suffix] ?? {}).reduce(
-              (sum, row) => sum + row.requests,
-              0,
-            ),
-            total: Object.values(state.stats.profileDaily?.[profile.suffix] ?? {}).reduce(
-              (sum, row) => sum + row.inputTokens + row.outputTokens,
-              0,
-            ),
-          },
-        ]),
+        filtered.map((profile) => {
+          const rowsOf = Object.values(state.stats.profileDaily?.[profile.suffix] ?? {})
+          const tokens = rowsOf.reduce((sum, row) => sum + row.inputTokens + row.outputTokens, 0)
+          return [
+            profile.suffix,
+            {
+              requests: rowsOf.reduce((sum, row) => sum + row.requests, 0),
+              tokens,
+              // 1 点 = 1 万计费 Token（与后端 points.Unit 一致）
+              points: Math.round((tokens / 10_000) * 100) / 100,
+            },
+          ]
+        }),
       ),
     }
   }

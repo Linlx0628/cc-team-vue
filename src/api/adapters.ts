@@ -18,8 +18,16 @@ import type {
   MyCheckInInfo,
   MyNotificationsResponse,
   MyNotifyConfig,
+  MyModelStat,
+  MyPointStatEntry,
+  MyPointStats,
   MyPointsInfo,
+  MyPreferredPlan,
   MyPreferredProfiles,
+  MyProductionProfile,
+  MyProductionTotals,
+  MyProfileStat,
+  MyQuotaNotice,
   MyProfileQuota,
   MyQuotaInfo,
   MyQuotaRequestInfo,
@@ -915,6 +923,11 @@ export interface MyUsageRaw {
   heatmap?: Raw
   pointStats?: Raw
   pointsSection?: Raw
+  profileStats?: Raw
+  modelRows?: Raw[]
+  quotaNotice?: Raw[]
+  pending?: number
+  production?: Raw
   rates?: Raw[]
   rows?: Raw[]
   summary?: Raw
@@ -969,26 +982,47 @@ function recordTrend(rows: Raw[]): Record<string, { total: number; points?: numb
   for (const row of rows) {
     const key = s(row.date)
     if (!key) continue
-    out[key] = { total: n(row.total) }
+    const points = n(row.points)
+    out[key] = points > 0 ? { total: n(row.total), points } : { total: n(row.total) }
   }
   return out
 }
 
 function adaptHeatmap(raw: Raw): MyUsageResponse['heatmap'] {
-  const days = list(raw.days).map((day) => ({
-    date: s(day.date),
-    total: n(day.total),
-    requests: n(day.requests),
-  }))
+  const days = list(raw.days)
+    .map((day) => ({
+      date: s(day.date),
+      total: n(day.total),
+      requests: n(day.requests),
+    }))
+    .filter((day) => Boolean(day.date))
+    .sort((a, b) => a.date.localeCompare(b.date))
   if (days.length === 0) return undefined
+
+  const localMax = days.reduce(
+    (best, day) => (day.total > best.total ? { date: day.date, total: day.total } : best),
+    { date: '', total: 0 },
+  )
+  let localStreak = 0
+  let running = 0
+  for (let i = 0; i < days.length; i += 1) {
+    const day = days[i]
+    if (!day) continue
+    const prev = days[i - 1]
+    const consecutive = !prev || dayGap(prev.date, day.date) === 1
+    running = day.total > 0 ? (consecutive ? running + 1 : 1) : 0
+    localStreak = Math.max(localStreak, running)
+  }
+  const backend = rec(raw.summary)
+  const backendMax = rec(backend.maxDay)
   const summary = {
-    activeDays: days.filter((day) => day.total > 0).length,
-    totalTokens: days.reduce((sum, day) => sum + day.total, 0),
-    longestStreak: 0,
-    maxDay: days.reduce(
-      (best, day) => (day.total > best.total ? { date: day.date, total: day.total } : best),
-      { date: '', total: 0 },
-    ),
+    activeDays: n(backend.activeDays) || days.filter((day) => day.total > 0).length,
+    totalTokens: n(backend.totalTokens) || days.reduce((sum, day) => sum + day.total, 0),
+    longestStreak: n(backend.longestStreak) || localStreak,
+    maxDay: {
+      date: s(backendMax.date) || localMax.date,
+      total: n(backendMax.total) || localMax.total,
+    },
   }
   return {
     startDate: s(raw.startDate, days[0]?.date ?? ''),
@@ -996,6 +1030,267 @@ function adaptHeatmap(raw: Raw): MyUsageResponse['heatmap'] {
     days,
     summary,
   }
+}
+
+function adaptPointStatEntry(value: unknown): MyPointStatEntry | null {
+  const raw = rec(value)
+  if (!value || typeof value !== 'object') return null
+  const entry: MyPointStatEntry = {
+    points: n(raw.points),
+    requests: n(raw.requests),
+  }
+  const name = s(raw.name)
+  const profile = s(raw.profile)
+  const model = s(raw.model)
+  const protocol = s(raw.protocol)
+  if (name) entry.name = name
+  if (profile) entry.profile = profile
+  if (model) entry.model = model
+  if (protocol) entry.protocol = protocol
+  return entry
+}
+
+function adaptPointStatMap(value: unknown): Record<string, MyPointStatEntry> {
+  const out: Record<string, MyPointStatEntry> = {}
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const entry = adaptPointStatEntry(item)
+      const key = entry?.model || entry?.profile || entry?.name
+      if (entry && key) out[key] = entry
+    }
+    return out
+  }
+  for (const [key, item] of Object.entries(rec(value))) {
+    const entry = adaptPointStatEntry(item)
+    if (entry) out[key] = entry
+  }
+  return out
+}
+
+function adaptPointStats(value: unknown): MyPointStats | undefined {
+  if (!value) return undefined
+  const raw = rec(value)
+  const daily = list(raw.daily)
+    .map((day) => ({ date: s(day.date), points: n(day.points), requests: n(day.requests) }))
+    .filter((day) => Boolean(day.date))
+  const entries = (input: unknown): MyPointStatEntry[] =>
+    list(input)
+      .map(adaptPointStatEntry)
+      .filter((entry): entry is MyPointStatEntry => Boolean(entry))
+  const peak = rec(raw.peakDay)
+  return {
+    days: n(raw.days) || undefined,
+    from: s(raw.from) || undefined,
+    to: s(raw.to) || undefined,
+    unitTokens: n(raw.unitTokens) || undefined,
+    daily,
+    totalPoints: n(raw.totalPoints),
+    avgDailyPoints: n(raw.avgDailyPoints),
+    todayPoints: n(raw.todayPoints),
+    activeDays: n(raw.activeDays),
+    peakDay: s(peak.date) ? { date: s(peak.date), points: n(peak.points) } : null,
+    requests: n(raw.requests),
+    billingWeightedTokens: n(raw.billingWeightedTokens) || undefined,
+    byModel: adaptPointStatMap(raw.byModel),
+    byProfile: adaptPointStatMap(raw.byProfile),
+    topProfiles: entries(raw.topProfiles),
+    topModels: entries(raw.topModels),
+  }
+}
+
+function adaptProfileStats(value: unknown): Record<string, MyProfileStat> | undefined {
+  if (!value) return undefined
+  const out: Record<string, MyProfileStat> = {}
+  for (const [key, item] of Object.entries(rec(value))) {
+    const raw = rec(item)
+    out[key] = {
+      requests: n(raw.requests),
+      tokens: n(raw.tokens, n(raw.total)),
+      points: n(raw.points),
+      cacheRead: n(raw.cacheRead),
+      cacheWrite: n(raw.cacheWrite),
+      weighted: n(raw.weighted),
+      billingWeightedTokens: n(raw.billingWeightedTokens),
+      todayRequests: n(raw.todayRequests),
+      todayTokens: n(raw.todayTokens),
+      todayPoints: n(raw.todayPoints),
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+function adaptModelRows(value: unknown): MyModelStat[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const rows = value.map((item) => {
+    const raw = rec(item)
+    return {
+      profile: s(raw.profile),
+      profileName: s(raw.profileName, s(raw.profile)),
+      model: s(raw.model),
+      protocol: s(raw.protocol) || undefined,
+      requests: n(raw.requests),
+      inputTokens: n(raw.inputTokens),
+      outputTokens: n(raw.outputTokens),
+      cacheRead: n(raw.cacheRead),
+      cacheWrite: n(raw.cacheWrite),
+      total: n(raw.total),
+      weighted: n(raw.weighted),
+      billingWeightedTokens: n(raw.billingWeightedTokens),
+      points: n(raw.points),
+      rate: n(raw.rate, 1),
+      rateIsDefault: raw.rateIsDefault === undefined ? undefined : Boolean(raw.rateIsDefault),
+      inPeak: raw.inPeak === undefined ? undefined : Boolean(raw.inPeak),
+    }
+  })
+  return rows.length > 0 ? rows : undefined
+}
+
+function adaptQuotaNotice(value: unknown): MyQuotaNotice[] | undefined {
+  const notices = list(value)
+    .map((item) => {
+      const raw = rec(item)
+      const tone = s(raw.tone)
+      return {
+        kind: s(raw.kind),
+        tone:
+          tone === 'accent' || tone === 'warn' || tone === 'bad' || tone === 'plain'
+            ? (tone as MyQuotaNotice['tone'])
+            : undefined,
+        title: s(raw.title),
+        text: s(raw.text),
+      }
+    })
+    .filter((notice) => Boolean(notice.title) && Boolean(notice.text))
+  return notices.length > 0 ? notices : undefined
+}
+
+function adaptPlan(value: unknown): MyPreferredPlan | null {
+  const raw = rec(value)
+  const suffix = s(raw.suffix)
+  if (!suffix) return null
+  const plan: MyPreferredPlan = { suffix, name: s(raw.name, suffix) }
+  const protocol = s(raw.protocol)
+  if (protocol === 'anthropic' || protocol === 'responses') plan.protocol = protocol
+  const directUrl = s(raw.directUrl)
+  if (directUrl) plan.directUrl = directUrl
+  const billingType = s(raw.billingType)
+  if (billingType) plan.billingType = billingType
+  const quotaPool = s(raw.quotaPool)
+  if (quotaPool) plan.quotaPool = quotaPool
+  const quotaPoolLabel = s(raw.quotaPoolLabel)
+  if (quotaPoolLabel) plan.quotaPoolLabel = quotaPoolLabel
+  const tags = Array.isArray(raw.tags) ? raw.tags.map((tag) => s(tag)).filter(Boolean) : []
+  if (tags.length > 0) plan.tags = tags
+  if (n(raw.limit) > 0) plan.limit = n(raw.limit)
+  if (n(raw.userLimit) > 0) plan.userLimit = n(raw.userLimit)
+  if (n(raw.peak) > 0) plan.peak = n(raw.peak)
+  if (n(raw.offPeak) > 0) plan.offPeak = n(raw.offPeak)
+  if (n(raw.pointPeak) > 0) plan.pointPeak = n(raw.pointPeak)
+  if (n(raw.pointOffPeak) > 0) plan.pointOffPeak = n(raw.pointOffPeak)
+  if (raw.cacheReadQuotaRate !== undefined) plan.cacheReadQuotaRate = n(raw.cacheReadQuotaRate)
+  if (raw.inPeak !== undefined) plan.inPeak = Boolean(raw.inPeak)
+  if (raw.isDefault !== undefined) plan.isDefault = Boolean(raw.isDefault)
+  if (raw.pointsEligible !== undefined) plan.pointsEligible = Boolean(raw.pointsEligible)
+  return plan
+}
+
+/** GET /api/production/me → 产出画像视图模型。 */
+export function adaptMyProduction(value: unknown): MyProductionProfile {
+  const raw = rec(value)
+  const totalsRaw = raw.totals === undefined ? undefined : rec(raw.totals)
+  let totals: MyProductionTotals | undefined
+  if (totalsRaw) {
+    totals = {
+      net_lines: n(totalsRaw.net_lines, n(totalsRaw.netLines)),
+      files: n(totalsRaw.files),
+      fail_rate:
+        totalsRaw.fail_rate === null ? null : n(totalsRaw.fail_rate, n(totalsRaw.failRate)),
+      rewrite_rate:
+        totalsRaw.rewrite_rate === null
+          ? null
+          : n(totalsRaw.rewrite_rate, n(totalsRaw.rewriteRate)),
+      tool_calls: n(totalsRaw.tool_calls),
+      edit_count: n(totalsRaw.edit_count),
+      lines_add: n(totalsRaw.lines_add),
+      lines_del: n(totalsRaw.lines_del),
+      edit_errors: n(totalsRaw.edit_errors),
+      verify_runs: n(totalsRaw.verify_runs),
+      output_tokens: n(totalsRaw.output_tokens),
+      verify_density: totalsRaw.verify_density === null ? null : n(totalsRaw.verify_density),
+      token_per_line: totalsRaw.token_per_line === null ? null : n(totalsRaw.token_per_line),
+    }
+  }
+  const healthRaw = rec(raw.health)
+  const health =
+    healthRaw.ratio === undefined && healthRaw.cacheRead === undefined
+      ? undefined
+      : {
+          userKey: s(healthRaw.userKey) || undefined,
+          userName: s(healthRaw.userName) || undefined,
+          cacheRead: n(healthRaw.cacheRead),
+          inputTokens: n(healthRaw.inputTokens),
+          ratio: n(healthRaw.ratio),
+          advice: s(healthRaw.advice),
+        }
+  const idleRaw = rec(raw.idle)
+  const idle =
+    idleRaw.message === undefined
+      ? undefined
+      : {
+          active: Boolean(idleRaw.active),
+          tokens: n(idleRaw.tokens),
+          window: s(idleRaw.window) || undefined,
+          windowLabel: s(idleRaw.windowLabel) || undefined,
+          message: s(idleRaw.message),
+        }
+  return {
+    available: Boolean(raw.available),
+    reason: s(raw.reason) || undefined,
+    range: s(raw.range) || undefined,
+    from: s(raw.from) || undefined,
+    to: s(raw.to) || undefined,
+    userKey: s(raw.userKey) || undefined,
+    userName: s(raw.userName) || undefined,
+    totals,
+    days: list(raw.days).map((day) => ({
+      date: s(day.date),
+      la: n(day.la),
+      ld: n(day.ld),
+      edits: n(day.edits),
+      errs: n(day.errs),
+    })),
+    files: list(raw.files).map((file) => ({
+      path: s(file.path),
+      edits: n(file.edits),
+      lines_add: n(file.lines_add),
+    })),
+    languages: list(raw.languages).map((item) => ({
+      ext: s(item.ext),
+      lines_add: n(item.lines_add),
+      edits: n(item.edits),
+    })),
+    tools: list(raw.tools).map((item) => ({
+      tool: s(item.tool),
+      calls: n(item.calls),
+      file_edits: n(item.file_edits),
+      lines_add: n(item.lines_add),
+    })),
+    filesTruncated: Boolean(raw.filesTruncated),
+    health,
+    idle,
+    advice: Array.isArray(raw.advice)
+      ? raw.advice.map((item) => s(item)).filter(Boolean)
+      : undefined,
+    rows: Array.isArray(raw.rows) ? (raw.rows as MyProductionProfile['rows']) : undefined,
+  }
+}
+
+/** 两个 YYYY-MM-DD 之间相差的自然日数（b - a）。 */
+function dayGap(a: string, b: string): number {
+  const start = Date.parse(`${a}T00:00:00Z`)
+  const end = Date.parse(`${b}T00:00:00Z`)
+  if (Number.isNaN(start) || Number.isNaN(end)) return Number.NaN
+  return Math.round((end - start) / 86_400_000)
 }
 
 function adaptQuota(raw: Raw): MyQuotaInfo {
@@ -1007,13 +1302,17 @@ function adaptQuota(raw: Raw): MyQuotaInfo {
     limit,
     used,
     remaining: n(raw.remaining),
-    rate: 1,
-    inPeak: false,
-    bonus: 0,
-    resetApplied: false,
-    autoAdjusted: false,
-    cacheReadQuotaRate: 0,
-    pointsMode: false,
+    rate: n(raw.rate, 1),
+    inPeak: Boolean(raw.inPeak),
+    bonus: n(raw.bonus),
+    resetApplied: Boolean(raw.resetApplied),
+    resetAt: s(raw.resetAt) || undefined,
+    // rawUsed 是未计权的实际用量，与 used 不同即说明计权折算生效。
+    rawUsed: raw.rawUsed === undefined ? undefined : n(raw.rawUsed),
+    cacheRead: raw.cacheRead === undefined ? undefined : n(raw.cacheRead),
+    autoAdjusted: Boolean(raw.autoAdjusted),
+    cacheReadQuotaRate: n(raw.cacheReadQuotaRate),
+    pointsMode: Boolean(raw.pointsMode),
     poolMode: pools.length > 0,
     unlimited,
   }
@@ -1029,6 +1328,10 @@ function adaptPoints(raw: Raw | undefined): MyPointsInfo | undefined {
     enabled: Boolean(raw.enabled),
     unitTokens: n(settings.unit, 10000),
     usedPoints: n(raw.usedPoints),
+    usedWeightedTokens: n(raw.usedWeightedTokens) || undefined,
+    periodElapsedDays: n(raw.periodElapsedDays) || undefined,
+    avgDailyPoints: n(raw.avgDailyPoints) || undefined,
+    projectedExhaustDate: s(raw.projectedExhaustDate) || undefined,
     budgetPoints: total,
     exhausted: total > 0 ? n(raw.remainingPoints) <= 0 : false,
     periodStart: s(period.start),
@@ -1101,10 +1404,41 @@ export function adaptMyUsage(
     }
   })
 
+  const availableProfiles: ProfileSummary[] = Array.isArray(raw.profiles)
+    ? (raw.profiles.map((item) => {
+        // 不同分区的 profiles 可能是字符串（方案名）或对象（listProfiles 精简信息）。
+        if (item && typeof item === 'object') {
+          const value = item as Record<string, unknown>
+          const suffix = s(value.suffix) || s(value.name)
+          return {
+            name: s(value.name) || suffix,
+            suffix,
+            isDefault: Boolean(value.isDefault),
+            protocol: s(value.protocol) || undefined,
+            billingType: s(value.billingType) || undefined,
+          }
+        }
+        const suffix = s(item)
+        return { name: suffix, suffix, isDefault: false }
+      }) as unknown as ProfileSummary[])
+    : []
+
+  const fallbackPlans: MyPreferredPlan[] = availableProfiles.map((item) => ({
+    name: item.name,
+    suffix: item.suffix,
+  }))
+  // 后端 plans 明细优先（含名称/协议/倍率/直连地址）；缺失时退回已授权方案列表。
+  const plansFor = (protocol: 'anthropic' | 'responses'): MyPreferredPlan[] => {
+    const parsed = list(rec(preferredRaw.plans)[protocol])
+      .map(adaptPlan)
+      .filter((plan): plan is MyPreferredPlan => Boolean(plan))
+    return parsed.length > 0 ? parsed : fallbackPlans
+  }
   const preferredInfo = (protocol: 'anthropic' | 'responses') => {
     const preferred = rec(preferredRaw.preferred)
     const suffix = s(preferred[protocol])
-    return { suffix, name: suffix, active: Boolean(suffix) }
+    const plan = plansFor(protocol).find((item) => item.suffix === suffix)
+    return { suffix, name: plan?.name ?? suffix, active: Boolean(suffix) }
   }
 
   const preferred: MyPreferredProfiles | undefined = extras.preferred
@@ -1112,7 +1446,7 @@ export function adaptMyUsage(
         selfSelect: Boolean(preferredRaw.allowSelfSelect),
         anthropic: preferredInfo('anthropic'),
         responses: preferredInfo('responses'),
-        plans: { anthropic: [], responses: [] },
+        plans: { anthropic: plansFor('anthropic'), responses: plansFor('responses') },
       }
     : undefined
 
@@ -1160,24 +1494,7 @@ export function adaptMyUsage(
   const response: MyUsageResponse = {
     username: s(raw.username),
     profile: s(raw.profileName) || s(raw.profile) || nameOf(raw.profiles?.[0]) || '全部方案',
-    availableProfiles: Array.isArray(raw.profiles)
-      ? ((raw.profiles as unknown[]).map((item) => {
-          // 不同分区的 profiles 可能是字符串（方案名）或对象（listProfiles 精简信息）。
-          if (item && typeof item === 'object') {
-            const value = item as Record<string, unknown>
-            const suffix = s(value.suffix) || s(value.name)
-            return {
-              name: s(value.name) || suffix,
-              suffix,
-              isDefault: Boolean(value.isDefault),
-              protocol: s(value.protocol) || undefined,
-              billingType: s(value.billingType) || undefined,
-            }
-          }
-          const suffix = s(item)
-          return { name: suffix, suffix, isDefault: false }
-        }) as unknown as ProfileSummary[])
-      : [],
+    availableProfiles,
     quota,
     today: {
       total: n(rec(raw.today).total),
@@ -1215,16 +1532,14 @@ export function adaptMyUsage(
   if (raw.heatmap) {
     response.heatmap = adaptHeatmap(rec(raw.heatmap))
   }
-  if (raw.pointStats) {
-    const stats = rec(raw.pointStats)
-    response.pointStats = {
-      byModel: {},
-      byProfile: {},
-      points: n(stats.points),
-      billingWeightedTokens: n(stats.billingWeightedTokens),
-      requests: n(stats.requests),
-    } as MyUsageResponse['pointStats']
-  }
+  const pointStats = adaptPointStats(raw.pointStats)
+  if (pointStats) response.pointStats = pointStats
+  const profileStats = adaptProfileStats(raw.profileStats)
+  if (profileStats) response.profileStats = profileStats
+  const modelRows = adaptModelRows(raw.modelRows)
+  if (modelRows) response.modelRows = modelRows
+  const quotaNotice = adaptQuotaNotice(raw.quotaNotice)
+  if (quotaNotice) response.quotaNotice = quotaNotice
   if (raw.leaderboard) {
     // leaderboard 由 LeaderboardSection 单独渲染，这里只保留以兼容类型。
     response.leaderboard = raw.leaderboard as unknown as MyUsageResponse['leaderboard']
@@ -1240,15 +1555,6 @@ export function adaptMyUsage(
       note: s(reviewRaw.note) || undefined,
     }
     response.pending = n(reviewRaw.unread)
-  }
-  if (response.preferredProfiles && response.availableProfiles.length > 0) {
-    // 后端 /api/my-preferred-profile 只返回当前偏好，不返回可选方案列表；
-    // 用 my-usage 顶层 profiles（已授权方案）填充下拉选项。
-    const plans = response.availableProfiles.map((item) => ({
-      name: item.name,
-      suffix: item.suffix,
-    }))
-    response.preferredProfiles.plans = { anthropic: plans, responses: plans }
   }
   return response
 }

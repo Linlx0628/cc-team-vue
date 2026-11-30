@@ -9,7 +9,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
 import { useUiStore } from '@/stores/ui'
-import { fmtNum, fmtPoints } from '@/utils/format'
+import { fmtCompact, fmtNum, fmtPoints } from '@/utils/format'
 import { todayBJ } from '@/utils/time'
 
 defineProps<{ refreshTick: number }>()
@@ -108,6 +108,13 @@ function maskKey(key: string): string {
   if (!key) return '—'
   if (key.length <= 12) return key
   return `${key.slice(0, 8)}****${key.slice(-4)}`
+}
+
+/** 计权 Token 的悬停说明：金额口径 = 计权 Token ÷ unitTokens × 点数倍率。 */
+function weightedTitle(user: PointBudgetUser): string {
+  if (user.usedWeighted == null) return '后端未下发 usedWeighted（计权 Token）；仅能展示点数'
+  const unit = unitTokens.value
+  return `计权 Token ${fmtNum(user.usedWeighted)}${user.limitWeighted != null ? ` / 上限 ${fmtNum(user.limitWeighted)}` : ''}；1 点 = ${fmtNum(unit)} 计权 Token`
 }
 
 function todayPoints(user: PointBudgetUser): number | null {
@@ -287,6 +294,7 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
                 <th>状态</th>
                 <th>周期</th>
                 <th class="num">预算点数</th>
+                <th class="num">计权 Token</th>
                 <th class="num">本期已用</th>
                 <th class="num">剩余</th>
                 <th>使用率</th>
@@ -335,6 +343,21 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
                     </div>
                   </template>
                 </td>
+                <td class="num mono-sm" :title="weightedTitle(user)">
+                  <template v-if="user.usedWeighted != null">
+                    {{ fmtCompact(user.usedWeighted) }}
+                    <div v-if="user.limitWeighted != null" class="mono-xs muted">
+                      / {{ fmtCompact(user.limitWeighted) }}
+                    </div>
+                  </template>
+                  <span
+                    v-else
+                    class="muted"
+                    title="后端未下发 usedWeighted；计权 Token 按 billing_weighted_tokens 累计"
+                  >
+                    —
+                  </span>
+                </td>
                 <td class="num mono-sm" :title="usedTitle(user)">{{ usedText(user) }}</td>
                 <td class="num mono-sm">{{ fmtPoints(user.remainingPoints ?? 0) }}</td>
                 <td class="usage-cell">
@@ -362,6 +385,10 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
             </tbody>
           </table>
         </div>
+        <p class="small muted table-note">
+          计权 Token = 输入 + 输出 + 缓存读 × 读系数 + 缓存写 × 写系数；点数 = 计权 Token ÷
+          {{ fmtNum(unitTokens) }} × 点数倍率 × 用户系数 × 方案系数。后端未下发计权值时显示「—」。
+        </p>
         <p v-if="!hasPreferred" class="small muted table-note">
           偏好方案：Go <code>/api/point-budgets</code> 未下发
           <code>preferred</code> 字段；成员偏好仅在成员端
@@ -584,7 +611,7 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
 }
 
 .points-table {
-  min-width: 1000px;
+  min-width: 1100px;
 }
 
 .points-table th,

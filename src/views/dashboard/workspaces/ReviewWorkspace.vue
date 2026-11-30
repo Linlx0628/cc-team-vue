@@ -317,6 +317,32 @@ const coverWhy = computed(() => {
 const unreviewedFiles = computed(() => coverage.value?.sample ?? [])
 const completedPaths = computed(() => coverage.value?.completedPaths ?? [])
 
+/** 覆盖率 10 段条：绿 = 已评，橙 = 未评审，灰 = 未落入本次选取。 */
+const COVERAGE_SEGMENTS = 10
+const coveragePct = computed(() => {
+  const total = covSelected.value
+  if (total <= 0) return 0
+  return Math.min(100, (covCompleted.value / total) * 100)
+})
+const coverageSegments = computed<Array<'done' | 'failed' | 'empty'>>(() => {
+  const total = covSelected.value
+  if (total <= 0) return Array.from({ length: COVERAGE_SEGMENTS }, () => 'empty')
+  const doneCells = Math.round((covCompleted.value / total) * COVERAGE_SEGMENTS)
+  const failedCells = Math.round(
+    ((covCompleted.value + covFailed.value) / total) * COVERAGE_SEGMENTS,
+  )
+  return Array.from({ length: COVERAGE_SEGMENTS }, (_, index) => {
+    if (index < doneCells) return 'done'
+    if (index < Math.max(doneCells, failedCells)) return 'failed'
+    return 'empty'
+  })
+})
+const coverageSummary = computed(() => {
+  const selected = covSelected.value || detailRun.value?.filesReviewed || 0
+  if (!selected) return '无选取文件数据'
+  return `已评 ${fmtNum(covCompleted.value)} / 选取 ${fmtNum(selected)} 个文件 · ${coveragePct.value.toFixed(0)}%`
+})
+
 const RANGE_LABEL: Record<string, string> = {
   cold: '冷启动回溯',
   rewritten: '游标失效回溯',
@@ -890,6 +916,30 @@ async function doExport(): Promise<void> {
           </div>
         </div>
 
+        <div v-if="coverage || covSelected > 0" class="coverage-strip" :class="{ incomplete }">
+          <div class="row-between coverage-head">
+            <span class="coverage-title">覆盖率</span>
+            <span class="small muted">{{ coverageSummary }}</span>
+          </div>
+          <div
+            class="coverage-segments"
+            role="img"
+            :aria-label="`覆盖率 10 段：${coverageSummary}`"
+            :title="coverageSummary"
+          >
+            <span
+              v-for="(state, index) in coverageSegments"
+              :key="index"
+              class="coverage-seg"
+              :class="state"
+            />
+          </div>
+          <p class="small muted coverage-legend">
+            10 段 × 10%：绿色为已评文件，橙色为未评审文件，灰色为未选取部分
+            <template v-if="incomplete"> · 本次未评完，结论只覆盖已评部分</template>
+          </p>
+        </div>
+
         <div v-if="detailRun.error" class="notice notice-bad">
           {{ detailRun.error }}
           <span v-if="detailRun.errorClass" class="muted">（{{ detailRun.errorClass }}）</span>
@@ -961,6 +1011,9 @@ async function doExport(): Promise<void> {
               <input v-model="onlyOpen" type="checkbox" />
               <span>仅看未处理</span>
             </label>
+            <span class="small muted">
+              未处理 {{ fmtNum(comments.filter((c) => !c.dismissed).length) }} 条
+            </span>
           </div>
         </div>
 
@@ -1465,6 +1518,66 @@ async function doExport(): Promise<void> {
 
   .runs-table {
     min-width: 900px;
+  }
+}
+
+.coverage-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.coverage-strip.incomplete {
+  border-color: var(--yellow-border, var(--border));
+}
+
+.coverage-head {
+  gap: 8px;
+}
+
+.coverage-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--dim);
+}
+
+.coverage-segments {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.coverage-seg {
+  height: 10px;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+.coverage-seg.done {
+  background: var(--green);
+}
+
+.coverage-seg.failed {
+  background: var(--orange);
+}
+
+.coverage-seg.empty {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.coverage-legend {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .coverage-segments {
+    gap: 3px;
   }
 }
 </style>
