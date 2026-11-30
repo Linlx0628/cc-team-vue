@@ -144,8 +144,8 @@
               <td>{{ item.user_name ?? item.user ?? item.model ?? '—' }}</td>
               <td class="num">{{ item.rows ?? '—' }}</td>
               <td class="num">{{ item.tokens !== undefined ? item.tokens : '—' }}</td>
-              <td class="clean-time nowrap">{{ item.oldest ? fmtBJ(item.oldest) : '—' }}</td>
-              <td class="clean-time nowrap">{{ item.newest ? fmtBJ(item.newest) : '—' }}</td>
+              <td class="clean-time nowrap">{{ item.oldest ? bjClock(item.oldest) : '—' }}</td>
+              <td class="clean-time nowrap">{{ item.newest ? bjClock(item.newest) : '—' }}</td>
               <td class="clean-actions">
                 <div class="row-actions">
                   <button
@@ -243,7 +243,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { fmtBJ } from '@/utils/time'
+import { bjClock } from '@/utils/time'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import {
@@ -577,11 +577,11 @@ async function clearAll(): Promise<void> {
 }
 
 .clean-time {
-  width: 160px;
+  width: 120px;
 }
 
 .clean-actions {
-  width: 150px;
+  width: 140px;
   text-align: right;
 }
 
