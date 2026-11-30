@@ -54,6 +54,19 @@ const STATS_WORKSPACES = new Set<WorkspaceKey>([
   'planrates',
   'errors',
 ])
+
+// 「错误记录」与「代码评审/产出/成本/会话/并发/上游额度」各自有独立筛选，
+// 顶部全局日期筛选只对数据类工作区展示，避免出现无效输入。
+const FILTER_WORKSPACES = new Set<WorkspaceKey>([
+  'overview',
+  'users',
+  'clients',
+  'detail',
+  'profiles',
+  'rates',
+  'planrates',
+])
+
 const SECTION_MAP: Partial<Record<WorkspaceKey, string>> = {
   users: 'users',
   clients: 'clients',
@@ -255,7 +268,7 @@ function jobLabel(state: string): string {
       </RouterLink>
     </nav>
 
-    <section v-if="STATS_WORKSPACES.has(workspace)" class="card toolbar-card">
+    <section v-if="FILTER_WORKSPACES.has(workspace)" class="card toolbar-card">
       <div class="toolbar">
         <div class="seg" role="group" aria-label="协议筛选">
           <button
