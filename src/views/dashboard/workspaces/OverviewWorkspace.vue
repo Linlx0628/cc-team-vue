@@ -1,110 +1,385 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import type { ChartData, TooltipItem } from 'chart.js'
+import { computed, ref } from 'vue'
 
+import { getStats } from '@/api/endpoints'
 import type { StatsPayload } from '@/api/types'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
-import { fmtBytes, fmtCompact, fmtNum } from '@/utils/format'
+import { fmtAxis, fmtBytes, fmtCompact, fmtNum, totalTokens } from '@/utils/format'
+import { todayBJ } from '@/utils/time'
 
 import {
   type DashboardFilters,
+  type NamedValue,
+  COLORS,
   clientDistribution,
+  dateInRange,
   hourModelSeries,
   hourSeries,
-  horizontalChart,
   modelDistribution,
   profileSeries,
   summaryCards,
   trendChart,
   userDistribution,
-  userLabel,
 } from '../helpers'
+
+defineOptions({ name: 'OverviewWorkspace' })
 
 const props = defineProps<{
   stats?: StatsPayload
   filters: DashboardFilters
   refreshTick: number
+  generatedAt?: string
+  'export-jobs'?: unknown
 }>()
+
+type ModelDim = 'model' | 'profile' | 'modelProfile'
+
+const modelDim = ref<ModelDim>('model')
+const pieDim = ref<'user' | 'client'>('user')
 
 const cards = computed(() => summaryCards(props.stats, props.filters))
 const trend = computed(() => trendChart(props.stats, props.filters))
-const users = computed(() => userDistribution(props.stats, props.filters))
-const clients = computed(() => clientDistribution(props.stats, props.filters))
-const models = computed(() => modelDistribution(props.stats, props.filters, 'model'))
-const modelProfile = computed(() => modelDistribution(props.stats, props.filters, 'modelProfile'))
-const hours = computed(() => hourSeries(props.stats, props.filters))
-const hourModels = computed(() => hourModelSeries(props.stats, props.filters))
 const profiles = computed(() => profileSeries(props.stats, props.filters))
+const pieItems = computed(() =>
+  pieDim.value === 'client'
+    ? clientDistribution(props.stats, props.filters)
+    : userDistribution(props.stats, props.filters),
+)
+const clients = computed(() => clientDistribution(props.stats, props.filters).slice(0, 8))
 
-const userChart = computed(() => horizontalChart(users.value.slice(0, 12)))
-const clientChart = computed(() => horizontalChart(clients.value.slice(0, 12)))
-const modelDim = computed<'model' | 'modelProfile'>(() =>
-  modelProfile.value.length > 0 ? 'modelProfile' : 'model',
+/** 与旧版一致：24h 两图只在单日口径下渲染；跨日筛选隐藏并说明原因。 */
+const singleDay = computed<string | null>(() => {
+  const { start, end, period } = props.filters
+  if (start && end) return start === end ? start : null
+  if (start || end) return start || end
+  return period === 'day' ? todayBJ() : null
+})
+
+const hourFilters = computed<DashboardFilters>(() =>
+  singleDay.value
+    ? { ...props.filters, start: singleDay.value, end: singleDay.value }
+    : props.filters,
 )
-const modelItems = computed(() =>
-  modelDim.value === 'modelProfile' ? modelProfile.value : models.value,
+const hours = computed(() => hourSeries(props.stats, hourFilters.value))
+const hourModels = computed(() => hourModelSeries(props.stats, hourFilters.value))
+const hourEmptyReason = '仅统计单日：选「按日」，或将开始/结束日期设为同一天'
+
+const pieBasis = computed(() => {
+  if (props.filters.metric === 'requests') return '请求数'
+  return pieDim.value === 'client' ? 'Token（输入+输出，不含缓存）' : '总 Token（含缓存）'
+})
+const pieUnit = computed(() => (props.filters.metric === 'requests' ? '次请求' : pieBasis.value))
+const trendBasis = computed(() =>
+  props.filters.metric === 'requests' ? '请求数' : '总 Token（含缓存）',
 )
-const modelChartData = computed(() => horizontalChart(modelItems.value.slice(0, 16)))
-const modelChartHeight = computed(
-  () => `${Math.max(3, Math.min(16, modelItems.value.length)) * 20 + 34}px`,
+const profileBasis = computed(() =>
+  props.filters.metric === 'requests' ? '请求数' : '总 Token（含缓存）',
+)
+const modelBasis = computed(() =>
+  props.filters.metric === 'requests' ? '请求数' : 'Token（输入+输出，不含缓存）',
+)
+const modelUnit = computed(() =>
+  props.filters.metric === 'requests' ? '次请求' : 'Token（输入+输出，不含缓存）',
 )
 
-const hourChart = computed(() => ({
+/**
+ * 方案 / 模型×方案维度不在 /api/stats?section=overview 的载荷里，必须按需单独拉
+ * profile-daily-models；与旧版 setModelDim 的取舍一致，只在切到这两个视图时请求。
+ */
+const profileQuery = useQuery({
+  queryKey: computed(() => [
+    'overview-profile-daily-models',
+    props.filters.protocol,
+    props.filters.profile,
+    props.filters.start,
+    props.filters.end,
+    props.refreshTick,
+  ]),
+  queryFn: () =>
+    getStats({
+      section: 'profile-daily-models',
+      protocol: props.filters.protocol === 'all' ? undefined : props.filters.protocol,
+      profile: props.filters.profile === 'all' ? undefined : props.filters.profile,
+      start: props.filters.start || undefined,
+      end: props.filters.end || undefined,
+    }),
+  enabled: computed(() => modelDim.value !== 'model'),
+  refetchInterval: 30_000,
+  retry: 1,
+})
+
+interface ModelBar {
+  key: string
+  label: string
+  axisLabel: string | string[]
+  tooltip: string
+  colorKey: string
+  model?: string
+  value: number
+  requests: number
+}
+
+interface ModelBucket {
+  model: string
+  suffix: string
+  profileName: string
+  requests: number
+  tokens: number
+}
+
+const modelBars = computed<ModelBar[]>(() => {
+  if (modelDim.value === 'model') {
+    return modelDistribution(props.stats, props.filters, 'model').map((item) => ({
+      key: item.key,
+      label: item.label,
+      axisLabel: shortAxis(item.label),
+      tooltip: item.label,
+      colorKey: item.label,
+      value: item.value,
+      requests: Number(item.meta?.requests ?? 0),
+    }))
+  }
+
+  const payload = profileQuery.data.value
+  if (!payload) return []
+  const names = new Map((payload.profiles ?? []).map((profile) => [profile.suffix, profile.name]))
+  const buckets = new Map<string, ModelBucket>()
+  for (const [suffix, perDate] of Object.entries(payload.profileDailyModels ?? {})) {
+    if (props.filters.profile !== 'all' && suffix !== props.filters.profile) continue
+    for (const [date, perModel] of Object.entries(perDate)) {
+      if (!dateInRange(date, props.filters)) continue
+      const profileName = names.get(suffix) ?? suffix
+      for (const [model, row] of Object.entries(perModel)) {
+        const bucketKey = modelDim.value === 'profile' ? `p:${suffix}` : `m:${model}\u0000${suffix}`
+        let bucket = buckets.get(bucketKey)
+        if (!bucket) {
+          bucket = { model, suffix, profileName, requests: 0, tokens: 0 }
+          buckets.set(bucketKey, bucket)
+        }
+        bucket.requests += Number(row.requests) || 0
+        bucket.tokens += Number(row.inputTokens) + Number(row.outputTokens)
+      }
+    }
+  }
+
+  return [...buckets.entries()]
+    .map(([key, bucket]) => {
+      const value = props.filters.metric === 'requests' ? bucket.requests : bucket.tokens
+      const isProfile = modelDim.value === 'profile'
+      return {
+        key,
+        label: isProfile ? bucket.profileName : bucket.model,
+        axisLabel: isProfile
+          ? shortAxis(bucket.profileName)
+          : [shortAxis(bucket.model, 28), `(${shortAxis(bucket.profileName, 20)})`],
+        tooltip: isProfile ? bucket.profileName : `${bucket.model}（${bucket.profileName}）`,
+        // 按模型×方案时同模型共用一色；按方案时同一方案共用一色。
+        colorKey: isProfile ? bucket.suffix : bucket.model,
+        model: bucket.model,
+        value,
+        requests: bucket.requests,
+      }
+    })
+    .filter((item) => item.value > 0)
+    .sort((a, b) => b.value - a.value)
+})
+
+function shortAxis(value: string, max = 26): string {
+  const text = String(value ?? '').trim()
+  if (text.length <= max) return text
+  return `${text.slice(0, max - 1)}…`
+}
+
+interface BarItem extends NamedValue {
+  axisLabel?: string | string[]
+}
+
+interface BarChartConfig {
+  axisWidthPx?: number
+  colors?: string[]
+  tooltipTitle?: (index: number) => string
+}
+
+/** 横向柱图：完整名称留给 tooltip，轴标签按需截断 / 两行（旧版 fitAxisLines 同目的）。 */
+function barChart(
+  items: BarItem[],
+  unit: string,
+  config: BarChartConfig = {},
+): { data: ChartData; options: Record<string, unknown> } {
+  const colors = config.colors ?? items.map((_, index) => `${COLORS[index % COLORS.length]}cc`)
+  const axisWidth = config.axisWidthPx
+  const titleFor = config.tooltipTitle
+  const callbacks: Record<string, unknown> = {
+    label: (context: TooltipItem<'bar'>) => `${fmtNum(context.raw)} ${unit}`,
+  }
+  if (titleFor) {
+    callbacks.title = (contexts: TooltipItem<'bar'>[]) => titleFor(contexts[0]?.dataIndex ?? -1)
+  }
+  return {
+    data: {
+      labels: items.map((item) => item.label),
+      datasets: [
+        {
+          label: unit,
+          data: items.map((item) => item.value),
+          backgroundColor: colors,
+          borderRadius: 3,
+        },
+      ],
+    } as ChartData,
+    options: {
+      indexAxis: 'y',
+      plugins: { legend: { display: false }, tooltip: { callbacks } },
+      scales: {
+        x: {
+          beginAtZero: true,
+          ticks: { callback: (value: unknown) => fmtAxis(Number(value)) },
+        },
+        y: {
+          grid: { display: false },
+          ticks: {
+            autoSkip: false,
+            font: { size: 10 },
+            callback(
+              this: { getLabelForValue: (value: number) => string },
+              value: number | string,
+            ) {
+              const item = items[Number(value)]
+              const axis = item?.axisLabel
+              if (axis) return axis
+              return this.getLabelForValue(Number(value))
+            },
+          },
+          ...(axisWidth
+            ? { afterFit: (scale: { width: number }) => void (scale.width = axisWidth) }
+            : {}),
+        },
+      },
+    },
+  }
+}
+
+const pieChart = computed(() => {
+  const items = pieItems.value.slice(0, 12)
+  return barChart(items, pieUnit.value, {
+    axisWidthPx: 108,
+    colors: items.map((_, index) => `${COLORS[index % COLORS.length]}cc`),
+  })
+})
+
+const pieTitle = computed(() => (pieDim.value === 'client' ? '客户端分布' : '用户分布'))
+
+const modelBarColors = computed(() => {
+  const byKey = new Map<string, string>()
+  let index = 0
+  return modelBars.value.map((bar) => {
+    let color = byKey.get(bar.colorKey)
+    if (!color) {
+      color = COLORS[index % COLORS.length]
+      index += 1
+      byKey.set(bar.colorKey, color)
+    }
+    return `${color}cc`
+  })
+})
+
+const modelDimLabel = computed(() => {
+  if (modelDim.value === 'profile') return '方案'
+  if (modelDim.value === 'modelProfile') return '模型 × 方案'
+  return '模型'
+})
+
+const modelCardSub = computed(() => {
+  if (modelDim.value === 'modelProfile') {
+    return `按模型+方案拆分 · 口径：${modelBasis.value} · 同模型同色，tooltip 显示全名（无用户维度）`
+  }
+  if (modelDim.value === 'profile') {
+    return `按方案日表汇总 · 口径：${modelBasis.value} · tooltip 显示全名（无用户维度）`
+  }
+  return `窗口内累加 · 口径：${modelBasis.value} · 按用量降序`
+})
+
+const modelHeight = computed(() => {
+  const rows = Math.max(modelBars.value.length, 1)
+  const rowHeight = modelDim.value === 'modelProfile' ? 36 : 26
+  return `${Math.max(240, rows * rowHeight + 90)}px`
+})
+
+const modelChart = computed(() =>
+  barChart(modelBars.value, modelUnit.value, {
+    axisWidthPx: modelDim.value === 'modelProfile' ? 160 : 136,
+    colors: modelBarColors.value,
+    tooltipTitle: (index) => modelBars.value[index]?.tooltip ?? '',
+  }),
+)
+
+const hasHourData = computed(() =>
+  hours.value.rows.some((row) => row.requests > 0 || totalTokens(row) > 0),
+)
+
+const hourChart = computed<{ data: ChartData; options: Record<string, unknown> }>(() => ({
   data: {
     labels: hours.value.labels,
     datasets: [
       {
-        type: 'bar' as const,
+        type: 'line' as const,
         label: '请求数',
         data: hours.value.rows.map((row) => row.requests),
-        backgroundColor: 'rgba(47,110,80,.35)',
         borderColor: '#2f6e50',
-        borderWidth: 1,
-        borderRadius: 2,
+        backgroundColor: 'rgba(47,110,80,.12)',
+        fill: true,
+        tension: 0.28,
+        pointRadius: 0,
+        borderWidth: 2,
         yAxisID: 'y',
       },
       {
         type: 'line' as const,
-        label: '输入 Token',
-        data: hours.value.rows.map((row) => row.inputTokens),
-        borderColor: '#4a6fa5',
-        backgroundColor: '#4a6fa5',
+        label: '总 Token（含缓存）',
+        data: hours.value.rows.map((row) => totalTokens(row)),
+        borderColor: '#181816',
+        backgroundColor: 'rgba(24,24,22,.08)',
+        fill: true,
+        tension: 0.28,
         pointRadius: 0,
-        borderWidth: 1.6,
-        tension: 0.3,
-        yAxisID: 'y1',
-      },
-      {
-        type: 'line' as const,
-        label: '输出 Token',
-        data: hours.value.rows.map((row) => row.outputTokens),
-        borderColor: '#c2604f',
-        backgroundColor: '#c2604f',
-        pointRadius: 0,
-        borderWidth: 1.6,
-        tension: 0.3,
+        borderWidth: 2,
         yAxisID: 'y1',
       },
     ],
-  },
+  } as ChartData,
   options: {
+    interaction: { mode: 'index', intersect: false },
     plugins: {
       legend: {
         display: true,
         position: 'bottom',
         labels: { boxWidth: 10, padding: 8, font: { size: 10 } },
       },
+      tooltip: {
+        callbacks: {
+          label: (context: TooltipItem<'line'>) =>
+            `${context.dataset.label}: ${fmtNum(context.raw)}`,
+        },
+      },
     },
     scales: {
-      x: { grid: { display: false }, ticks: { maxTicksLimit: 12 } },
-      y: { beginAtZero: true, position: 'left', title: { display: true, text: '请求数' } },
+      x: { grid: { display: false }, ticks: { maxTicksLimit: 12, font: { size: 9 } } },
+      y: {
+        beginAtZero: true,
+        position: 'left',
+        title: { display: true, text: '请求数', color: '#2f6e50', font: { size: 10 } },
+        ticks: { callback: (value: unknown) => fmtCompact(Number(value)) },
+      },
       y1: {
         beginAtZero: true,
         position: 'right',
         grid: { drawOnChartArea: false },
-        title: { display: true, text: 'Token' },
-        ticks: { callback: (value: number | string) => fmtCompact(Number(value)) },
+        title: { display: true, text: 'Tokens', color: '#181816', font: { size: 10 } },
+        ticks: { callback: (value: unknown) => fmtCompact(Number(value)) },
       },
     },
   },
@@ -112,49 +387,109 @@ const hourChart = computed(() => ({
 
 const todayTop = computed(() =>
   Object.entries(props.stats?.users ?? {})
-    .map(([key, user]) => ({ key, name: user.name || userLabel(props.stats, key), user }))
-    .sort((a, b) => (b.user.totalRequests ?? 0) - (a.user.totalRequests ?? 0))
+    .map(([key, user]) => ({
+      key,
+      name: user.name || key,
+      requests: Number(user.totalRequests ?? 0),
+    }))
+    .sort((a, b) => b.requests - a.requests)
     .slice(0, 8),
 )
+const topUserMax = computed(() => Math.max(1, ...todayTop.value.map((user) => user.requests)))
+const maxClientValue = computed(() => Math.max(1, ...clients.value.map((client) => client.value)))
+function percent(value: number, max: number): string {
+  return `${Math.max(2, Math.round((value / max) * 100))}%`
+}
 
-const topModels = computed(() => models.value.slice(0, 8))
-const dominantProfile = computed(
-  () => [...profiles.value.data.datasets].sort((a, b) => sum(b) - sum(a))[0],
-)
-function sum(dataset: { data: unknown[] }): number {
+function datasetSum(dataset: { data: unknown[] }): number {
   return dataset.data.reduce<number>((acc, value) => acc + Number(value ?? 0), 0)
 }
+const dominantProfile = computed(
+  () => [...profiles.value.data.datasets].sort((a, b) => datasetSum(b) - datasetSum(a))[0],
+)
+
+function protocolLabel(value: string): string {
+  const raw = String(value ?? '')
+    .trim()
+    .toLowerCase()
+  if (raw === 'anthropic') return 'Anthropic'
+  if (raw === 'responses' || raw === 'openai') return 'OpenAI'
+  return value
+}
+
+const metaProfile = computed(() => {
+  if (props.filters.profile !== 'all') {
+    return (
+      props.stats?.profiles?.find((profile) => profile.suffix === props.filters.profile)?.name ??
+      props.filters.profile
+    )
+  }
+  const view = props.stats?.profileView
+  return view && view !== 'all' ? view : '全部方案'
+})
+const metaProtocol = computed(() => {
+  if (props.filters.protocol !== 'all') return protocolLabel(props.filters.protocol)
+  if (props.filters.profile !== 'all') {
+    const profile = props.stats?.profiles?.find((item) => item.suffix === props.filters.profile)
+    if (profile?.protocol) return protocolLabel(profile.protocol)
+  }
+  return props.stats?.protocolView ? protocolLabel(props.stats.protocolView) : '全部协议'
+})
+const metaUpdatedAt = computed(() => props.generatedAt || '—')
 </script>
 
 <template>
   <div class="stack">
+    <header class="row-between">
+      <div>
+        <h2>数据总览</h2>
+        <p class="card-sub">真实统计口径 · 缓存与非缓存分别标注</p>
+      </div>
+    </header>
+
+    <div class="row small muted" style="gap: 10px; flex-wrap: wrap; margin-top: -4px">
+      <span>方案：{{ metaProfile }} · {{ metaProtocol }}</span>
+      <span>|</span>
+      <span>更新时间：{{ metaUpdatedAt }}（北京时间）</span>
+      <span>|</span>
+      <span>每 30 秒刷新</span>
+    </div>
+
     <section class="metrics">
       <MetricCard
-        label="今日用量"
-        :value="fmtCompact(cards.todayUsage)"
-        :sub="`${fmtNum(cards.todayRequests)} 次请求`"
-      />
-      <MetricCard label="今日请求" :value="fmtNum(cards.todayRequests)" sub="含全部客户端" />
-      <MetricCard
-        label="累计用量"
-        :value="fmtCompact(cards.totalUsage)"
-        :sub="`${fmtNum(cards.totalRequests)} 次请求`"
+        label="今日消耗"
+        :value="`${fmtCompact(cards.todayUsage)} Token`"
+        :sub="`${fmtNum(cards.todayRequests)} 次请求 · 总 Token（含缓存）`"
+        title="今日（北京时间）输入 + 输出 + 缓存写入 + 缓存命中"
       />
       <MetricCard
-        label="累计请求"
-        :value="fmtNum(cards.totalRequests)"
-        :sub="`活跃用户 ${cards.activeUsers}`"
+        label="筛选范围消耗"
+        :value="`${fmtCompact(cards.totalUsage)} Token`"
+        :sub="`${fmtNum(cards.totalRequests)} 次请求 · 总 Token（含缓存）`"
+        title="当前筛选窗口累计；Token 含缓存写入与缓存命中"
+      />
+      <MetricCard
+        label="今日请求"
+        :value="fmtNum(cards.todayRequests)"
+        sub="请求数口径，与 Token 缓存无关"
+        title="今日（北京时间）开始的请求数"
       />
       <MetricCard
         label="今日错误"
         :value="fmtNum(cards.todayErrors)"
         :tone="cards.todayErrors > 0 ? 'warn' : 'default'"
-        sub="最近 24h 内记录"
+        sub="北京时间今日错误记录数"
+      />
+      <MetricCard
+        label="活跃用户"
+        :value="fmtNum(cards.activeUsers)"
+        sub="筛选窗口内有请求的用户"
+        title="当前筛选窗口内 requests > 0 的去重用户数"
       />
       <MetricCard
         label="今日出网"
         :value="fmtBytes(cards.egress.upBytes)"
-        :sub="`下行 ${fmtBytes(cards.egress.downBytes)}`"
+        :sub="`下行 ${fmtBytes(cards.egress.downBytes)} · 与 Token 缓存无关`"
       />
     </section>
 
@@ -162,9 +497,9 @@ function sum(dataset: { data: unknown[] }): number {
       <header class="card-head">
         <div>
           <h2>Token 用量趋势</h2>
-          <p class="card-sub">最近 30 个桶 · 含缓存写入与缓存命中</p>
+          <p class="card-sub">最近 30 个桶 · 口径：{{ trendBasis }} · 堆叠视图</p>
         </div>
-        <span class="badge plain">{{ filters.metric === 'requests' ? '请求数' : 'Token' }}</span>
+        <span class="badge">{{ filters.metric === 'requests' ? '请求数' : '含缓存' }}</span>
       </header>
       <ChartCanvas
         type="bar"
@@ -179,38 +514,90 @@ function sum(dataset: { data: unknown[] }): number {
       <article class="card">
         <header class="card-head">
           <div>
-            <h2>用户分布</h2>
-            <p class="card-sub">按用户聚合 · 含缓存</p>
+            <h2>{{ pieTitle }}</h2>
+            <p class="card-sub">窗口内累加 · 口径：{{ pieBasis }}</p>
           </div>
-          <span class="badge plain">{{ fmtCompact(users.reduce((a, b) => a + b.value, 0)) }}</span>
+          <div class="row" style="gap: 8px">
+            <div class="seg" aria-label="用户分布维度">
+              <button type="button" :class="{ on: pieDim === 'user' }" @click="pieDim = 'user'">
+                按用户
+              </button>
+              <button type="button" :class="{ on: pieDim === 'client' }" @click="pieDim = 'client'">
+                按客户端
+              </button>
+            </div>
+            <span class="badge">Top {{ Math.min(pieItems.length, 12) }}</span>
+          </div>
         </header>
         <ChartCanvas
-          v-if="userChart.data.labels?.length"
+          v-if="pieItems.length"
           type="bar"
-          :data="userChart.data"
-          :options="userChart.options"
+          :data="pieChart.data"
+          :options="pieChart.options"
           height="tall"
-          aria-label="用户 Token 分布"
+          :aria-label="pieTitle"
         />
-        <EmptyState v-else text="当前筛选暂无用户数据" />
+        <EmptyState
+          v-else
+          :text="pieDim === 'client' ? '当前筛选暂无客户端数据' : '当前筛选暂无用户数据'"
+        />
       </article>
 
       <article class="card">
         <header class="card-head">
           <div>
             <h2>模型请求分布</h2>
-            <p class="card-sub">不含缓存 · 截断标签可在 tooltip 查看完整模型名</p>
+            <p class="card-sub">{{ modelCardSub }}</p>
           </div>
-          <span class="badge plain">{{
-            modelDim === 'modelProfile' ? '模型 × 方案' : '模型'
-          }}</span>
+          <div class="row" style="gap: 8px; flex-shrink: 0">
+            <div class="seg" aria-label="模型分布维度">
+              <button
+                type="button"
+                :class="{ on: modelDim === 'model' }"
+                @click="modelDim = 'model'"
+              >
+                按模型
+              </button>
+              <button
+                type="button"
+                :class="{ on: modelDim === 'profile' }"
+                @click="modelDim = 'profile'"
+              >
+                按方案
+              </button>
+              <button
+                type="button"
+                :class="{ on: modelDim === 'modelProfile' }"
+                @click="modelDim = 'modelProfile'"
+              >
+                按模型+方案
+              </button>
+            </div>
+            <span class="badge">{{ modelDim === 'model' ? '不含缓存' : modelDimLabel }}</span>
+          </div>
         </header>
+        <div
+          v-if="modelDim !== 'model' && profileQuery.isPending.value"
+          class="skeleton"
+          :style="{ height: modelHeight }"
+        />
+        <div v-else-if="modelDim !== 'model' && profileQuery.error.value" class="notice bad">
+          按方案数据加载失败：{{ profileQuery.error.value.message }}
+          <button
+            class="btn btn-sm"
+            type="button"
+            style="margin-left: 8px"
+            @click="profileQuery.refetch()"
+          >
+            重试
+          </button>
+        </div>
         <ChartCanvas
-          v-if="modelChartData.data.labels?.length"
+          v-else-if="modelBars.length"
           type="bar"
-          :data="modelChartData.data"
-          :options="modelChartData.options"
-          :height="modelChartHeight"
+          :data="modelChart.data"
+          :options="modelChart.options"
+          :height="modelHeight"
           aria-label="模型请求分布"
         />
         <EmptyState v-else text="当前筛选暂无模型数据" />
@@ -222,34 +609,59 @@ function sum(dataset: { data: unknown[] }): number {
         <header class="card-head">
           <div>
             <h2>24h 趋势</h2>
-            <p class="card-sub">半小时粒度 · 左轴请求数 / 右轴 Token</p>
+            <p class="card-sub">
+              {{
+                singleDay
+                  ? `单日 ${singleDay} · 左轴请求数，右轴总 Token（含缓存）`
+                  : hourEmptyReason
+              }}
+            </p>
           </div>
         </header>
-        <ChartCanvas
-          type="bar"
-          :data="hourChart.data"
-          :options="hourChart.options"
-          height="tall"
-          aria-label="24 小时趋势"
-        />
+        <template v-if="singleDay">
+          <ChartCanvas
+            v-if="hasHourData"
+            type="line"
+            :data="hourChart.data"
+            :options="hourChart.options"
+            height="tall"
+            aria-label="24 小时趋势"
+          />
+          <EmptyState v-else text="该日暂无小时数据" />
+          <p v-if="hasHourData" class="small muted" style="margin: 6px 0 0">
+            仅统计所选单日的小时槽位；Token 含缓存写入与缓存命中。
+          </p>
+        </template>
+        <div v-else class="notice">{{ hourEmptyReason }}</div>
       </article>
 
       <article class="card">
         <header class="card-head">
           <div>
             <h2>24h 模型使用</h2>
-            <p class="card-sub">Top 6 模型 + 其他</p>
+            <p class="card-sub">
+              {{
+                singleDay
+                  ? filters.metric === 'requests'
+                    ? '按请求数统计 · Top 6 模型 + 其他'
+                    : 'Token 为输入+输出（不含缓存） · Top 6 模型 + 其他'
+                  : hourEmptyReason
+              }}
+            </p>
           </div>
         </header>
-        <ChartCanvas
-          v-if="hourModels"
-          type="line"
-          :data="hourModels.data"
-          :options="hourModels.options"
-          height="tall"
-          aria-label="24 小时模型使用"
-        />
-        <EmptyState v-else text="今日暂无模型小时数据" />
+        <template v-if="singleDay">
+          <ChartCanvas
+            v-if="hourModels"
+            type="line"
+            :data="hourModels.data"
+            :options="hourModels.options"
+            height="tall"
+            aria-label="24 小时模型使用"
+          />
+          <EmptyState v-else text="该日暂无模型小时数据" />
+        </template>
+        <div v-else class="notice">{{ hourEmptyReason }}</div>
       </article>
     </section>
 
@@ -259,7 +671,7 @@ function sum(dataset: { data: unknown[] }): number {
           <div>
             <h2>方案请求情况</h2>
             <p class="card-sub">
-              最近 30 个桶 · 堆叠视图，{{
+              最近 30 个桶 · 口径：{{ profileBasis }} · 堆叠视图，{{
                 dominantProfile ? `当前领先：${dominantProfile.label}` : '暂无数据'
               }}
             </p>
@@ -280,48 +692,81 @@ function sum(dataset: { data: unknown[] }): number {
         <header class="card-head">
           <div>
             <h2>客户端与用量速览</h2>
-            <p class="card-sub">客户端占比与今日活跃用户</p>
+            <p class="card-sub">按当前指标排序 · 客户端日表 Token 仅输入+输出（不含缓存）</p>
           </div>
         </header>
         <div class="grid-2" style="gap: 16px">
           <div>
             <h3 class="small muted">客户端分布</h3>
-            <ul class="list compact-list">
-              <li
-                v-for="client in clientChart.data.labels ?? []"
-                :key="String(client)"
-                class="row-between"
-              >
-                <span>{{ client }}</span>
-                <span class="mono-sm">{{
-                  fmtCompact(
-                    clientChart.data.datasets[0]?.data?.[
-                      (clientChart.data.labels ?? []).indexOf(client)
-                    ] as number,
-                  )
-                }}</span>
+            <ul v-if="clients.length" class="list compact-list">
+              <li v-for="client in clients" :key="client.key" class="stack-sm" style="gap: 3px">
+                <div class="row-between small">
+                  <span>{{ client.label }}</span>
+                  <span class="mono-sm">{{ fmtCompact(client.value) }}</span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  style="
+                    height: 4px;
+                    overflow: hidden;
+                    border-radius: 2px;
+                    background: var(--surface-subtle);
+                  "
+                >
+                  <span
+                    :style="{
+                      display: 'block',
+                      height: '100%',
+                      background: 'var(--accent)',
+                      width: percent(client.value, maxClientValue),
+                    }"
+                  />
+                </div>
               </li>
             </ul>
-            <EmptyState v-if="!clientChart.data.labels?.length" text="暂无客户端数据" />
+            <EmptyState v-else text="当前筛选暂无客户端数据" />
           </div>
           <div>
             <h3 class="small muted">今日用户排行</h3>
-            <ul class="list compact-list">
-              <li v-for="user in todayTop" :key="user.key" class="row-between">
-                <span>{{ user.name }}</span>
-                <span class="mono-sm">{{ fmtCompact(user.user.totalRequests) }} 请求</span>
+            <ul v-if="todayTop.length" class="list compact-list">
+              <li v-for="user in todayTop" :key="user.key" class="stack-sm" style="gap: 3px">
+                <div class="row-between small">
+                  <span>{{ user.name }}</span>
+                  <span class="mono-sm">{{ fmtCompact(user.requests) }} 请求</span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  style="
+                    height: 4px;
+                    overflow: hidden;
+                    border-radius: 2px;
+                    background: var(--surface-subtle);
+                  "
+                >
+                  <span
+                    :style="{
+                      display: 'block',
+                      height: '100%',
+                      background: 'var(--accent)',
+                      width: percent(user.requests, topUserMax),
+                    }"
+                  />
+                </div>
               </li>
             </ul>
-            <EmptyState v-if="!todayTop.length" text="暂无用户数据" />
+            <EmptyState v-else text="暂无用户数据" />
           </div>
         </div>
         <div class="divider" />
         <div class="row-between small">
-          <span class="muted">模型 Top 3 / 方案用量</span>
+          <span class="muted">模型 Top 3（不含缓存）</span>
           <span>
-            <template v-if="topModels.length">
+            <template v-if="modelBars.length">
               <span class="mono-sm">{{
-                topModels.map((m) => `${m.label} (${fmtCompact(m.value)})`).join(' · ')
+                modelBars
+                  .slice(0, 3)
+                  .map((m) => `${m.label} (${fmtCompact(m.value)})`)
+                  .join(' · ')
               }}</span>
             </template>
             <span v-else class="muted">暂无</span>
@@ -331,3 +776,9 @@ function sum(dataset: { data: unknown[] }): number {
     </section>
   </div>
 </template>
+
+<style scoped>
+.seg button {
+  white-space: nowrap;
+}
+</style>

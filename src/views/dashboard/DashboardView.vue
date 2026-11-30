@@ -355,7 +355,7 @@ function jobLabel(state: string): string {
       </p>
     </section>
 
-    <div v-if="loading" class="card">
+    <div v-if="loading && STATS_WORKSPACES.has(workspace)" class="card">
       <div class="skeleton" style="height: 22px; width: 40%; margin-bottom: 12px" />
       <div class="skeleton" style="height: 120px" />
     </div>
@@ -377,6 +377,7 @@ function jobLabel(state: string): string {
       :stats="stats"
       :filters="filters"
       :refresh-tick="refreshTick"
+      :generated-at="generatedAt"
       :export-jobs="exportJobs"
     />
     <UsersWorkspace v-else-if="workspace === 'users'" :stats="stats" :filters="filters" />
