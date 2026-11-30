@@ -52,6 +52,7 @@ export function enableMock(): void {
 }
 
 export function setMemberKey(key: string | null): void {
+  if (memberKey !== key) invalidateApiCache()
   memberKey = key
 }
 
@@ -72,6 +73,27 @@ interface RawResponse {
   status: number
   contentType: string
   body: unknown
+  etag?: string
+}
+
+interface CacheEntry {
+  etag: string
+  body: unknown
+}
+
+/**
+ * GET 响应 ETag 缓存。控制面 JSON 多为 30s 轮询的快照，后端已支持
+ * If-None-Match→304；命中时只付 ~200B 响应头，避免每次几十~几百 KB 出网。
+ * 任何写请求、切换成员 Key、登出都会整体失效（写多读少的后台足够简单可靠）。
+ */
+const getCache = new Map<string, CacheEntry>()
+
+export function invalidateApiCache(): void {
+  getCache.clear()
+}
+
+function cacheKey(path: string): string {
+  return (memberKey ? `k:${memberKey}|` : '|') + path
 }
 
 function mockDelay(): Promise<void> {
@@ -112,14 +134,19 @@ async function callFetch(
   })
   const contentType = response.headers.get('content-type') ?? ''
   let parsed: unknown = undefined
-  if (response.status !== 204) {
+  if (response.status !== 204 && response.status !== 304) {
     if (contentType.includes('application/json')) {
       parsed = await response.json().catch(() => undefined)
     } else {
       parsed = await response.text()
     }
   }
-  return { status: response.status, contentType, body: parsed }
+  return {
+    status: response.status,
+    contentType,
+    body: parsed,
+    etag: response.headers.get('etag') ?? undefined,
+  }
 }
 
 function errorFrom(response: RawResponse): ApiError {
@@ -180,6 +207,12 @@ async function request<T>(
   }
 
   let response: RawResponse
+  const cacheable = method === 'GET' && !mockActive
+  const key = cacheKey(path)
+  if (cacheable) {
+    const hit = getCache.get(key)
+    if (hit) headers.set('If-None-Match', hit.etag)
+  }
   if (mockActive) {
     response = await callMock(method, path, body, headers)
   } else {
@@ -196,6 +229,17 @@ async function request<T>(
     }
   }
 
+  if (response.status === 304 && cacheable) {
+    const hit = getCache.get(key)
+    if (hit) {
+      response = { status: 200, contentType: 'application/json', body: hit.body }
+    }
+  }
+  if (cacheable && response.status === 200) {
+    if (response.etag) getCache.set(key, { etag: response.etag, body: response.body })
+    else getCache.delete(key)
+  }
+  if (method !== 'GET' && method !== 'HEAD') invalidateApiCache()
   if (response.status === 401) {
     if (
       !options.quiet &&
