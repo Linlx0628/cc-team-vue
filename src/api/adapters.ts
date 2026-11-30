@@ -877,7 +877,8 @@ export function adaptMyReview(rawValue: unknown): MyReviewResponse {
     resolved: Boolean(row.resolved),
   }))
   return {
-    pending: n(raw.unread),
+    // 角标口径是「未解决数」，只有标记已解决才会减少；老后端只回 unread 时降级使用。
+    pending: n(raw.pending ?? raw.unread),
     runs,
     note: raw.available === false ? '代码评审未启用或当前成员没有可查看的仓库' : undefined,
   }
