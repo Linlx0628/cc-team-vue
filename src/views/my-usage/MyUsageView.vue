@@ -22,7 +22,7 @@
           </RouterLink>
         </nav>
         <div class="member-actions">
-          <span v-if="vk" class="member-name">{{ username || '成员' }}</span>
+          <span v-if="vk && !invalidKey" class="member-name">{{ username || '成员' }}</span>
           <a
             class="btn btn-ghost btn-sm"
             href="/wiki/?scope=member"
@@ -295,6 +295,9 @@ const section = computed<MemberSection>(() => {
 })
 const sectionMeta = computed(() => {
   const item = MEMBER_SECTIONS.find((row) => row.key === section.value)
+  if (section.value === 'rates' && pointsMode.value) {
+    return { label: '点数价目', hint: '当前点数倍率与每百万 Token 点数消耗' }
+  }
   return { label: item?.label ?? '概览', hint: item?.hint ?? memberSectionLabel(section.value) }
 })
 
