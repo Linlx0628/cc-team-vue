@@ -20,21 +20,22 @@
       </div>
 
       <div class="settings-profiles">
-        <button
-          v-for="profile in protocolProfiles"
-          :key="profile.name"
-          class="profile-chip"
-          :class="{ 'is-active': !creating && profile.name === selectedName }"
-          @click="selectProfile(profile.name)"
-        >
-          <span class="profile-chip-name">{{ profile.name }}</span>
-          <span class="muted">/{{ profile.suffix }}</span>
-          <span v-if="profile.isDefault" class="badge info">默认</span>
+        <label class="field">
+          <span>当前方案</span>
+          <select
+            class="select"
+            :value="creating ? '__new' : selectedName"
+            @change="onProfilePick(($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="profile in protocolProfiles" :key="profile.name" :value="profile.name">
+              {{ profile.name }} /{{ profile.suffix }}{{ profile.isDefault ? ' · 默认' : '' }}
+            </option>
+            <option value="__new">＋ 新建方案…</option>
+          </select>
+        </label>
+        <button class="btn ghost sm block" type="button" @click="importOpen = true">
+          ⇩ 导入方案
         </button>
-        <button class="btn ghost sm block" :class="{ 'is-active': creating }" @click="startCreate">
-          ＋ 新建方案
-        </button>
-        <button class="btn ghost sm block" @click="importOpen = true">⇩ 导入方案</button>
       </div>
 
       <div v-if="groupNames.length" class="settings-group">
@@ -57,24 +58,20 @@
       </div>
 
       <nav class="settings-nav">
-        <RouterLink
-          v-for="item in SETTINGS_NAV"
-          :key="item.key"
-          :to="`/settings/${item.key}`"
-          class="settings-nav-item"
-          :class="{ 'is-active': view === item.key }"
-        >
-          <span>{{ item.label }}</span>
-          <small class="muted">{{ item.hint }}</small>
-        </RouterLink>
+        <div v-for="group in NAV_GROUPS" :key="group.title" class="nav-group">
+          <div class="nav-group-title">{{ group.title }}</div>
+          <RouterLink
+            v-for="item in group.items"
+            :key="item.key"
+            :to="`/settings/${item.key}`"
+            class="settings-nav-item"
+            :class="{ 'is-active': view === item.key }"
+          >
+            <span>{{ item.label }}</span>
+            <small class="muted">{{ item.hint }}</small>
+          </RouterLink>
+        </div>
       </nav>
-
-      <div class="settings-side-foot">
-        <RouterLink to="/settings/upstream" class="link">上游额度</RouterLink>
-        <RouterLink to="/settings/users" class="link">用户管理</RouterLink>
-        <RouterLink to="/settings/notifications" class="link">通知管理</RouterLink>
-        <RouterLink to="/settings/notifier" class="link">通知设置</RouterLink>
-      </div>
     </aside>
 
     <main class="settings-main">
@@ -180,7 +177,7 @@ import { bjClock } from '@/utils/time'
 import { useUiStore } from '@/stores/ui'
 
 import AppDialog from '@/components/ui/AppDialog.vue'
-import { SETTINGS_NAV, settingsNavLabel } from './helpers'
+import { NAV_GROUPS, SETTINGS_NAV, settingsNavLabel } from './helpers'
 import ProfileFormView from './views/ProfileFormView.vue'
 import QuotaPoolsView from './views/QuotaPoolsView.vue'
 import PointBudgetsView from './views/PointBudgetsView.vue'
@@ -266,6 +263,14 @@ function startCreate(): void {
   router.push('/settings/profiles')
 }
 
+function onProfilePick(value: string): void {
+  if (value === '__new') {
+    startCreate()
+    return
+  }
+  selectProfile(value)
+}
+
 const importOpen = ref(false)
 const importCode = ref('')
 const importName = ref('')
@@ -347,10 +352,13 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 14px;
+  max-height: calc(100vh - 32px);
   padding: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .settings-side-head h2 {
   margin: 4px 0 2px;
@@ -367,9 +375,7 @@ watch(
 .settings-profiles {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 260px;
-  overflow: auto;
+  gap: 8px;
 }
 .profile-chip {
   display: flex;
@@ -422,9 +428,21 @@ watch(
 .settings-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 8px;
   border-top: 1px solid var(--border);
   padding-top: 10px;
+}
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav-group-title {
+  padding: 2px 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
 }
 .settings-nav-item {
   display: flex;

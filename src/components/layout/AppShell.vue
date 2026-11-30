@@ -9,12 +9,6 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 
-const workspace = computed(() => {
-  if (route.name === 'dashboard') return String(route.params.workspace ?? 'overview')
-  if (route.name === 'settings') return 'profiles'
-  return ''
-})
-
 const crumb = computed(() => {
   if (route.name === 'dashboard') return '统计看板'
   if (route.name === 'settings') return '设置'
@@ -83,10 +77,9 @@ async function handleSignOut(): Promise<void> {
       <header class="topbar">
         <div class="page-title">
           <span class="crumb">CC Team / {{ crumb }}</span>
-          <h1 style="font-size: 15px">{{ route.meta.title ?? '管理后台' }}</h1>
         </div>
         <div class="topbar-tools">
-          <span v-if="workspace" class="badge badge-plain">{{ workspace }}</span>
+          <span class="badge badge-plain">{{ session.username || 'admin' }}</span>
           <button class="btn btn-ghost btn-sm" type="button" @click="handleSignOut">
             退出登录
           </button>

@@ -55,3 +55,20 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
 export function settingsNavLabel(key: string): string {
   return SETTINGS_NAV.find((item) => item.key === key)?.label ?? '设置'
 }
+
+export interface SettingsNavGroup {
+  title: string
+  items: SettingsNavItem[]
+}
+
+function navItems(keys: string[]): SettingsNavItem[] {
+  return keys
+    .map((key) => SETTINGS_NAV.find((item) => item.key === key))
+    .filter((item): item is SettingsNavItem => Boolean(item))
+}
+
+export const NAV_GROUPS: SettingsNavGroup[] = [
+  { title: '方案与额度', items: navItems(['profiles', 'quota-pools', 'point-budgets', 'schedule']) },
+  { title: '成员与通知', items: navItems(['users', 'notifications', 'notifier', 'quota-requests']) },
+  { title: '系统与运维', items: navItems(['upstream', 'review', 'data', 'audit']) },
+]

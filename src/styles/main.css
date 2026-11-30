@@ -1133,6 +1133,26 @@ table.table {
   font-weight: 650;
 }
 
+/* 工作区导航（RouterLink 版本，旧 .tabs button 规则不覆盖 a 标签） */
+.workspace-tabs .tab {
+  padding: 8px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--dim);
+  font-size: 12.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.workspace-tabs .tab:hover {
+  color: var(--text);
+}
+
+.workspace-tabs .tab.is-active {
+  border-bottom-color: var(--text);
+  color: var(--text);
+  font-weight: 650;
+}
+
 /* ── 工具类 ────────────────────────────────────────────────────────────── */
 
 .divider {
