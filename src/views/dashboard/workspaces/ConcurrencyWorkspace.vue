@@ -365,7 +365,8 @@ const topPeaks = computed(() =>
         <div class="chart-notes">
           <p class="small muted">
             请求数 = 窗口内开始的请求数；聚合窗口 =
-            平均并发计算所用的时间分母；秒级桶后端未接入，故不提供秒级选项。
+            平均并发计算所用的时间分母；秒级桶来自服务端进程内内存环（保留 6
+            小时），多实例时各自观测。
           </p>
         </div>
       </section>
