@@ -35,8 +35,8 @@
     </div>
     <div class="heatmap-foot">
       <span class="muted">
-        近 371 天 · 活跃 {{ summary.activeDays }} 天 · 最长连续
-        {{ summary.longestStreak }} 天 · 今日 {{ fmtCompact(todayTotal) }} token
+        近 371 天 · 活跃 {{ summary.activeDays }} 天 · 最长连续 {{ summary.longestStreak }} 天 ·
+        今日 {{ fmtCompact(todayTotal) }} token
       </span>
       <span class="heat-legend">
         少
@@ -133,7 +133,8 @@ function weekdayIndex(date: string): number {
 function fillWeek(days: Cell[]): Cell[] {
   const filled: Cell[] = []
   const firstIndex = weekdayIndex(days[0]?.date ?? today)
-  for (let index = 0; index < firstIndex; index += 1) filled.push({ date: '', total: 0, requests: 0 })
+  for (let index = 0; index < firstIndex; index += 1)
+    filled.push({ date: '', total: 0, requests: 0 })
   filled.push(...days)
   while (filled.length < 7) filled.push({ date: '', total: 0, requests: 0 })
   return filled

@@ -112,7 +112,9 @@
             <div>
               <h2>{{ checkinPointsMode ? '点数签到' : '额度签到' }}</h2>
               <p class="muted">
-                {{ checkinPointsMode ? '签到获得的点数计入本期预算' : '签到获得的额度计入当日额度' }}
+                {{
+                  checkinPointsMode ? '签到获得的点数计入本期预算' : '签到获得的额度计入当日额度'
+                }}
               </p>
             </div>
             <span v-if="checkin?.checkedInToday" class="badge ok">今日已签到</span>

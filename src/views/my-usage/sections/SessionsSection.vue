@@ -66,13 +66,22 @@
               <td>{{ fmtCompact(row.cacheRead) }}</td>
               <td>{{ fmtCompact(row.cacheWrite) }}</td>
               <td>{{ fmtNum(row.days) }}</td>
-              <td>{{ row.cacheRate === undefined || row.cacheRate === null ? '—' : fmtPercent(percentOf(row.cacheRate), 1) }}</td>
+              <td>
+                {{
+                  row.cacheRate === undefined || row.cacheRate === null
+                    ? '—'
+                    : fmtPercent(percentOf(row.cacheRate), 1)
+                }}
+              </td>
               <td>{{ fmtCompact(row.tokens) }}</td>
             </tr>
           </tbody>
         </table>
         <p class="muted">
-          {{ note || '会话按使用记录聚合，统计口径为北京时间；缓存命中率 = 缓存读取 /（输入 + 缓存读取）。' }}
+          {{
+            note ||
+            '会话按使用记录聚合，统计口径为北京时间；缓存命中率 = 缓存读取 /（输入 + 缓存读取）。'
+          }}
         </p>
       </template>
     </article>

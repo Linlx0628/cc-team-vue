@@ -76,11 +76,7 @@
           <span class="muted">方案</span>
           <select v-model="filters.profile" class="select select-sm">
             <option value="">全部方案</option>
-            <option
-              v-for="profile in profileOptions"
-              :key="profile.suffix"
-              :value="profile.suffix"
-            >
+            <option v-for="profile in profileOptions" :key="profile.suffix" :value="profile.suffix">
               {{ profile.name || profile.suffix }}
             </option>
           </select>
@@ -318,9 +314,7 @@ const protocolOptions = [
 const pendingReview = computed(() => reviewPendingQuery.data.value?.pending ?? 0)
 const noticeItems = computed<NotificationItem[]>(() => noticesQuery.data.value?.items ?? [])
 const noticeUnread = computed(
-  () =>
-    noticesQuery.data.value?.unread ??
-    noticeItems.value.filter((item) => !item.read).length,
+  () => noticesQuery.data.value?.unread ?? noticeItems.value.filter((item) => !item.read).length,
 )
 const quotaRequest = computed(() => usage.value?.quotaRequest)
 const profileOptions = computed(() => usage.value?.availableProfiles ?? [])
@@ -333,7 +327,9 @@ const announcementOpen = ref(false)
 function dismissedAnnouncementIds(): Set<string> {
   try {
     const raw = sessionStorage.getItem(ANNOUNCEMENT_KEY)
-    return new Set(Array.isArray(JSON.parse(raw ?? '[]')) ? (JSON.parse(raw ?? '[]') as string[]) : [])
+    return new Set(
+      Array.isArray(JSON.parse(raw ?? '[]')) ? (JSON.parse(raw ?? '[]') as string[]) : [],
+    )
   } catch {
     return new Set()
   }
@@ -373,9 +369,7 @@ function dismissAnnouncement(markRead: boolean): void {
   announcement.value = undefined
   if (!item) return
   if (markRead) {
-    void readMyNotifications({ ids: [item.id] }).then(() =>
-      noticesQuery.refetch(),
-    )
+    void readMyNotifications({ ids: [item.id] }).then(() => noticesQuery.refetch())
   } else {
     rememberAnnouncement(String(item.id))
   }

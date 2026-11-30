@@ -53,10 +53,17 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
         <li v-if="recent.length === 0" class="muted bell-empty">暂无通知</li>
       </ul>
       <footer class="bell-pop-foot">
-        <button class="btn ghost xs" type="button" :disabled="unread === 0" @click="emit('readAll')">
+        <button
+          class="btn ghost xs"
+          type="button"
+          :disabled="unread === 0"
+          @click="emit('readAll')"
+        >
           全部已读
         </button>
-        <button class="btn ghost xs" type="button" @click="emit('openNotify')">查看全部通知 →</button>
+        <button class="btn ghost xs" type="button" @click="emit('openNotify')">
+          查看全部通知 →
+        </button>
       </footer>
     </div>
   </div>

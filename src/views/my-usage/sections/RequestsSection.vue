@@ -4,9 +4,7 @@
       <header class="card-head">
         <div>
           <h2>请求明细</h2>
-          <p class="muted">
-            点数模式按请求逐条记录，可查看最近 90 天；分页加载，不自动轮询
-          </p>
+          <p class="muted">点数模式按请求逐条记录，可查看最近 90 天；分页加载，不自动轮询</p>
         </div>
         <div class="toolbar">
           <input v-model="date" class="input sm" type="date" :max="today" />

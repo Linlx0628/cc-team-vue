@@ -47,11 +47,7 @@
             </td>
             <td>
               <button class="btn ghost xs" @click="openRun(run)">查看意见</button>
-              <button
-                class="btn ghost xs"
-                :disabled="resolvingRun"
-                @click="toggleRunResolved(run)"
-              >
+              <button class="btn ghost xs" :disabled="resolvingRun" @click="toggleRunResolved(run)">
                 {{ run.resolved ? '撤销已解决' : '标记已解决' }}
               </button>
             </td>
@@ -76,7 +72,9 @@
           <template v-if="currentRun.filesReviewed">
             · 评审 {{ currentRun.filesReviewed }} 个文件
           </template>
-          <template v-if="currentRun.resolvedBy"> · 由 {{ currentRun.resolvedBy }} 标记解决</template>
+          <template v-if="currentRun.resolvedBy">
+            · 由 {{ currentRun.resolvedBy }} 标记解决</template
+          >
         </p>
       </template>
       <template #tools>
@@ -115,9 +113,7 @@
           <p class="comment-body">{{ comment.content ?? comment.message ?? '' }}</p>
           <pre v-if="comment.existingCode" class="code-snippet">{{ comment.existingCode }}</pre>
           <p v-if="comment.suggestionCode" class="muted">建议写法：</p>
-          <pre v-if="comment.suggestionCode" class="code-snippet">{{
-            comment.suggestionCode
-          }}</pre>
+          <pre v-if="comment.suggestionCode" class="code-snippet">{{ comment.suggestionCode }}</pre>
           <p v-if="comment.dismissed && comment.dismissReason" class="muted">
             不用处理理由：{{ comment.dismissReason }}
             <template v-if="comment.dismissedBy">（{{ comment.dismissedBy }}）</template>
@@ -151,9 +147,7 @@
       width="520px"
       @close="dismissOpen = false"
     >
-      <p class="muted">
-        请填写不处理的原因（必填，≤500 字），管理员可在评审记录中看到该说明。
-      </p>
+      <p class="muted">请填写不处理的原因（必填，≤500 字），管理员可在评审记录中看到该说明。</p>
       <label class="field">
         <span>理由（{{ dismissReason.length }} / 500）</span>
         <textarea
