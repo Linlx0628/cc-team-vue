@@ -31,13 +31,6 @@
     </section>
 
     <template v-else>
-      <p class="notice notice-warn">
-        <strong>本机控制台令牌登录未迁移。</strong>
-        依赖浏览器登录桥的 console-login 接口在 Go 服务端仍返回
-        501，相关按钮已禁用；需要控制台凭据的平台请到对应控制台手动查看，或在下方填写 API Key /
-        令牌。
-      </p>
-
       <section class="card">
         <header class="card-head">
           <div>
@@ -320,11 +313,29 @@
                 <button
                   class="btn btn-sm"
                   type="button"
-                  disabled
-                  title="本机控制台令牌登录未迁移（console-login 返回 501）"
+                  :disabled="Boolean(consolePending[provider.id])"
+                  @click="beginConsoleLogin(provider)"
                 >
-                  控制台登录（未迁移）
+                  {{
+                    consolePending[provider.id]
+                      ? '等待控制台授权…'
+                      : consoleTokenConfigured(provider)
+                        ? '重新获取令牌'
+                        : '一键获取令牌'
+                  }}
                 </button>
+                <button
+                  v-if="consoleTokenConfigured(provider)"
+                  class="btn btn-sm btn-ghost"
+                  type="button"
+                  :disabled="Boolean(consolePending[provider.id])"
+                  @click="clearToken(provider)"
+                >
+                  清除令牌
+                </button>
+                <span v-if="consoleHint[provider.id]" class="small muted">{{
+                  consoleHint[provider.id]
+                }}</span>
                 <a
                   v-if="provider.consoleUrl"
                   class="uq-link"
@@ -448,17 +459,20 @@
  * （服务端白名单只接受 enabled / autoRefreshMinutes / cacheSeconds / timeoutMs /
  * alertPercent / providers / sites）。凭据回显为掩码，原样提交时服务端会还原。
  *
- * console-login 依赖进程内浏览器登录桥，cc-team-go 仍返回 501：这里只给禁用提示，
- * 不发请求、不弹失败。
+ * console-login 走服务端一次性 state 会话：发起后打开控制台授权页，轮询 saved
+ * 状态即表示令牌已写入 provider.extra.consoleToken（凭据掩码回显）。
  */
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 
 import {
+  clearConsoleToken,
   getUpstreamConfig,
   getUpstreamQuota,
+  pollConsoleLogin,
   refreshUpstreamQuota,
   saveUpstreamConfig,
+  startConsoleLogin,
 } from '@/api/endpoints'
 import type { UpstreamQuotaSaveRequest, UpstreamSite, UpstreamSiteConfig } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
@@ -522,6 +536,10 @@ const KEY_SOURCES: { value: KeySource; label: string }[] = [
 const ui = useUiStore()
 const client = useQueryClient()
 const saving = ref(false)
+/** 控制台授权：provider.id → 进行中的 state；hint 展示「等待/成功/失败」文案。 */
+const consolePending = reactive<Record<string, string>>({})
+const consoleHint = reactive<Record<string, string>>({})
+const consoleTimers = new Map<string, ReturnType<typeof setInterval>>()
 const refreshing = ref(false)
 const initialized = ref(false)
 const catalog = ref<UpstreamSite[]>([])
@@ -714,6 +732,74 @@ function addSite(type: 'sub2api' | 'newapi'): void {
 
 function removeSite(index: number): void {
   sites.splice(index, 1)
+}
+
+function consoleTokenConfigured(provider: ProviderForm): boolean {
+  return provider.extra.some((row) => row.k === 'consoleToken' && row.v.trim() !== '')
+}
+
+function stopConsolePolling(id: string): void {
+  const timer = consoleTimers.get(id)
+  if (timer) {
+    clearInterval(timer)
+    consoleTimers.delete(id)
+  }
+  delete consolePending[id]
+}
+
+async function refreshAfterConsoleLogin(): Promise<void> {
+  await Promise.all([configQuery.refetch(), snapshotQuery.refetch()])
+}
+
+async function beginConsoleLogin(provider: ProviderForm): Promise<void> {
+  if (consolePending[provider.id]) return
+  try {
+    const start = await startConsoleLogin(provider.id)
+    consolePending[provider.id] = start.state
+    consoleHint[provider.id] = start.loopback
+      ? '已打开控制台授权页，完成后会自动写回令牌。'
+      : `已打开控制台授权页；若控制台提示回调地址不可达，请把面板以回环地址（127.0.0.1/localhost）打开后重试（当前回调：${start.notice}）。`
+    ui.toast('已打开百炼控制台授权页', 'ok')
+    if (start.url) window.open(start.url, '_blank', 'noopener')
+    const startedAt = Date.now()
+    const timer = setInterval(async () => {
+      if (!consolePending[provider.id]) return
+      if (Date.now() - startedAt > 9 * 60 * 1000) {
+        stopConsolePolling(provider.id)
+        consoleHint[provider.id] = '授权超时，请重新获取令牌。'
+        return
+      }
+      try {
+        const res = await pollConsoleLogin(consolePending[provider.id]!)
+        if (res.status === 'saved') {
+          stopConsolePolling(provider.id)
+          consoleHint[provider.id] = '令牌已保存。'
+          ui.toast('百炼控制台令牌已保存', 'ok')
+          await refreshAfterConsoleLogin()
+        } else if (res.status === 'error' || res.status === 'expired') {
+          stopConsolePolling(provider.id)
+          consoleHint[provider.id] = res.error || '授权失败，请重试。'
+          ui.toast(res.error || '控制台授权失败', 'error')
+        }
+      } catch {
+        // 轮询之间网络抖动不终止会话，等待下一次。
+      }
+    }, 2500)
+    consoleTimers.set(provider.id, timer)
+  } catch (err) {
+    consoleHint[provider.id] = errorText(err)
+    ui.toast('无法发起控制台授权', 'error')
+  }
+}
+
+async function clearToken(provider: ProviderForm): Promise<void> {
+  try {
+    const res = await clearConsoleToken(provider.id)
+    consoleHint[provider.id] = res.cleared ? '已清除控制台令牌。' : '令牌本来就是空的。'
+    await refreshAfterConsoleLogin()
+  } catch (err) {
+    ui.toast(errorText(err), 'error')
+  }
 }
 
 function liveOf(keys: string[]): LiveView | undefined {

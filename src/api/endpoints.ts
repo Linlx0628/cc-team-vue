@@ -195,21 +195,37 @@ export function saveUpstreamConfig(
   )
 }
 
-export function startConsoleLogin(
-  id: string,
-): Promise<{ ok?: boolean; state?: string; message?: string }> {
+/** 发起百炼控制台浏览器授权：服务端开一次性 state 会话并返回控制台授权 URL。 */
+export interface ConsoleLoginStart {
+  ok: boolean
+  state: string
+  url: string
+  notice: string
+  loopback: boolean
+  noticeSource: 'override' | 'host' | 'fallback'
+  expiresInMs: number
+  field: string
+}
+
+export interface ConsoleLoginPoll {
+  ok: boolean
+  status: 'pending' | 'saved' | 'error' | 'expired'
+  field?: string
+  error?: string
+}
+
+export function startConsoleLogin(id: string): Promise<ConsoleLoginStart> {
   return apiPost('/api/upstream-quota/console-login/start', { id })
 }
 
-/** cc-team-go 暂未实现（501 not_implemented），调用方需优雅降级。 */
-export function pollConsoleLogin(
-  id: string,
-  state?: string,
-): Promise<{ ok?: boolean; state?: string; message?: string }> {
-  return apiPost('/api/upstream-quota/console-login/poll', { id, state })
+/** 轮询授权结果；saved 表示令牌已写入 provider.extra。 */
+export function pollConsoleLogin(state: string): Promise<ConsoleLoginPoll> {
+  return apiPost('/api/upstream-quota/console-login/poll', { state })
 }
 
-export function clearConsoleToken(id: string): Promise<OkResult> {
+export function clearConsoleToken(
+  id: string,
+): Promise<{ ok: boolean; cleared: boolean; field: string }> {
   return apiPost('/api/upstream-quota/console-login/clear', { id })
 }
 
