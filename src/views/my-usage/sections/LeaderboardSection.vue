@@ -4,7 +4,9 @@
       <header class="card-head">
         <div>
           <h2>排行榜</h2>
-          <p class="muted">按维度与时间窗口对比团队成员用量，仅统计达到样本门槛的成员</p>
+          <p class="muted">
+            {{ data?.hint || '按维度与时间窗口对比团队成员用量，仅统计达到样本门槛的成员' }}
+          </p>
         </div>
         <div class="seg">
           <button
@@ -21,15 +23,24 @@
 
       <div class="tabs">
         <button
-          v-for="dimension in LEADERBOARD_DIMENSIONS"
+          v-for="dimension in dimensions"
           :key="dimension.key"
           class="tab"
           :class="{ 'is-active': currentDimension === dimension.key }"
+          :disabled="dimension.available === false"
+          :title="dimension.available === false ? '当前版本暂未提供该维度' : ''"
           @click="currentDimension = dimension.key"
         >
           {{ dimension.label }}
         </button>
       </div>
+
+      <p v-if="data?.cohort" class="cohort muted">
+        活跃 {{ data.cohort.active ?? 0 }} 人 · 达标 {{ data.cohort.qualified ?? 0 }} 人 · 参与统计
+        {{ data.cohort.total ?? 0 }} 人<template v-if="minRequests > 0">
+          · 比率类维度需 ≥ {{ minRequests }} 次请求</template
+        >
+      </p>
 
       <p v-if="query.isError.value" class="notice bad">
         {{ (query.error.value as Error)?.message }}
@@ -42,9 +53,9 @@
           class="podium-card"
           :class="`rank-${row.rank}`"
         >
-          <span class="podium-rank">{{ row.rank }}</span>
+          <span class="podium-rank">第 {{ row.rank }} 名</span>
           <strong>{{ row.name }}</strong>
-          <span class="muted">{{ fmtCompact(row.value) }} {{ unit }}</span>
+          <span class="muted">{{ displayValue(row) }}</span>
         </article>
       </div>
 
@@ -53,8 +64,9 @@
           <tr>
             <th>排名</th>
             <th>成员</th>
-            <th>数值</th>
+            <th>{{ data?.dimensionLabel || '数值' }}</th>
             <th>占比</th>
+            <th>明细</th>
           </tr>
         </thead>
         <tbody>
@@ -64,22 +76,32 @@
               {{ row.name
               }}<span v-if="row.isMe" class="badge info" style="margin-left: 6px">我</span>
             </td>
-            <td>{{ fmtCompact(row.value) }} {{ row.unit ?? unit }}</td>
+            <td>{{ displayValue(row) }}</td>
             <td>
               <span class="share"
                 ><span class="share-fill" :style="{ width: `${percent(row.value)}%` }"
               /></span>
               {{ fmtPercent(percent(row.value)) }}
             </td>
+            <td class="muted small">{{ detailText(row) }}</td>
           </tr>
           <tr v-if="rows.length === 0">
-            <td colspan="4" class="muted">暂无排行数据</td>
+            <td colspan="5" class="muted">
+              {{
+                data?.note ||
+                '当前窗口暂无达到样本门槛的成员；继续使用并产生更多请求后再来看。'
+              }}
+            </td>
           </tr>
         </tbody>
       </table>
-      <p v-if="data?.note" class="muted">{{ data.note }}</p>
+      <p v-if="data?.note && rows.length > 0" class="muted">{{ data.note }}</p>
       <p v-if="data?.me" class="muted">
         我的排名：第 {{ data.me.rank }} 名 · {{ fmtCompact(data.me.value) }} {{ unit }}
+        <template v-if="!meListed">（未进入当前展示的榜单）</template>
+      </p>
+      <p v-else-if="!query.isLoading.value" class="muted">
+        我暂未进入榜单：样本不足或本窗口暂无数据。
       </p>
     </article>
   </section>
@@ -90,8 +112,9 @@ import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 
 import { LEADERBOARD_DIMENSIONS, LEADERBOARD_WINDOWS } from '@/api/types'
+import type { LeaderboardRow } from '@/api/types'
 import { getLeaderboard } from '@/api/endpoints'
-import { fmtCompact, fmtPercent } from '@/utils/format'
+import { fmtCompact, fmtNum, fmtPercent } from '@/utils/format'
 import { leaderboardUnit } from '../helpers'
 
 const currentDimension = ref<string>(LEADERBOARD_DIMENSIONS[0].key)
@@ -103,17 +126,64 @@ const query = useQuery({
 })
 
 const data = computed(() => query.data.value)
-const rows = computed(() => data.value?.rows ?? [])
-const podium = computed(() => rows.value.slice(0, 3))
-const unit = computed(() => leaderboardUnit(currentDimension.value))
+const allRows = computed(() => data.value?.rows ?? [])
+const rows = computed(() => allRows.value)
+const dimensions = computed<{ key: string; label: string; available?: boolean }[]>(() => {
+  const list = data.value?.dimensions
+  if (list && list.length > 0) {
+    return list.map((item) => ({ key: item.key, label: item.label, available: item.available }))
+  }
+  return LEADERBOARD_DIMENSIONS.map((item) => ({ key: item.key, label: item.label }))
+})
+const unit = computed(() => data.value?.unit ?? leaderboardUnit(currentDimension.value))
+const minRequests = computed(() => data.value?.sample?.minRequests ?? 0)
+const meListed = computed(() => rows.value.some((row) => row.isMe))
+
+/** 领奖台只展示达到样本门槛的成员（比率类维度后端会过滤，这里再兜一层）。 */
+const podium = computed(() => rows.value.filter((row) => row.sampleOk !== false).slice(0, 3))
+
 const maxValue = computed(() => Math.max(1, ...rows.value.map((row) => row.value)))
 
 function percent(value: number): number {
   return Math.max(0, Math.min(100, (value / maxValue.value) * 100))
 }
+
+function displayValue(row: LeaderboardRow): string {
+  if (currentDimension.value === 'cacheRate') {
+    return `${fmtPercent(row.value, 1)}${row.sampleOk === false ? '（样本不足）' : ''}`
+  }
+  return `${fmtCompact(row.value)} ${row.unit ?? unit.value}`
+}
+
+function detailText(row: LeaderboardRow): string {
+  const detail = row.detail ?? {}
+  const parts: string[] = []
+  if (currentDimension.value === 'cacheRate') {
+    if (detail.requests !== undefined) parts.push(`${fmtNum(detail.requests)} 次请求`)
+    if (detail.activeDays !== undefined) parts.push(`${fmtNum(detail.activeDays)} 活跃天`)
+    if (detail.tokens !== undefined) parts.push(`${fmtCompact(detail.tokens)} token`)
+  } else if (currentDimension.value === 'tokens') {
+    if (detail.requests !== undefined) parts.push(`${fmtNum(detail.requests)} 次请求`)
+    if (detail.cacheRead !== undefined) parts.push(`缓存读 ${fmtCompact(detail.cacheRead)}`)
+    if (detail.activeDays !== undefined) parts.push(`${fmtNum(detail.activeDays)} 活跃天`)
+  } else if (currentDimension.value === 'output') {
+    if (detail.requests !== undefined) parts.push(`${fmtNum(detail.requests)} 次请求`)
+    if (detail.tokens !== undefined) parts.push(`合计 ${fmtCompact(detail.tokens)}`)
+  } else {
+    if (detail.tokens !== undefined) parts.push(`${fmtCompact(detail.tokens)} token`)
+    if (detail.activeDays !== undefined) parts.push(`${fmtNum(detail.activeDays)} 活跃天`)
+  }
+  if (row.lowSample || row.sampleOk === false) parts.push('样本不足')
+  return parts.join(' · ') || '—'
+}
+
 </script>
 
 <style scoped>
+.cohort {
+  font-size: 12px;
+  margin: 4px 0 8px;
+}
 .podium {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

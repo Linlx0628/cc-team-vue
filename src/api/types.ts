@@ -1754,6 +1754,9 @@ export interface LeaderboardRow {
   unit?: string
   isMe?: boolean
   userKey?: string
+  sampleOk?: boolean
+  lowSample?: boolean
+  tier?: string
   detail?: Record<string, number>
 }
 

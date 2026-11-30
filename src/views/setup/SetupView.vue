@@ -1,91 +1,12 @@
-<script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
-
-import { getSetupScript } from '@/api/endpoints'
-import { useUiStore } from '@/stores/ui'
-import { copyText, downloadText } from '@/utils/browser'
-
-const route = useRoute()
-const ui = useUiStore()
-
-type Kind = 'claude' | 'codex'
-
-const kind = ref<Kind>('claude')
-const win = ref(false)
-const vkInput = ref(typeof route.params.vk === 'string' ? route.params.vk : '')
-const requested = ref(Boolean(vkInput.value))
-
-const query = useQuery({
-  queryKey: computed(() => ['setup-script', kind.value, win.value, vkInput.value]),
-  queryFn: () => getSetupScript(kind.value, win.value, vkInput.value),
-  enabled: computed(() => requested.value && vkInput.value.trim().length > 0),
-  staleTime: 60_000,
-})
-
-const script = computed(() => query.data.value ?? '')
-const baseUrl = computed(() => (typeof window === 'undefined' ? '' : window.location.origin))
-
-const tabs = [
-  { key: 'claude' as const, label: 'Claude Code', hint: 'Anthropic Messages 协议 · /v1' },
-  { key: 'codex' as const, label: 'Codex', hint: 'OpenAI Responses 协议 · /v1/responses' },
-]
-
-const title = computed(() => (kind.value === 'claude' ? 'Claude Code 接入' : 'Codex 接入'))
-
-const manualConfig = computed(() => {
-  if (kind.value === 'claude') {
-    return [
-      '# ~/.claude/settings.json',
-      '{',
-      '  "env": {',
-      `    "ANTHROPIC_BASE_URL": "${baseUrl.value}/v1",`,
-      '    "ANTHROPIC_AUTH_TOKEN": "<你的虚拟 Key>"',
-      '  }',
-      '}',
-    ].join('\n')
-  }
-  return [
-    '# ~/.codex/config.toml',
-    'model_provider = "cc-team"',
-    '',
-    '[model_providers.cc-team]',
-    `base_url = "${baseUrl.value}/v1"`,
-    'wire_api = "responses"',
-    'env_key = "CC_TEAM_KEY"',
-  ].join('\n')
-})
-
-const oneClickUrl = computed(() => (vkInput.value ? `${baseUrl.value}/setup/${vkInput.value}` : ''))
-
-async function copy(text: string): Promise<void> {
-  const ok = await copyText(text)
-  ui.toast(ok ? '已复制到剪贴板' : '复制失败，请手动选择复制', ok ? 'ok' : 'error')
-}
-
-function requestScript(): void {
-  if (!vkInput.value.trim()) {
-    ui.toast('请先填写虚拟 Key', 'error')
-    return
-  }
-  requested.value = true
-  void query.refetch()
-}
-
-function download(): void {
-  if (!script.value) return
-  downloadText(`cc-team-${kind.value}-setup.${win.value ? 'ps1' : 'sh'}`, script.value)
-}
-</script>
-
 <template>
   <div class="public-page">
     <header class="public-head">
       <div>
         <p class="brand-line">CC TEAM · CONTROL</p>
         <h1>接入指南</h1>
-        <p class="muted">把 Claude Code 或 Codex 指向 CC Team 网关，使用团队虚拟 Key 与配额。</p>
+        <p class="muted">
+          把 Claude Code、Codex 或支持 MCP 的客户端指向 CC Team 网关，使用团队虚拟 Key 与配额。
+        </p>
       </div>
       <RouterLink class="btn btn-sm" to="/my-usage/overview">我的用量</RouterLink>
     </header>
@@ -108,80 +29,126 @@ function download(): void {
       </div>
 
       <div class="stack" style="margin-top: 16px">
-        <div class="row" style="gap: 10px; flex-wrap: wrap; align-items: flex-end">
-          <label class="field" style="flex: 1; min-width: 260px">
+        <div class="fields-row">
+          <label class="field" style="flex: 1; min-width: 220px">
+            <span>网关地址（Host）</span>
+            <input
+              v-model="hostInput"
+              class="input mono-sm"
+              placeholder="https://cc-team.example.com"
+              @change="commitHost"
+            />
+          </label>
+          <label class="field" style="flex: 1; min-width: 220px">
             <span>虚拟 Key</span>
             <input
               v-model="vkInput"
               class="input mono-sm"
               placeholder="jx-xxxxxxxx（在管理后台「用户管理 / 方案成员」中获取）"
+              @keyup.enter="requestScripts"
             />
           </label>
-          <div class="row" style="gap: 6px">
-            <div class="seg">
-              <button
-                type="button"
-                class="seg-item"
-                :class="{ 'is-active': !win }"
-                @click="win = false"
-              >
-                macOS / Linux
-              </button>
-              <button
-                type="button"
-                class="seg-item"
-                :class="{ 'is-active': win }"
-                @click="win = true"
-              >
-                Windows
-              </button>
-            </div>
-            <button
-              class="btn btn-sm btn-primary"
-              type="button"
-              :disabled="query.isFetching.value"
-              @click="requestScript"
-            >
-              {{ query.isFetching.value ? '生成中…' : '生成安装脚本' }}
-            </button>
-          </div>
+          <button
+            class="btn btn-sm btn-primary"
+            type="button"
+            :disabled="shQuery.isFetching.value || psQuery.isFetching.value"
+            @click="requestScripts"
+          >
+            {{ generating ? '生成中…' : '生成安装脚本' }}
+          </button>
+        </div>
+        <p class="small muted">
+          网关地址用于展示手动配置与一键接入链接；安装脚本由当前访问的 CC Team 服务生成。
+        </p>
+
+        <p v-if="hostError" class="notice bad">{{ hostError }}</p>
+
+        <div v-if="stateBanner" class="notice" :class="stateBanner.tone">
+          <strong>{{ stateBanner.title }}</strong>
+          <span>{{ stateBanner.detail }}</span>
         </div>
 
         <div v-if="oneClickUrl" class="notice accent">
-          一键接入地址：<RouterLink :to="`/setup/${vkInput}`" class="mono-sm">{{
+          一键接入地址：<RouterLink :to="`/setup/${vkInput.trim()}`" class="mono-sm">{{
             oneClickUrl
           }}</RouterLink>
-          · 该地址无需登录，可分享给成员。
+          · 该地址无需登录，可直接分享给成员。
         </div>
 
-        <div v-if="query.isError.value" class="notice bad">
-          脚本生成失败：{{ query.error.value?.message }}
-        </div>
-        <div
-          v-if="requested && !script && query.isPending.value"
-          class="skeleton"
-          style="height: 180px"
-        />
+        <template v-if="hasAnyScript">
+          <div class="seg" style="align-self: flex-start">
+            <button
+              v-for="mode in scriptModes"
+              :key="mode.key"
+              class="seg-btn"
+              :class="{ 'is-active': scriptMode === mode.key }"
+              @click="scriptMode = mode.key"
+            >
+              {{ mode.label }}
+            </button>
+          </div>
 
-        <template v-if="script">
-          <div class="row-between">
-            <h2 style="margin: 0">{{ title }} · 一键脚本</h2>
-            <div class="row" style="gap: 6px">
-              <button class="btn btn-xs" type="button" @click="copy(script)">复制脚本</button>
-              <button class="btn btn-xs" type="button" @click="download">下载脚本</button>
+          <div v-if="scriptMode === 'script'" class="grid-2">
+            <article class="script-card">
+              <header class="row-between">
+                <h2>macOS / Linux</h2>
+                <div class="row" style="gap: 6px">
+                  <button class="btn btn-xs" type="button" @click="copy(shScript)">复制</button>
+                  <button class="btn btn-xs" type="button" @click="download(shScript, 'sh')">
+                    下载 .sh
+                  </button>
+                </div>
+              </header>
+              <pre class="code-block">{{ shScript }}</pre>
+            </article>
+            <article class="script-card">
+              <header class="row-between">
+                <h2>Windows（PowerShell）</h2>
+                <div class="row" style="gap: 6px">
+                  <button class="btn btn-xs" type="button" @click="copy(psScript)">复制</button>
+                  <button class="btn btn-xs" type="button" @click="download(psScript, 'ps1')">
+                    下载 .ps1
+                  </button>
+                </div>
+              </header>
+              <pre class="code-block">{{ psScript }}</pre>
+            </article>
+          </div>
+
+          <div v-else-if="scriptMode === 'manual'" class="stack">
+            <h2 style="margin: 8px 0 0">手动配置</h2>
+            <p class="small muted">
+              不运行脚本时，可手动写入以下配置；把 Key 换成自己的虚拟 Key 即可。
+            </p>
+            <pre class="code-block">{{ manualCliConfig }}</pre>
+            <pre class="code-block">{{ manualFileConfig }}</pre>
+            <div class="toolbar">
+              <button class="btn ghost sm" type="button" @click="copy(manualFileConfig)">
+                复制配置文件内容
+              </button>
+              <RouterLink to="/my-usage/agent" class="btn ghost sm">在「我的用量 → Agent」中获取
+                →</RouterLink
+              >
             </div>
           </div>
-          <pre class="code-block">{{ script }}</pre>
-          <p class="small muted">
-            脚本会写入对应客户端的配置并自动备份原文件；安装前请确认 Key 未过期。执行方式：
-            <code>{{ win ? 'PowerShell 中运行 .ps1' : 'bash 脚本' }}</code>
-          </p>
-        </template>
 
-        <template v-else>
-          <h2 style="margin: 8px 0 0">手动配置</h2>
-          <p class="small muted">填写虚拟 Key 后点击「生成安装脚本」，或按以下方式手动配置。</p>
-          <pre class="code-block">{{ manualConfig }}</pre>
+          <div v-else class="stack">
+            <h2 style="margin: 8px 0 0">cc-switch 导入</h2>
+            <p class="small muted">
+              使用 cc-switch 管理多套配置时，可导入以下配置。保存后在 cc-switch 中切换到
+              「CC Team」即可。
+            </p>
+            <pre class="code-block">{{ ccSwitchConfig }}</pre>
+            <div class="toolbar">
+              <button class="btn ghost sm" type="button" @click="copy(ccSwitchConfig)">
+                复制 cc-switch 配置
+              </button>
+            </div>
+            <p class="small muted">
+              如果 cc-switch 版本不支持导入，可手动新增供应商：API 地址填
+              <code class="mono-sm">{{ baseUrl }}/v1</code>，密钥填虚拟 Key。
+            </p>
+          </div>
         </template>
 
         <div class="divider" />
@@ -214,9 +181,232 @@ function download(): void {
   </div>
 </template>
 
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import { useRoute } from 'vue-router'
+
+import { getSetupScript } from '@/api/endpoints'
+import { ApiError } from '@/api/client'
+import { useUiStore } from '@/stores/ui'
+import { copyText, downloadText } from '@/utils/browser'
+import { todayBJ } from '@/utils/time'
+
+const route = useRoute()
+const ui = useUiStore()
+
+type Kind = 'claude' | 'codex'
+type ScriptMode = 'script' | 'manual' | 'cc-switch'
+
+const kind = ref<Kind>('claude')
+const scriptMode = ref<ScriptMode>('script')
+const vkInput = ref(typeof route.params.vk === 'string' ? route.params.vk : '')
+
+const HOST_KEY = 'cc-team-setup-host'
+const hostInput = ref(readHost())
+const hostError = ref('')
+const baseUrl = computed(() => normalizeHost(hostInput.value) || defaultOrigin())
+
+const tabs = [
+  { key: 'claude' as const, label: 'Claude Code', hint: 'Anthropic Messages 协议 · /v1' },
+  { key: 'codex' as const, label: 'Codex', hint: 'OpenAI Responses 协议 · /v1/responses' },
+]
+
+const scriptModes: { key: ScriptMode; label: string }[] = [
+  { key: 'script', label: '一键脚本' },
+  { key: 'manual', label: '手动配置' },
+  { key: 'cc-switch', label: 'cc-switch' },
+]
+
+const requested = ref(false)
+
+const queryCommon = {
+  enabled: computed(() => requested.value && vkInput.value.trim().length > 0),
+  staleTime: 60_000,
+  retry: false,
+}
+
+const shQuery = useQuery({
+  queryKey: computed(() => ['setup-script', kind.value, false, vkInput.value]),
+  queryFn: () => getSetupScript(kind.value, false, vkInput.value.trim()),
+  ...queryCommon,
+})
+const psQuery = useQuery({
+  queryKey: computed(() => ['setup-script', kind.value, true, vkInput.value]),
+  queryFn: () => getSetupScript(kind.value, true, vkInput.value.trim()),
+  ...queryCommon,
+})
+
+const shScript = computed(() => (typeof shQuery.data.value === 'string' ? shQuery.data.value : ''))
+const psScript = computed(() => (typeof psQuery.data.value === 'string' ? psQuery.data.value : ''))
+const hasAnyScript = computed(() => Boolean(shScript.value || psScript.value))
+const generating = computed(() => shQuery.isFetching.value || psQuery.isFetching.value)
+
+/** 两态横幅：Key 无效 / Key 有效但尚未分配方案（或生成失败）。 */
+const stateBanner = computed<{ tone: string; title: string; detail: string } | null>(() => {
+  const errors = [shQuery.error.value, psQuery.error.value].filter(Boolean) as unknown[]
+  if (errors.length === 0) return null
+  const first = errors[0]
+  const status = first instanceof ApiError ? first.status : 0
+  const message = first instanceof Error ? first.message : String(first)
+  if (status === 401 || status === 403) {
+    return {
+      tone: 'bad',
+      title: '虚拟 Key 无效',
+      detail: '请确认 Key 未过期、未被禁用；如刚被重置，请使用新的 Key。',
+    }
+  }
+  if (status === 404) {
+    return {
+      tone: 'warn',
+      title: '该 Key 尚未分配方案',
+      detail: message || '请联系管理员在「用户管理 / 方案成员」中为该 Key 分配方案后再试。',
+    }
+  }
+  return { tone: 'bad', title: '脚本生成失败', detail: message }
+})
+
+const manualCliConfig = computed(() => {
+  if (kind.value === 'claude') {
+    return `# 方式一：环境变量（写入 ~/.zshrc 或 ~/.bashrc）\nexport ANTHROPIC_BASE_URL="${baseUrl.value}/v1"\nexport ANTHROPIC_AUTH_TOKEN="${vkInput.value}"`
+  }
+  return `# 方式一：环境变量（写入 ~/.zshrc 或 ~/.bashrc）\nexport CC_TEAM_KEY="${vkInput.value}"\n# Codex 使用 ~/.codex/config.toml 指向 ${baseUrl.value}/v1（见下方配置）`
+})
+
+const manualFileConfig = computed(() => {
+  if (kind.value === 'claude') {
+    return [
+      '// ~/.claude/settings.json',
+      '{',
+      '  "env": {',
+      `    "ANTHROPIC_BASE_URL": "${baseUrl.value}/v1",`,
+      `    "ANTHROPIC_AUTH_TOKEN": "${vkInput.value}"`,
+      '  }',
+      '}',
+    ].join('\n')
+  }
+  return [
+    '# ~/.codex/config.toml',
+    'model_provider = "cc-team"',
+    '',
+    '[model_providers.cc-team]',
+    `base_url = "${baseUrl.value}/v1"`,
+    'wire_api = "responses"',
+    'env_key = "CC_TEAM_KEY"',
+  ].join('\n')
+})
+
+const ccSwitchConfig = computed(() =>
+  JSON.stringify(
+    {
+      providers: [
+        {
+          name: 'CC Team · Claude Code',
+          type: 'claude',
+          apiBaseUrl: `${baseUrl.value}/v1`,
+          apiKey: vkInput.value,
+        },
+        {
+          name: 'CC Team · Codex',
+          type: 'codex',
+          apiBaseUrl: `${baseUrl.value}/v1`,
+          apiKey: vkInput.value,
+        },
+      ],
+      active: 'CC Team · Claude Code',
+    },
+    null,
+    2,
+  ),
+)
+
+const oneClickUrl = computed(() =>
+  vkInput.value.trim() ? `${baseUrl.value}/setup/${vkInput.value.trim()}` : '',
+)
+
+function readHost(): string {
+  if (typeof window === 'undefined') return ''
+  const saved = localStorage.getItem(HOST_KEY)
+  if (saved) return saved
+  return defaultOrigin()
+}
+
+function defaultOrigin(): string {
+  return typeof window === 'undefined' ? 'http://127.0.0.1:6789' : window.location.origin
+}
+
+function normalizeHost(value: string): string {
+  const trimmed = (value || '').trim()
+  if (!trimmed) return ''
+  try {
+    const url = new URL(trimmed)
+    if (!/^https?:$/.test(url.protocol)) return ''
+    return url.origin + url.pathname.replace(/\/$/, '')
+  } catch {
+    return ''
+  }
+}
+
+function commitHost(): void {
+  const normalized = normalizeHost(hostInput.value)
+  if (!normalized) {
+    hostError.value = '网关地址需为 http(s):// 开头的合法地址'
+    return
+  }
+  hostError.value = ''
+  hostInput.value = normalized
+  if (typeof window !== 'undefined') localStorage.setItem(HOST_KEY, normalized)
+}
+
+function requestScripts(): void {
+  if (!vkInput.value.trim()) {
+    ui.toast('请先填写虚拟 Key', 'error')
+    return
+  }
+  const hostCheck = normalizeHost(hostInput.value)
+  if (!hostCheck) {
+    hostError.value = '网关地址需为 http(s):// 开头的合法地址'
+    return
+  }
+  commitHost()
+  requested.value = true
+  void shQuery.refetch()
+  void psQuery.refetch()
+}
+
+async function copy(text: string): Promise<void> {
+  if (!text) return
+  const ok = await copyText(text)
+  ui.toast(ok ? '已复制到剪贴板' : '复制失败，请手动选择复制', ok ? 'ok' : 'error')
+}
+
+function download(content: string, suffix: 'sh' | 'ps1'): void {
+  if (!content) return
+  downloadText(`cc-team-${kind.value}-setup-${todayBJ()}.${suffix}`, content)
+}
+
+// 首次进入 /setup/:vk 自动生成一次。
+watch(
+  () => route.params.vk,
+  (value) => {
+    if (typeof value === 'string' && value) {
+      vkInput.value = value
+      requestScripts()
+    }
+  },
+  { immediate: true },
+)
+
+// 兼容旧数据：host 记录为空则回填当前 origin。
+if (!readHost()) {
+  hostInput.value = defaultOrigin()
+}
+
+</script>
+
 <style scoped>
 .public-page {
-  max-width: 980px;
+  max-width: 1080px;
   margin: 0 auto;
   padding: 40px 24px 64px;
   display: flex;
@@ -266,24 +456,56 @@ function download(): void {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
-.code-block {
+.fields-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 900px) {
+  .grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.script-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.script-card h2 {
   margin: 0;
-  padding: 14px 16px;
-  background: #17171a;
-  color: #e8e8e3;
+  font-size: 14px;
+}
+.code-block {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
   border-radius: 8px;
+  padding: 14px;
+  overflow: auto;
+  max-height: 360px;
   font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.7;
+  line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-all;
-  max-height: 340px;
-  overflow: auto;
+  margin: 0;
 }
 .public-foot {
   display: flex;
   justify-content: space-between;
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
+  gap: 12px;
+}
+.mono-sm {
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 </style>
