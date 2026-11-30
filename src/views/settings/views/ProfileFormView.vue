@@ -991,6 +991,16 @@ async function copyExportCode(): Promise<void> {
 </script>
 
 <style scoped>
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel, #fff);
+  color: var(--ink-2, #444);
+}
+
 .readonly-block {
   display: flex;
   flex-direction: column;
