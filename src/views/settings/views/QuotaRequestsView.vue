@@ -50,7 +50,13 @@
                 placeholder="额度"
                 min="0"
               />
-              <button class="btn accent xs" @click="approve(item)">批准</button>
+              <button
+                class="btn accent xs"
+                :disabled="approving === item.id"
+                @click="approve(item)"
+              >
+                {{ approving === item.id ? '批准中…' : '批准' }}
+              </button>
               <button class="btn ghost xs" @click="reject(item)">驳回</button>
             </div>
             <span v-else class="muted">{{ item.adminNote ?? '' }}</span>
@@ -59,6 +65,7 @@
       </tbody>
     </table>
     <p v-if="rows.length === 0 && !query.isPending.value" class="muted">没有符合条件的申请。</p>
+    <p v-if="feedback" class="notice" :class="feedbackTone">{{ feedback }}</p>
   </section>
 </template>
 
@@ -67,12 +74,16 @@ import { computed, reactive, ref } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { getQuotaRequests, grantQuotaRequest, handleQuotaRequest } from '@/api/endpoints'
+import { ApiError } from '@/api/client'
 import type { QuotaRequestItem } from '@/api/types'
 import { bjClock } from '@/utils/time'
 
 const queryClient = useQueryClient()
 const status = ref<'pending' | 'handled' | 'rejected' | ''>('pending')
 const amounts = reactive<Record<string, number>>({})
+const approving = ref<number | string | null>(null)
+const feedback = ref('')
+const feedbackTone = ref<'ok' | 'warn' | 'bad'>('ok')
 
 const query = useQuery({
   queryKey: ['quota-requests', status],
@@ -91,18 +102,37 @@ function statusLabel(value: string): string {
   return '待处理'
 }
 
+/**
+ * 批准申请：Go 的 /api/quota-request/grant 会在发放当日额度后把申请标记为 handled，
+ * 因此这里只调用一次。若仍收到 409（申请已被处理），刷新列表并按成功处理。
+ */
 async function approve(item: QuotaRequestItem): Promise<void> {
+  if (approving.value === item.id) return
+  approving.value = item.id
+  feedback.value = ''
   try {
     await grantQuotaRequest({
       id: item.id,
       pool: item.pool,
       amount: amounts[String(item.id)] || item.amount || undefined,
     })
-    await handleQuotaRequest({ id: item.id, status: 'handled', note: '管理员批准' })
-    await reload()
+    feedback.value = '已批准并发放额度，申请已标记为已处理'
+    feedbackTone.value = 'ok'
   } catch (err) {
-    window.alert((err as Error).message || '操作失败')
+    if (err instanceof ApiError && err.status === 409) {
+      feedback.value = '该申请此前已处理（额度已发放），已按成功刷新列表'
+      feedbackTone.value = 'warn'
+    } else {
+      feedback.value = (err as Error).message || '批准失败'
+      feedbackTone.value = 'bad'
+      window.alert(feedback.value)
+      approving.value = null
+      return
+    }
+  } finally {
+    approving.value = null
   }
+  await reload()
 }
 
 async function reject(item: QuotaRequestItem): Promise<void> {

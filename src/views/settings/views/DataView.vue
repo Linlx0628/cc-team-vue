@@ -13,7 +13,13 @@
 
     <div class="bullet">
       <h3>数据导入</h3>
-      <textarea v-model="importText" class="textarea" rows="6" placeholder="粘贴导出的 JSON 数据" />
+      <textarea
+        v-model="importText"
+        class="textarea"
+        rows="6"
+        placeholder="粘贴导出的 JSON 数据"
+        @input="resetPreview"
+      />
       <div class="toolbar">
         <button class="btn ghost sm" @click="preview">预览导入</button>
         <select v-model="mode" class="select sm">
@@ -27,20 +33,50 @@
           class="input sm"
           placeholder="确认口令"
         />
-        <button class="btn accent sm" :disabled="!sourceHash" @click="apply">应用导入</button>
+        <button class="btn accent sm" :disabled="!canApply" @click="apply">应用导入</button>
       </div>
       <div v-if="previewResult" class="notice">
         <p>数据指纹：{{ sourceHash }}</p>
         <p v-for="(value, key) in previewResult.summary" :key="key">
           {{ key }}：{{ JSON.stringify(value) }}
         </p>
-        <p v-if="previewResult.sourceProfiles?.length" class="small muted">
-          来源方案：
-          {{ previewResult.sourceProfiles.map((item) => item.suffix).join('、') }}
-        </p>
         <p v-for="warning in previewResult.warnings" :key="warning" class="warn-text">
           ⚠ {{ warning }}
         </p>
+      </div>
+      <div v-if="mappingRows.length" class="mapping">
+        <h4>来源方案 → 目标方案</h4>
+        <p class="small muted">
+          导入的用量按来源方案归属到目标方案；未自动匹配的来源必须手动选择，或选择「跳过」不导入。
+        </p>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>来源方案</th>
+              <th>目标方案</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in mappingRows" :key="row.source">
+              <td>{{ row.source }}</td>
+              <td>
+                <select v-model="row.target" class="select sm">
+                  <option value="">请选择目标方案</option>
+                  <option
+                    v-for="profile in targetProfiles"
+                    :key="profile.suffix"
+                    :value="profile.suffix"
+                  >
+                    {{ profile.name }} /{{ profile.suffix }}
+                  </option>
+                  <option value="skip">跳过（不导入该来源）</option>
+                </select>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="mappingError" class="warn-text">⚠ {{ mappingError }}</p>
+        <p v-else-if="mappingWarning" class="warn-text">⚠ {{ mappingWarning }}</p>
       </div>
     </div>
 
@@ -88,7 +124,9 @@
 
     <div class="bullet danger-zone">
       <h3>清空数据</h3>
-      <p class="muted">清空用量统计（保留审计与配置），操作不可撤销。</p>
+      <p class="muted">
+        会删除全部请求与用量统计，并清空所有方案、成员、额度池、调度与评审等业务配置；只保留服务、数据库、登录口令等基础设施设置。操作前会自动备份，但页面内无法撤销。
+      </p>
       <div class="row-inline">
         <input
           v-model="clearPassword"
@@ -96,8 +134,11 @@
           class="input sm"
           placeholder="输入管理口令确认"
         />
-        <button class="btn danger sm" @click="clearAll">清空数据</button>
+        <button class="btn danger sm" :disabled="clearing" @click="clearAll">
+          {{ clearing ? '清空中…' : '清空数据' }}
+        </button>
       </div>
+      <p class="small muted">服务端会在清空前写入一次备份（backupState: data-clear）。</p>
     </div>
 
     <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
@@ -105,7 +146,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import {
@@ -117,6 +158,7 @@ import {
   deleteStatsModel,
   deleteStatsUser,
   exportDataUrl,
+  getSettings,
   getStatsCleanup,
   previewImport,
   resetCircuitBreaker,
@@ -128,11 +170,51 @@ const importText = ref('')
 const mode = ref<'merge' | 'replace'>('merge')
 const password = ref('')
 const clearPassword = ref('')
+const clearing = ref(false)
 const sourceHash = ref('')
 const previewResult = ref<DataImportPreview | null>(null)
 const importData = ref<unknown>(null)
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
+const mappingRows = ref<{ source: string; target: string }[]>([])
+
+/** 目标方案列表（与设置页共用同一份 ['settings'] 缓存）。 */
+const settingsQuery = useQuery({
+  queryKey: ['settings'],
+  queryFn: getSettings,
+  staleTime: 15_000,
+})
+const targetProfiles = computed(() =>
+  (settingsQuery.data.value?.profiles ?? []).map((item) => ({
+    name: item.name,
+    suffix: item.suffix,
+  })),
+)
+
+const mappingError = computed(() => {
+  if (!mappingRows.value.length) return ''
+  const unresolved = mappingRows.value.filter((row) => !row.target).map((row) => row.source)
+  if (unresolved.length) return `请为来源方案 ${unresolved.join('、')} 选择目标方案或跳过`
+  const targets = mappingRows.value.map((row) => row.target).filter((target) => target !== 'skip')
+  if (!targets.length) return '至少需要导入一个来源方案'
+  return ''
+})
+
+const mappingWarning = computed(() => {
+  const targets = mappingRows.value.map((row) => row.target).filter((target) => target && target !== 'skip')
+  const duplicated = [...new Set(targets.filter((target, index) => targets.indexOf(target) !== index))]
+  return duplicated.length
+    ? `多个来源会写入同一目标方案（${duplicated.join('、')}），同名对象的字段将被后写入的来源覆盖`
+    : ''
+})
+
+const canApply = computed(
+  () =>
+    !!sourceHash.value &&
+    mappingRows.value.length > 0 &&
+    !mappingError.value &&
+    !(mode.value === 'replace' && !!settingsQuery.data.value?.hasPassword && !password.value),
+)
 
 const cleanupQuery = useQuery({ queryKey: ['stats-cleanup'], queryFn: getStatsCleanup })
 const cleanupItems = ref<
@@ -152,33 +234,72 @@ watchEffect(() => {
   cleanupItems.value = cleanupQuery.data.value?.items ?? []
 })
 
+function resetPreview(): void {
+  previewResult.value = null
+  sourceHash.value = ''
+  importData.value = null
+  mappingRows.value = []
+  if (message.value) {
+    message.value = ''
+    messageTone.value = 'ok'
+  }
+}
+
+/** 默认同名映射：预览已匹配到同名目标时直接选中，否则留空由管理员选择。 */
+function defaultTarget(source: string, matched: string | null | undefined): string {
+  if (matched) return matched
+  return targetProfiles.value.some((profile) => profile.suffix === source) ? source : ''
+}
+
 async function preview(): Promise<void> {
   try {
     const data = JSON.parse(importText.value) as Record<string, unknown>
     importData.value = data
-    previewResult.value = await previewImport({ data })
-    sourceHash.value = previewResult.value.sourceHash ?? ''
-    message.value = '预览完成，确认后可应用'
+    const result = await previewImport({ data })
+    previewResult.value = result
+    sourceHash.value = result.sourceHash ?? ''
+    mappingRows.value = (result.sourceProfiles ?? []).map((item) => ({
+      source: item.suffix,
+      target: defaultTarget(item.suffix, item.matchedTarget),
+    }))
+    message.value = mappingRows.value.length
+      ? '预览完成，请确认来源方案映射后应用'
+      : '预览完成，确认后可应用'
     messageTone.value = 'ok'
   } catch (err) {
+    importData.value = null
+    previewResult.value = null
+    sourceHash.value = ''
+    mappingRows.value = []
     message.value = (err as Error).message || '预览失败（请检查 JSON 格式）'
     messageTone.value = 'bad'
   }
 }
 
 async function apply(): Promise<void> {
+  if (mappingError.value) {
+    message.value = mappingError.value
+    messageTone.value = 'bad'
+    return
+  }
+  const profileMap: Record<string, string> = {}
+  for (const row of mappingRows.value) {
+    if (row.target) profileMap[row.source] = row.target
+  }
   try {
     await applyImport({
       data: importData.value,
       sourceHash: sourceHash.value,
       mode: mode.value,
-      profileMap: {},
-      password: password.value || undefined,
+      profileMap,
+      password: mode.value === 'replace' ? password.value || undefined : undefined,
     })
     message.value = '数据导入已完成'
     messageTone.value = 'ok'
     previewResult.value = null
     sourceHash.value = ''
+    importData.value = null
+    mappingRows.value = []
     await queryClient.invalidateQueries()
   } catch (err) {
     message.value = (err as Error).message || '导入失败'
@@ -218,14 +339,24 @@ async function clearAll(): Promise<void> {
     messageTone.value = 'warn'
     return
   }
-  if (!window.confirm('确认清空全部用量统计数据？此操作不可撤销。')) return
+  if (
+    !window.confirm(
+      '确认清空？将删除全部请求/用量数据，并清空所有方案、成员、额度池、调度与评审配置（服务端会先自动备份，但页面内无法撤销）。',
+    )
+  )
+    return
+  clearing.value = true
   try {
     await clearData(clearPassword.value)
-    message.value = '统计数据已清空'
+    message.value = '数据已清空（已自动备份），请重新创建方案'
     messageTone.value = 'ok'
+    clearPassword.value = ''
+    await queryClient.invalidateQueries()
   } catch (err) {
     message.value = (err as Error).message || '清空失败'
     messageTone.value = 'bad'
+  } finally {
+    clearing.value = false
   }
 }
 </script>
@@ -262,6 +393,18 @@ async function clearAll(): Promise<void> {
 }
 .warn-text {
   color: var(--yellow);
+}
+.mapping {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+.mapping h4 {
+  margin: 0;
+  font-size: 13px;
 }
 .danger-zone {
   border-color: var(--red);

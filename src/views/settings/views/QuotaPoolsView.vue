@@ -80,6 +80,49 @@
         </select>
         <button class="btn ghost sm" @click="addMember(pool.name)">＋ 加入成员</button>
       </div>
+
+      <div class="daily-op">
+        <div class="daily-op-head">
+          <h4>今日临时额度</h4>
+          <span class="small muted">加量按当日覆盖（不累加）；重置把当前用量记为新的起点</span>
+        </div>
+        <div class="row-inline">
+          <select v-model="opUser[pool.name]" class="select sm">
+            <option value="">选择成员</option>
+            <option
+              v-for="member in poolMemberRows(pool.name)"
+              :key="member.userKey"
+              :value="member.userKey"
+            >
+              {{ member.username }} · {{ member.userKey }}
+            </option>
+          </select>
+          <input
+            v-model.number="opAmount[pool.name]"
+            type="number"
+            class="input sm"
+            min="0"
+            step="1000"
+            placeholder="额外 token"
+          />
+          <button
+            class="btn accent sm"
+            :disabled="opBusy[pool.name] || !hasFiniteLimit(pool)"
+            @click="applyBonus(pool)"
+          >
+            今日加量
+          </button>
+          <button class="btn ghost sm" :disabled="opBusy[pool.name]" @click="resetToday(pool)">
+            重置今日用量
+          </button>
+        </div>
+        <p v-if="!hasFiniteLimit(pool)" class="small muted">
+          该池当前不限量，无法加量；请先保存一个大于 0 的全池每日限额。
+        </p>
+        <p v-if="opFeedback[pool.name]" class="small" :class="`op-${opTone[pool.name]}`">
+          {{ opFeedback[pool.name] }}
+        </p>
+      </div>
     </div>
 
     <p v-if="pools.length === 0" class="muted">暂无额度池，点击右上角新建。</p>
@@ -91,7 +134,7 @@
 import { reactive, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
-import { createQuotaPool, deleteQuotaPool, saveQuotaPool } from '@/api/endpoints'
+import { createQuotaPool, deleteQuotaPool, saveQuotaDailyOp, saveQuotaPool } from '@/api/endpoints'
 import { globalUserOptions, quotaPoolList } from '@/api/settings-model'
 import type { SettingsQuotaPool, SettingsView } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
@@ -105,6 +148,11 @@ const pools = ref<SettingsQuotaPool[]>([])
 const users = ref<{ key: string; username: string; disabled: boolean }[]>([])
 const addMemberUser = reactive<Record<string, string>>({})
 const message = ref('')
+const opUser = reactive<Record<string, string>>({})
+const opAmount = reactive<Record<string, number>>({})
+const opBusy = reactive<Record<string, boolean>>({})
+const opFeedback = reactive<Record<string, string>>({})
+const opTone = reactive<Record<string, 'ok' | 'warn' | 'bad'>>({})
 
 watch(
   () => props.view,
@@ -189,6 +237,83 @@ function removeMember(poolName: string, userKey: string, _index: number): void {
   delete users[userKey]
   pool.users = users
 }
+
+function hasFiniteLimit(pool: SettingsQuotaPool): boolean {
+  return Number(pool.dailyTokenLimit) > 0
+}
+
+function formatTokens(value: number | undefined): string {
+  return (Number(value) || 0).toLocaleString('zh-CN')
+}
+
+function setOpFeedback(poolName: string, text: string, tone: 'ok' | 'warn' | 'bad'): void {
+  opFeedback[poolName] = text
+  opTone[poolName] = tone
+}
+
+/**
+ * 今日加量：Go 的 bonus 是「覆盖当日 bonus 值」而不是累加，且要求额度池有有限每日限额。
+ */
+async function applyBonus(pool: SettingsQuotaPool): Promise<void> {
+  const userKey = opUser[pool.name]
+  if (!userKey) {
+    setOpFeedback(pool.name, '请选择要加量的成员', 'warn')
+    return
+  }
+  const amount = Number(opAmount[pool.name])
+  if (!Number.isInteger(amount) || amount < 0) {
+    setOpFeedback(pool.name, '加量必须是大于等于 0 的整数 token', 'warn')
+    return
+  }
+  opBusy[pool.name] = true
+  try {
+    const result = await saveQuotaDailyOp({
+      pool: pool.name,
+      user: userKey,
+      action: 'bonus',
+      amount,
+    })
+    setOpFeedback(
+      pool.name,
+      `已把 ${userKey} 今日额外额度设为 ${formatTokens(result.dailyOp?.bonus ?? amount)} token（覆盖，不累加）`,
+      'ok',
+    )
+    ui.toast('今日临时额度已更新')
+  } catch (err) {
+    setOpFeedback(pool.name, (err as Error).message || '加量失败', 'bad')
+  } finally {
+    opBusy[pool.name] = false
+  }
+}
+
+/** 重置今日用量：把当前加权用量记为新的起点，之后的用量从 0 重新累计。 */
+async function resetToday(pool: SettingsQuotaPool): Promise<void> {
+  const userKey = opUser[pool.name]
+  if (!userKey) {
+    setOpFeedback(pool.name, '请选择要重置的成员', 'warn')
+    return
+  }
+  if (
+    !window.confirm(
+      `确认把 ${userKey} 在「${pool.name}」今日已用量记为新的起点？之后的用量从 0 重新累计。`,
+    )
+  )
+    return
+  opBusy[pool.name] = true
+  try {
+    const result = await saveQuotaDailyOp({ pool: pool.name, user: userKey, action: 'reset' })
+    setOpFeedback(
+      pool.name,
+      `已重置 ${userKey} 今日用量（新基线 ${formatTokens(result.resetBaselineWeighted)} token）`,
+      'ok',
+    )
+    ui.toast('今日用量已重置')
+  } catch (err) {
+    setOpFeedback(pool.name, (err as Error).message || '重置失败', 'bad')
+  } finally {
+    opBusy[pool.name] = false
+  }
+}
 </script>
 
 <style scoped>
@@ -232,5 +357,31 @@ function removeMember(poolName: string, userKey: string, _index: number): void {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.daily-op {
+  border-top: 1px dashed var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.daily-op-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.daily-op-head h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.op-ok {
+  color: var(--green);
+}
+.op-warn {
+  color: var(--yellow);
+}
+.op-bad {
+  color: var(--red);
 }
 </style>

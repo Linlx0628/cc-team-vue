@@ -143,6 +143,9 @@
           </tr>
         </tbody>
       </table>
+      <p class="small muted">
+        保存只覆盖方案级总量上限；已配置的逐成员上限会原样保留。启用时点数需要大于 0。
+      </p>
     </div>
 
     <div class="bullet">
@@ -296,22 +299,20 @@ async function saveBudget(row: BudgetRow): Promise<void> {
 
 async function saveLimits(): Promise<void> {
   try {
-    const profiles = Object.fromEntries(
-      limitRows.value.map((row) => [
-        row.profile,
-        {
+    // Go 契约：{ limits: { <方案名>: { total: {...}, users: {...} } } }。
+    // 不发送 users 字段：服务端会沿用已有的逐成员上限（显式传 {} 会把成员级封顶清空）。
+    const limits: Record<string, { total: Record<string, unknown> }> = {}
+    for (const row of limitRows.value) {
+      limits[row.profile] = {
+        total: {
           enabled: row.enabled,
-          total: {
-            enabled: row.enabled,
-            points: Number(row.points) || 0,
-            period: row.period,
-            startsAt: row.startsAt || null,
-          },
-          users: {},
+          points: Number(row.points) || 0,
+          period: row.period,
+          startsAt: row.startsAt || '',
         },
-      ]),
-    )
-    await saveProfilePointLimits(profiles)
+      }
+    }
+    await saveProfilePointLimits(limits)
     ui.toast('方案点数上限已保存')
     emit('saved')
   } catch (err) {

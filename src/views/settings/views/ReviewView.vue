@@ -108,7 +108,7 @@
           <span>通知时机</span>
           <select v-model="form.notifyOn" class="select">
             <option value="always">每次都通知</option>
-            <option value="issues">仅有问题时</option>
+            <option value="failure">仅失败时通知</option>
             <option value="never">不通知</option>
           </select>
         </label>
@@ -239,6 +239,15 @@ const settingsQuery = useQuery({ queryKey: ['review-settings'], queryFn: getRevi
 const runsQuery = useQuery({ queryKey: ['review-runs'], queryFn: () => getReviewRuns(50) })
 const profilesQuery = useQuery({ queryKey: ['settings'], queryFn: getSettings })
 
+/** Go applyCodeReview 的白名单：always | failure | never。 */
+type ReviewNotifyOn = 'always' | 'failure' | 'never'
+function normalizeNotifyOn(value: unknown): ReviewNotifyOn {
+  if (value === 'failure' || value === 'never') return value
+  // 旧版页面曾写入 issues（后端会整单 400），按语义归一到 failure。
+  if (value === 'issues') return 'failure'
+  return 'always'
+}
+
 const form = reactive({
   enabled: false,
   providerProfile: '',
@@ -250,7 +259,7 @@ const form = reactive({
   runRetentionDays: 90,
   keepRunsPerRepo: 50,
   coldStartCommits: 10,
-  notifyOn: 'always',
+  notifyOn: 'always' as ReviewNotifyOn,
   language: '中文',
   hasProviderKey: false,
   hasWebhookSecret: false,
@@ -273,7 +282,7 @@ watchEffect(() => {
   form.runRetentionDays = Number(data.runRetentionDays ?? 90)
   form.keepRunsPerRepo = Number(data.keepRunsPerRepo ?? 50)
   form.coldStartCommits = Number(data.coldStartCommits ?? 10)
-  form.notifyOn = data.notifyOn ?? 'always'
+  form.notifyOn = normalizeNotifyOn(data.notifyOn)
   form.language = data.language ?? '中文'
   form.hasProviderKey = Boolean(data.hasProviderKey)
   form.hasWebhookSecret = Boolean(data.hasWebhookSecret)

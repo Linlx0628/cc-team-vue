@@ -43,12 +43,49 @@
           <tr v-for="(group, name) in groups" :key="name">
             <td>{{ name }}</td>
             <td>
-              <div class="pill-list">
-                <span v-for="member in group.members" :key="member" class="pill">
-                  {{ member }}
-                  <button class="pill-x" @click="removeMember(name, member)">×</button>
-                </span>
-              </div>
+              <ol class="member-list">
+                <li
+                  v-for="(member, index) in group.members"
+                  :key="member"
+                  class="member-row"
+                  draggable="true"
+                  @dragstart="startDrag(name, index)"
+                  @dragover.prevent
+                  @drop="dropMember(name, index)"
+                  @dragend="endDrag"
+                >
+                  <span class="drag-handle" title="拖拽调整顺序">⋮⋮</span>
+                  <span class="member-rank" :class="{ 'is-head': index === 0 }">
+                    {{ index + 1 }}
+                  </span>
+                  <span class="member-name">{{ member }}</span>
+                  <span v-if="index === 0" class="head-tag">首选</span>
+                  <span class="member-actions">
+                    <button
+                      class="btn ghost xs"
+                      title="上移（提高优先级）"
+                      :disabled="index === 0"
+                      @click="moveMember(name, index, -1)"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      class="btn ghost xs"
+                      title="下移（降低优先级）"
+                      :disabled="index === group.members.length - 1"
+                      @click="moveMember(name, index, 1)"
+                    >
+                      ↓
+                    </button>
+                    <button class="btn ghost xs" title="移出方案组" @click="removeMember(name, member)">
+                      ×
+                    </button>
+                  </span>
+                </li>
+              </ol>
+              <p class="small muted">
+                顺序即 failover 优先级：排第一的方案优先承载流量，失败后按顺序切换。
+              </p>
               <select
                 class="select sm"
                 @change="addMember(name, ($event.target as HTMLSelectElement).value)"
@@ -88,8 +125,6 @@
             <th>开始</th>
             <th>结束</th>
             <th>方案组</th>
-            <th>说明</th>
-            <th>启用</th>
             <th />
           </tr>
         </thead>
@@ -102,6 +137,7 @@
                   {{ label }}
                 </label>
               </div>
+              <p v-if="rule.days.length === 0" class="small muted">未勾选 = 每天生效</p>
             </td>
             <td><input v-model="rule.start" class="input sm" placeholder="09:00" /></td>
             <td><input v-model="rule.end" class="input sm" placeholder="13:00" /></td>
@@ -111,12 +147,13 @@
                 <option v-for="(_, name) in groups" :key="name" :value="name">{{ name }}</option>
               </select>
             </td>
-            <td><input v-model="rule.note" class="input sm" maxlength="40" /></td>
-            <td><input v-model="rule.enabled" type="checkbox" /></td>
             <td><button class="btn ghost xs" @click="rules.splice(index, 1)">删除</button></td>
           </tr>
         </tbody>
       </table>
+      <p class="small muted">
+        开始/结束都留空表示全天；只填一个会保存失败。规则按顺序匹配，可用「删除」停用一条规则。
+      </p>
       <div class="toolbar">
         <button class="btn ghost sm" @click="addRule">＋ 添加规则</button>
         <button class="btn accent sm" @click="saveRules">保存规则</button>
@@ -207,9 +244,10 @@ function reset(): void {
   }
   groups.value = next
   rules.value = (state?.rules ?? []).map((rule) => ({
-    ...rule,
     days: [...(rule.days ?? [])],
-    enabled: rule.enabled !== false,
+    start: rule.start ?? '',
+    end: rule.end ?? '',
+    group: rule.group ?? '',
   }))
   overrideSelect.value = (state?.override?.group as string | undefined) ?? ''
 }
@@ -253,6 +291,44 @@ function removeMember(group: string, profile: string): void {
   if (target) target.members = target.members.filter((item) => item !== profile)
 }
 
+const dragState = ref<{ group: string; index: number } | null>(null)
+
+function startDrag(group: string, index: number): void {
+  dragState.value = { group, index }
+}
+
+function endDrag(): void {
+  dragState.value = null
+}
+
+/** 拖拽落点：把被拖成员插入到目标成员所在位置。 */
+function dropMember(group: string, index: number): void {
+  const drag = dragState.value
+  dragState.value = null
+  const target = groups.value[group]
+  if (!drag || drag.group !== group || drag.index === index || !target) return
+  reorderMember(group, drag.index, index)
+}
+
+/** 上移/下移：顺序即 failover 优先级。 */
+function moveMember(group: string, index: number, delta: number): void {
+  const target = groups.value[group]
+  if (!target) return
+  const next = index + delta
+  if (next < 0 || next >= target.members.length) return
+  reorderMember(group, index, next)
+}
+
+function reorderMember(group: string, from: number, to: number): void {
+  const target = groups.value[group]
+  if (!target) return
+  const members = [...target.members]
+  if (from < 0 || from >= members.length || to < 0 || to >= members.length) return
+  const [moved] = members.splice(from, 1)
+  members.splice(to, 0, moved)
+  target.members = members
+}
+
 async function saveGroups(): Promise<void> {
   try {
     const payload = Object.fromEntries(
@@ -277,18 +353,53 @@ function addRule(): void {
     start: '09:00',
     end: '18:00',
     group: Object.keys(groups.value)[0] ?? '',
-    enabled: true,
-    note: '',
   })
 }
 
+const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/**
+ * 与 Go 的 applyScheduleRules 对齐：开始/结束必须同时为空或同时为 HH:mm 且不相等，
+ * 方案组必须存在且非空。规则不支持的 enabled/note 字段不再提交。
+ */
+function validateRules(): string | null {
+  for (const [index, rule] of rules.value.entries()) {
+    const label = `第 ${index + 1} 条规则`
+    const start = rule.start.trim()
+    const end = rule.end.trim()
+    if (!start && !end) continue
+    if (!start || !end) return `${label}：开始与结束必须同时填写，或都留空表示全天`
+    if (!CLOCK_RE.test(start) || !CLOCK_RE.test(end))
+      return `${label}：开始/结束必须是 HH:mm（24 小时制）`
+    if (start === end) return `${label}：开始与结束不能相同`
+    if (!rule.group) return `${label}：请选择方案组`
+    if (!(rule.group in groups.value)) return `${label}：方案组「${rule.group}」不存在`
+    if ((groups.value[rule.group].members ?? []).length === 0)
+      return `${label}：方案组「${rule.group}」还没有成员`
+  }
+  return null
+}
+
 async function saveRules(): Promise<void> {
+  const error = validateRules()
+  if (error) {
+    message.value = error
+    messageTone.value = 'bad'
+    return
+  }
   try {
     await saveScheduleRules(
       localProtocol.value,
-      rules.value.map((rule) => ({ ...rule, protocol: localProtocol.value })),
+      rules.value.map((rule) => ({
+        days: [...rule.days],
+        start: rule.start.trim(),
+        end: rule.end.trim(),
+        group: rule.group,
+        protocol: localProtocol.value,
+      })),
     )
     ui.toast('调度规则已保存')
+    message.value = ''
     await invalidate()
     emit('saved')
   } catch (err) {
@@ -349,27 +460,66 @@ async function invalidate(): Promise<void> {
   margin: 0;
   font-size: 14px;
 }
-.pill-list {
+.member-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 4px;
-  margin-bottom: 6px;
+  min-width: 320px;
 }
-.pill {
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: grab;
+}
+.member-row:active {
+  cursor: grabbing;
+}
+.drag-handle {
+  color: var(--dim);
+  font-size: 11px;
+  letter-spacing: -2px;
+  user-select: none;
+}
+.member-rank {
+  min-width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--dim);
+  font-size: 11px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  justify-content: center;
+}
+.member-rank.is-head {
+  background: var(--accent);
+  color: #fff;
+}
+.member-name {
+  flex: 1;
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.head-tag {
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--text);
-  font-size: 12px;
+  color: var(--accent);
+  font-size: 11px;
 }
-.pill-x {
-  border: 0;
-  background: transparent;
-  color: var(--dim);
-  cursor: pointer;
+.member-actions {
+  display: inline-flex;
+  gap: 2px;
 }
 .days {
   display: flex;
