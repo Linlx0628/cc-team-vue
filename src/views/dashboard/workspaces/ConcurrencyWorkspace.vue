@@ -24,10 +24,9 @@ interface WindowOption {
 }
 
 /**
- * 粒度声明。`available` 是秒级的唯一开关：当前 cc-team-go 的
- * internal/admin/misc_routes.go 会把 granularity=second 强制成 minute、桶固定 60s，
- * 因此秒级在 UI 上不可选。后端接通秒级桶后，只要把 available 改成 true，
- * 下面的窗口裁剪、bucket 文案、横轴秒标签与 5 秒轮询都会自动生效。
+ * 粒度声明。`available` 是秒级的唯一开关：cc-team-go 的 /api/concurrency
+ * 已支持 granularity=second（进程内 6 小时内存环，多实例各自观测），
+ * 因此秒级可选；下面的窗口裁剪、bucket 文案、横轴秒标签与 5 秒轮询自动生效。
  */
 interface GranularityOption {
   value: 'second' | 'minute'
@@ -49,7 +48,7 @@ const GRANULARITY_OPTIONS: GranularityOption[] = [
       { value: '30m', label: '近 30 分钟' },
       { value: '2h', label: '近 2 小时' },
     ],
-    available: false,
+    available: true,
   },
   {
     value: 'minute',
