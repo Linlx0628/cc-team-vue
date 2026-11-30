@@ -304,7 +304,7 @@
                 type="button"
                 @click="addSite(provider.siteType)"
               >
-                添加 {{ provider.display }} 站点
+                添加站点
               </button>
             </div>
 
@@ -1099,11 +1099,16 @@ const hasCatalog = computed(() => catalog.value.length > 0)
 
 .uq-mini {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   padding: 8px 10px;
   font-size: 11.5px;
+}
+
+.uq-mini .btn {
+  white-space: nowrap;
 }
 
 .uq-row {
