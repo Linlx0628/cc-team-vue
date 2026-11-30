@@ -15,6 +15,9 @@
           :title="item.hint"
         >
           {{ item.label }}
+          <span v-if="item.key === 'review' && pendingReview > 0" class="nav-badge">{{
+            pendingReview > 99 ? '99+' : pendingReview
+          }}</span>
         </RouterLink>
       </nav>
       <div class="member-actions">
@@ -55,6 +58,60 @@
     </section>
 
     <template v-else>
+      <section class="member-toolbar" aria-label="成员页工具栏">
+        <div class="seg" role="group" aria-label="协议筛选">
+          <button
+            v-for="option in protocolOptions"
+            :key="option.value"
+            class="seg-btn"
+            :class="{ 'is-active': filters.protocol === option.value }"
+            type="button"
+            @click="filters.protocol = option.value"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+
+        <label class="toolbar-field">
+          <span class="muted">方案</span>
+          <select v-model="filters.profile" class="select select-sm">
+            <option value="">全部方案</option>
+            <option
+              v-for="profile in profileOptions"
+              :key="profile.suffix"
+              :value="profile.suffix"
+            >
+              {{ profile.name || profile.suffix }}
+            </option>
+          </select>
+        </label>
+
+        <span class="grow" />
+
+        <button
+          class="btn sm"
+          type="button"
+          :disabled="!quotaRequest"
+          :title="
+            quotaRequest?.available
+              ? `本周已处理 ${quotaRequest.handledThisWeek}/${quotaRequest.weeklyLimit} 次`
+              : '当前暂不可申请加量'
+          "
+          @click="quotaDialogOpen = true"
+        >
+          申请加量
+          <span v-if="quotaRequest?.available" class="badge info">可申请</span>
+        </button>
+        <button class="btn ghost sm" type="button" @click="manualRefresh">手动刷新</button>
+        <NoticeBell
+          :unread="noticeUnread"
+          :items="noticeItems"
+          @read-all="readAllNotices"
+          @open-notify="goNotify"
+          @open-item="openNotice"
+        />
+      </section>
+
       <p v-if="usageQuery.isError.value" class="notice bad">
         {{ (usageQuery.error.value as Error)?.message || '加载失败，请重新输入 Key' }}
       </p>
@@ -81,6 +138,31 @@
       <AgentSection v-else-if="section === 'agent'" :vk="vk" :username="username" />
     </template>
 
+    <QuotaRequestDialog
+      :open="quotaDialogOpen"
+      :info="quotaRequest"
+      @close="quotaDialogOpen = false"
+      @submitted="refetchUsage"
+    />
+
+    <AppDialog
+      :open="announcementOpen"
+      :title="announcement?.title || '管理员公告'"
+      width="620px"
+      @close="dismissAnnouncement(false)"
+    >
+      <p class="notice accent">管理员公告 · 请阅读</p>
+      <div class="announcement-body">{{ announcement?.content || announcement?.body }}</div>
+      <template #footer>
+        <button class="btn ghost sm" type="button" @click="dismissAnnouncement(false)">
+          暂时关闭
+        </button>
+        <button class="btn primary sm" type="button" @click="dismissAnnouncement(true)">
+          我已阅读，不再弹出
+        </button>
+      </template>
+    </AppDialog>
+
     <footer class="member-foot">
       <span class="muted">CC Team · 数据时区北京时间（UTC+8）</span>
       <span v-if="isMockActive()" class="badge plain">演示数据</span>
@@ -93,15 +175,28 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 
-import { getMyUsage, getPreferredProfile, getQuotaRequestStatus } from '@/api/endpoints'
+import {
+  getMyNotifications,
+  getMyNotification,
+  getMyReview,
+  getMyUsage,
+  getPreferredProfile,
+  getQuotaRequestStatus,
+  readMyNotifications,
+} from '@/api/endpoints'
+import type { NotificationItem } from '@/api/types'
 import { adaptMyUsage } from '@/api/adapters'
 import { isMockActive, setMemberKey } from '@/api/client'
 import { MOCK_USERS } from '@/api/mock/data'
 import { useSessionStore } from '@/stores/session'
+import { useUiStore } from '@/stores/ui'
 import { usePageVisible } from '@/app/usePageVisible'
 
 import { MEMBER_SECTIONS, loadStoredKey, storeKey } from './helpers'
 import type { AnalysisFilters, MemberSection } from './helpers'
+import NoticeBell from './NoticeBell.vue'
+import QuotaRequestDialog from './QuotaRequestDialog.vue'
+import AppDialog from '@/components/ui/AppDialog.vue'
 import OverviewSection from './sections/OverviewSection.vue'
 import PointsSection from './sections/PointsSection.vue'
 import RatesSection from './sections/RatesSection.vue'
@@ -116,6 +211,7 @@ import AgentSection from './sections/AgentSection.vue'
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
+const ui = useUiStore()
 const { pageVisible } = usePageVisible()
 
 const VALID: MemberSection[] = MEMBER_SECTIONS.map((item) => item.key)
@@ -185,7 +281,7 @@ const pointsQuery = useQuery({
 const quotaRequestQuery = useQuery({
   queryKey: ['my-quota-request'],
   queryFn: () => getQuotaRequestStatus(),
-  enabled: computed(() => Boolean(vk.value) && ['overview', 'points'].includes(section.value)),
+  enabled: computed(() => Boolean(vk.value)),
   staleTime: 30_000,
 })
 const preferredQuery = useQuery({
@@ -194,6 +290,117 @@ const preferredQuery = useQuery({
   enabled: computed(() => Boolean(vk.value) && section.value === 'points'),
   staleTime: 60_000,
 })
+
+/** 侧栏「代码评审」未解决角标（后端 my-review 的 unread）。 */
+const reviewPendingQuery = useQuery({
+  queryKey: ['my-review-pending'],
+  queryFn: () => getMyReview(1),
+  enabled: computed(() => Boolean(vk.value)),
+  refetchInterval: computed(() => (vk.value && pageVisible.value ? 60_000 : false)),
+  staleTime: 30_000,
+})
+
+/** 铃铛通知（poll=1 只拉标题与未读数）。 */
+const noticesQuery = useQuery({
+  queryKey: ['my-notifications'],
+  queryFn: () => getMyNotifications(true),
+  enabled: computed(() => Boolean(vk.value)),
+  refetchInterval: computed(() => (vk.value && pageVisible.value ? 60_000 : false)),
+  staleTime: 15_000,
+})
+
+const quotaDialogOpen = ref(false)
+const protocolOptions = [
+  { value: '', label: '全部协议' },
+  { value: 'anthropic', label: 'Anthropic' },
+  { value: 'responses', label: 'OpenAI' },
+]
+const pendingReview = computed(() => reviewPendingQuery.data.value?.pending ?? 0)
+const noticeItems = computed<NotificationItem[]>(() => noticesQuery.data.value?.items ?? [])
+const noticeUnread = computed(
+  () =>
+    noticesQuery.data.value?.unread ??
+    noticeItems.value.filter((item) => !item.read).length,
+)
+const quotaRequest = computed(() => usage.value?.quotaRequest)
+const profileOptions = computed(() => usage.value?.availableProfiles ?? [])
+
+// ── 管理员公告：未读公告自动弹出，可暂时关闭或阅读后不再弹出 ──
+const ANNOUNCEMENT_KEY = 'cc-team-announcement-dismissed'
+const announcement = ref<NotificationItem>()
+const announcementOpen = ref(false)
+
+function dismissedAnnouncementIds(): Set<string> {
+  try {
+    const raw = sessionStorage.getItem(ANNOUNCEMENT_KEY)
+    return new Set(Array.isArray(JSON.parse(raw ?? '[]')) ? (JSON.parse(raw ?? '[]') as string[]) : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function rememberAnnouncement(id: string): void {
+  const ids = dismissedAnnouncementIds()
+  ids.add(id)
+  sessionStorage.setItem(ANNOUNCEMENT_KEY, JSON.stringify([...ids]))
+}
+
+async function openAnnouncement(item: NotificationItem): Promise<void> {
+  announcement.value = item
+  announcementOpen.value = true
+  if (!item.content) {
+    try {
+      const detail = await getMyNotification(item.id)
+      if (detail.item) announcement.value = detail.item
+    } catch {
+      /* 保持标题即可 */
+    }
+  }
+}
+
+watch(noticesQuery.data, (data) => {
+  if (!data || announcementOpen.value || !vk.value) return
+  const dismissed = dismissedAnnouncementIds()
+  const item = data.items.find(
+    (row) => !row.read && row.noticeType === 'announcement' && !dismissed.has(String(row.id)),
+  )
+  if (item) void openAnnouncement(item)
+})
+
+function dismissAnnouncement(markRead: boolean): void {
+  const item = announcement.value
+  announcementOpen.value = false
+  announcement.value = undefined
+  if (!item) return
+  if (markRead) {
+    void readMyNotifications({ ids: [item.id] }).then(() =>
+      noticesQuery.refetch(),
+    )
+  } else {
+    rememberAnnouncement(String(item.id))
+  }
+}
+
+async function readAllNotices(): Promise<void> {
+  await readMyNotifications({ all: true })
+  await noticesQuery.refetch()
+}
+
+function openNotice(item: NotificationItem): void {
+  if (!item.read) void readMyNotifications({ ids: [item.id] }).then(() => noticesQuery.refetch())
+  void router.push('/my-usage/notify')
+}
+
+function goNotify(): void {
+  void router.push('/my-usage/notify')
+}
+
+function manualRefresh(): void {
+  refetchUsage()
+  void noticesQuery.refetch()
+  void reviewPendingQuery.refetch()
+  ui.toast('已刷新为最新数据', 'ok')
+}
 
 const usage = computed(() => {
   const raw = usageQuery.data.value
@@ -255,6 +462,7 @@ function refetchUsage(): void {
   void pointsQuery.refetch()
   void quotaRequestQuery.refetch()
   void preferredQuery.refetch()
+  void reviewPendingQuery.refetch()
 }
 </script>
 
@@ -351,12 +559,60 @@ function refetchUsage(): void {
   align-items: center;
   gap: 10px;
 }
+.member-toolbar {
+  position: sticky;
+  top: 57px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 28px;
+  background: color-mix(in srgb, var(--canvas) 94%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border);
+}
+.toolbar-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.select-sm {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  margin-left: 4px;
+  border-radius: 8px;
+  background: var(--red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+}
+.announcement-body {
+  white-space: pre-wrap;
+  line-height: 1.65;
+  max-height: 52vh;
+  overflow: auto;
+  font-size: 14px;
+}
 @media (max-width: 900px) {
   .member-head {
     padding: 10px 14px;
   }
   .member-page :deep(.section) {
     padding: 0 14px;
+  }
+  .member-toolbar {
+    padding: 8px 14px;
+    top: 0;
   }
 }
 </style>

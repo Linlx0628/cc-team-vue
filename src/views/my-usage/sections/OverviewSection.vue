@@ -143,6 +143,53 @@
         </article>
       </div>
 
+      <article v-if="production" class="card">
+        <header class="card-head">
+          <div>
+            <h2>产出画像</h2>
+            <p class="muted">近 7 天代码产出、语言与工具使用画像</p>
+          </div>
+          <span class="badge ok">已启用</span>
+        </header>
+        <div v-if="production.totals" class="metrics">
+          <MetricCard
+            label="净增行数"
+            :value="fmtNum(production.totals.net_lines ?? production.totals.netLines ?? 0)"
+          />
+          <MetricCard label="涉及文件" :value="fmtNum(production.totals.files ?? 0)" />
+          <MetricCard
+            label="失败率"
+            :value="fmtPercent(production.totals.fail_rate ?? production.totals.failRate ?? 0, 1)"
+          />
+          <MetricCard
+            label="重写率"
+            :value="
+              fmtPercent(production.totals.rewrite_rate ?? production.totals.rewriteRate ?? 0, 1)
+            "
+          />
+        </div>
+        <div v-if="production.languages.length || production.tools.length" class="grid-2">
+          <div v-if="production.languages.length">
+            <h3 class="small">语言分布</h3>
+            <ul class="kv">
+              <li v-for="item in production.languages" :key="item.label">
+                <span class="mono">{{ item.label }}</span>
+                <strong>{{ fmtNum(item.value) }}</strong>
+              </li>
+            </ul>
+          </div>
+          <div v-if="production.tools.length">
+            <h3 class="small">工具使用</h3>
+            <ul class="kv">
+              <li v-for="item in production.tools" :key="item.label">
+                <span class="mono">{{ item.label }}</span>
+                <strong>{{ fmtNum(item.value) }}</strong>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
       <div class="grid-2">
         <article class="card">
           <header class="card-head">
@@ -256,11 +303,11 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useQueryClient } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import type { MyUsageResponse } from '@/api/types'
-import { checkIn } from '@/api/endpoints'
-import { clientLabel, fmtCompact, fmtNum, fmtPoints, fmtRatio } from '@/utils/format'
+import { checkIn, getMyProduction } from '@/api/endpoints'
+import { clientLabel, fmtCompact, fmtNum, fmtPercent, fmtPoints, fmtRatio } from '@/utils/format'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -287,6 +334,44 @@ const pointsPct = computed(() => {
   const points = props.usage?.points
   return points ? quotaPct(points.usedPoints, points.budgetPoints) : 0
 })
+/** 产出画像：后端 available=false（事件表未迁移）时静默隐藏。 */
+const productionQuery = useQuery({
+  queryKey: ['my-production'],
+  queryFn: () => getMyProduction('7d'),
+  retry: false,
+  staleTime: 5 * 60_000,
+})
+
+interface CountItem {
+  label: string
+  value: number
+}
+
+const production = computed(() => {
+  const raw = (productionQuery.data.value ?? {}) as Record<string, unknown>
+  if (raw.available !== true) return null
+  const toItems = (value: unknown): CountItem[] => {
+    if (Array.isArray(value)) {
+      return (value as Record<string, unknown>[]).map((item) => ({
+        label: String(item.language ?? item.ext ?? item.tool ?? item.name ?? item.label ?? '—'),
+        value: Number(item.lines ?? item.count ?? item.calls ?? item.value ?? 0),
+      }))
+    }
+    if (value && typeof value === 'object') {
+      return Object.entries(value as Record<string, unknown>).map(([label, count]) => ({
+        label,
+        value: Number(count) || 0,
+      }))
+    }
+    return []
+  }
+  return {
+    totals: (raw.totals as Record<string, number>) ?? null,
+    languages: toItems(raw.languages),
+    tools: toItems(raw.tools ?? raw.fileTools),
+  }
+})
+
 const modelRows = computed(() => Object.entries(props.usage?.models ?? {}).slice(0, 8))
 const clientRows = computed(() => Object.entries(props.usage?.clients ?? {}).slice(0, 8))
 

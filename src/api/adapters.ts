@@ -7,6 +7,10 @@
  */
 
 import type {
+  CodeReviewComment,
+  CodeReviewCoverage,
+  CodeReviewRun,
+  CodeReviewRunsResponse,
   ConcurrencyResponse,
   LeaderboardResponse,
   MyActivityResponse,
@@ -28,9 +32,12 @@ import type {
   PlanExportJob,
   PlanExportPeriod,
   PlanExportPeriodsResponse,
+  PlanModelAnalysisResponse,
+  PlanModelAnalysisRow,
   PointBudgetUser,
   PointBudgetsResponse,
   PointSettings,
+  PointUsageBucket,
   ProfileMember,
   ScheduleResponse,
   ScheduleRule,
@@ -60,6 +67,15 @@ function n(value: unknown, fallback = 0): number {
     return Number(value)
   }
   return fallback
+}
+
+/** 可缺省的数值：字段不存在 / null / 空串 / 非数字时返回 undefined（而不是 0）。 */
+function optNum(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+    return Number(value)
+  }
+  return undefined
 }
 
 function nameOf(value: unknown): string {
@@ -252,9 +268,19 @@ export function adaptPointBudgets(rawValue: unknown): PointBudgetsResponse {
   const raw = rec(rawValue)
   const rows = list(raw.budgets).map((row) => {
     const usage = rec(row.usage)
+    const preferred = rec(row.preferred)
+    const hasPreferred = Boolean(s(preferred.anthropic) || s(preferred.responses))
     return {
       username: s(row.username),
       key: s(row.user),
+      disabled: Boolean(row.disabled),
+      // Go 当前不下发 preferred；后端补齐后无需改页面即可展示。
+      preferred: hasPreferred
+        ? {
+            anthropic: s(preferred.anthropic) || undefined,
+            responses: s(preferred.responses) || undefined,
+          }
+        : undefined,
       budget: {
         enabled: Boolean(row.enabled),
         budgetPoints: n(row.budgetPoints),
@@ -265,19 +291,37 @@ export function adaptPointBudgets(rawValue: unknown): PointBudgetsResponse {
       },
       usage: {
         usedPoints: n(row.usedPoints),
-        usedPointsExact: n(row.usedExact),
+        // 只有后端真的下发 usedExact 才用精确值；否则保持 undefined，页面回退 usedPoints。
+        usedPointsExact: optNum(row.usedExact),
       },
       remainingPoints: n(row.remainingPoints),
+      remainingPointsExact: optNum(row.remainingExact),
       pct: n(row.pct),
       periodStart: s(row.periodStart),
       periodEnd: s(row.periodEnd),
-      usageBreakdown: usage,
+      windowStart: s(row.windowStart) || undefined,
+      limitPoints: optNum(row.limitPoints),
+      grantPoints: optNum(row.grantPoints),
+      usedWeighted: optNum(row.usedWeighted),
+      limitWeighted: optNum(row.limitWeighted),
+      baselineWeighted: optNum(row.baselineWeighted),
+      rawWeighted: optNum(row.rawWeighted),
+      exhausted: Boolean(row.exhausted),
+      grants: list(row.grants) as unknown as PointBudgetUser['grants'],
+      usageBreakdown: {
+        today: rec(usage.today) as PointUsageBucket,
+        week: rec(usage.week) as PointUsageBucket,
+        month: rec(usage.month) as PointUsageBucket,
+      },
     } as PointBudgetUser
   })
   return {
     ok: true,
     rows,
     settings: rec(raw.settings) as unknown as PointSettings,
+    unitTokens: optNum(raw.unitTokens),
+    maxBudgetPoints: optNum(raw.maxBudgetPoints),
+    configVersion: optNum(raw.configVersion),
   }
 }
 
@@ -286,28 +330,218 @@ export function adaptPointBudgets(rawValue: unknown): PointBudgetsResponse {
 /** 把 GET /api/sessions 的行适配成会话表。 */
 export function adaptSessions(rawValue: unknown): SessionsResponse {
   const raw = rec(rawValue)
-  const rows: SessionRow[] = list(raw.rows).map((row, index) => {
+  const items = Array.isArray(raw.rows) ? raw.rows : raw.items
+  const rows: SessionRow[] = list(items).map((row, index) => {
     const session = s(row.session || row.id, String(index))
+    const userKey = s(row.userKey || row.user_key)
     return {
-      id: session,
-      user: s(row.userName || row.user_name || row.user_key || row.userKey),
-      user_name: s(row.userName || row.user_name),
-      client: s(row.client),
-      time: s(row.lastSeen || row.last_seen || row.firstSeen || row.first_seen),
-      date: s(row.date),
+      id: `${s(row.date)}-${session}-${index}`,
+      userKey: userKey || undefined,
+      user: s(row.userName || row.user_name || userKey),
+      user_name: s(row.userName || row.user_name) || undefined,
+      session,
+      client: s(row.client) || undefined,
+      start: s(row.firstSeen || row.first_seen || row.date) || undefined,
+      end: s(row.lastSeen || row.last_seen) || undefined,
+      time: s(row.lastSeen || row.last_seen || row.firstSeen || row.first_seen) || undefined,
+      date: s(row.date) || undefined,
+      days: n(row.days),
       requests: n(row.requests),
       inputTokens: n(row.inputTokens ?? row.input_tokens),
       outputTokens: n(row.outputTokens ?? row.output_tokens),
       cacheReadTokens: n(row.cacheRead ?? row.cache_read),
-      newInputPerTurn: n(row.newInputPerRequest ?? row.new_input_per_turn),
+      cacheCreationTokens: n(row.cacheCreation ?? row.cache_creation),
+      totalTokens: n(row.total ?? row.totalTokens),
+      newInputPerTurn: n(row.newInputPerRequest ?? row.newInputPerTurn ?? row.new_input_per_turn),
       cacheRate: n(row.cacheRate ?? row.cache_rate),
     }
   })
+  const summaryRaw = rec(raw.summary)
   return {
     rows,
     thresholds: rec(raw.thresholds) as unknown as SessionsResponse['thresholds'],
     range: s(raw.range) || undefined,
     note: s(raw.note) || undefined,
+    summary: Object.keys(summaryRaw).length
+      ? {
+          users: n(summaryRaw.users),
+          sessions: n(summaryRaw.sessions),
+          requests: n(summaryRaw.requests),
+          tokens: n(summaryRaw.tokens),
+        }
+      : undefined,
+    truncated: raw.truncated === true,
+    limit: n(raw.limit) || undefined,
+    from: s(raw.from) || undefined,
+    to: s(raw.to) || undefined,
+  }
+}
+
+// ───────────────────────────── 代码评审 ─────────────────────────────
+
+function flag(value: unknown, fallback = false): boolean {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function adaptReviewCoverage(value: unknown): CodeReviewCoverage | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = rec(value)
+  const sample = list(raw.sample).map((item) => ({
+    path: s(item.path),
+    classification: s(item.classification) || undefined,
+    reason: s(item.reason) || undefined,
+  }))
+  return {
+    selected: n(raw.selected),
+    completed: n(raw.completed),
+    reused: n(raw.reused),
+    failed: n(raw.failed),
+    waived: n(raw.waived),
+    byClass: Object.keys(rec(raw.byClass)).length
+      ? (Object.fromEntries(
+          Object.entries(rec(raw.byClass)).map(([key, count]) => [key, n(count)]),
+        ) as Record<string, number>)
+      : undefined,
+    reasons: Object.keys(rec(raw.reasons)).length
+      ? (Object.fromEntries(
+          Object.entries(rec(raw.reasons)).map(([key, count]) => [key, n(count)]),
+        ) as Record<string, number>)
+      : undefined,
+    sample,
+    completedPaths: Array.isArray(raw.completedPaths)
+      ? raw.completedPaths.map((item) => s(item)).filter(Boolean)
+      : undefined,
+    budgetExceeded: flag(raw.budgetExceeded),
+    terminalState: s(raw.terminalState) || undefined,
+    engineMessage: s(raw.engineMessage) || undefined,
+    ocrVersion: s(raw.ocrVersion) || undefined,
+    budgetNotice: s(raw.budgetNotice) || undefined,
+  }
+}
+
+/** 把 GET /api/code-review/runs|run 的运行行折叠成稳定视图模型。 */
+export function adaptReviewRun(rawValue: unknown): CodeReviewRun {
+  const raw = rec(rawValue)
+  const coverage = adaptReviewCoverage(raw.coverage)
+  const autoResume = rec(raw.autoResume)
+  return {
+    id: n(raw.id),
+    repo: s(raw.repoName || raw.repo) || undefined,
+    repoName: s(raw.repoName) || undefined,
+    repoId: s(raw.repoId) || undefined,
+    branch: s(raw.branch) || undefined,
+    status: s(raw.status, 'unknown'),
+    statusLabel: s(raw.statusLabel) || undefined,
+    createdAt: s(raw.createdAt) || undefined,
+    startedAt: s(raw.startedAt) || undefined,
+    finishedAt: s(raw.finishedAt) || undefined,
+    durationMs: n(raw.durationMs),
+    elapsedMs: n(raw.elapsedMs),
+    comments: n(raw.commentsCount ?? raw.comments),
+    commentsCount: n(raw.commentsCount ?? raw.comments),
+    pendingComments: n(raw.pendingComments),
+    dismissedCount: n(raw.dismissedCount),
+    droppedComments: n(raw.droppedComments),
+    commit: s(raw.toCommit || raw.commit) || undefined,
+    fromCommit: s(raw.fromCommit) || undefined,
+    toCommit: s(raw.toCommit) || undefined,
+    error: s(raw.error) || undefined,
+    errorClass: s(raw.errorClass) || undefined,
+    exitCode: n(raw.exitCode),
+    trigger: s(raw.trigger) || undefined,
+    triggerLabel: s(raw.triggerLabel) || undefined,
+    actor: s(raw.actor) || undefined,
+    author: s(raw.authorName || raw.actor) || undefined,
+    authorName: s(raw.authorName) || undefined,
+    authorEmail: s(raw.authorEmail) || undefined,
+    pusherEmail: s(raw.pusherEmail) || undefined,
+    note: s(raw.note) || undefined,
+    rangeMode: s(raw.rangeMode) || undefined,
+    rangeSource: s(raw.rangeSource) || undefined,
+    rangeNote: s(raw.rangeNote) || undefined,
+    commitsCount: n(raw.commitsCount),
+    filesReviewed: n(raw.filesReviewed),
+    unreviewedCount: n(raw.unreviewedCount),
+    coverageIncomplete: flag(raw.coverageIncomplete),
+    standardVersion: s(raw.standardVersion) || undefined,
+    inputTokens: n(raw.inputTokens),
+    outputTokens: n(raw.outputTokens),
+    cacheReadTokens: n(raw.cacheReadTokens),
+    cacheWriteTokens: n(raw.cacheWriteTokens),
+    attributedRequests: n(raw.attributedRequests),
+    attributedInput: n(raw.attributedInput),
+    attributedOutput: n(raw.attributedOutput),
+    ocrModel: s(raw.ocrModel) || undefined,
+    ocrProvider: s(raw.ocrProvider) || undefined,
+    sessionId: s(raw.sessionId) || undefined,
+    cursorAdvanced: flag(raw.cursorAdvanced),
+    notified: flag(raw.notified),
+    resolved: flag(raw.resolved),
+    resolvedAt: s(raw.resolvedAt) || undefined,
+    resolvedBy: s(raw.resolvedBy) || undefined,
+    coverage,
+    autoResume: Object.keys(autoResume).length
+      ? {
+          rounds: n(autoResume.rounds),
+          reused: n(autoResume.reused),
+          pending: n(autoResume.pending),
+          configured: n(autoResume.configured),
+          max: n(autoResume.max),
+          stopped: s(autoResume.stopped) || undefined,
+        }
+      : undefined,
+  }
+}
+
+/** 评论的 content→body、startLine→line 折叠；mock 已是视图模型。 */
+export function adaptReviewComment(rawValue: unknown): CodeReviewComment {
+  const raw = rec(rawValue)
+  const startLine = n(raw.startLine ?? raw.line)
+  return {
+    id: n(raw.id),
+    runId: n(raw.runId ?? raw.run_id) || undefined,
+    idx: n(raw.idx) || undefined,
+    path: s(raw.path || raw.file) || undefined,
+    file: s(raw.path || raw.file) || undefined,
+    line: startLine,
+    startLine,
+    endLine: n(raw.endLine) || undefined,
+    body: s(raw.body ?? raw.content ?? raw.message),
+    content: s(raw.content) || undefined,
+    message: s(raw.message) || undefined,
+    severity: s(raw.severity) || undefined,
+    existingCode: s(raw.existingCode) || undefined,
+    suggestionCode: s(raw.suggestionCode) || undefined,
+    truncated: flag(raw.truncated),
+    resolved: flag(raw.resolved),
+    dismissed: flag(raw.dismissed),
+    dismissedAt: s(raw.dismissedAt) || undefined,
+    dismissedBy: s(raw.dismissedBy) || undefined,
+    dismissedReason: s(raw.dismissReason) || undefined,
+    author: s(raw.author) || undefined,
+    createdAt: s(raw.createdAt) || undefined,
+    replies: Array.isArray(raw.replies) ? list(raw.replies).map(adaptReviewComment) : undefined,
+  }
+}
+
+export function adaptReviewRuns(rawValue: unknown): CodeReviewRunsResponse {
+  const raw = rec(rawValue)
+  const items = Array.isArray(raw.rows) ? raw.rows : raw.items
+  return {
+    ok: flag(raw.ok, true),
+    rows: list(items).map(adaptReviewRun),
+    total: n(raw.total) || undefined,
+  }
+}
+
+export function adaptReviewRunDetail(rawValue: unknown): {
+  run: CodeReviewRun
+  comments: CodeReviewComment[]
+} {
+  const raw = rec(rawValue)
+  return {
+    run: adaptReviewRun(raw.run),
+    comments: list(raw.comments).map(adaptReviewComment),
   }
 }
 
@@ -474,23 +708,43 @@ export function adaptMyRequests(rawValue: unknown): MyRequestsResponse {
   const items: MyRequestRow[] = list(raw.items).map((row) => ({
     id: n(row.id),
     time: s(row.at || row.createdAt || row.time || row.ts),
+    day: s(row.day) || undefined,
     model: s(row.model) || undefined,
     profile: s(row.profileName || row.profile) || undefined,
+    profileName: s(row.profileName) || undefined,
+    protocol: s(row.protocol) || undefined,
     client: s(row.client) || undefined,
+    turnKind: s(row.turnKind) || undefined,
     inputTokens: n(row.inputTokens),
     outputTokens: n(row.outputTokens),
     cacheReadTokens: n(row.cacheReadTokens ?? row.cacheRead),
     cacheCreationTokens: n(row.cacheCreationTokens ?? row.cacheWrite),
+    weightedTokens: n(row.weightedTokens),
+    billingWeightedTokens: n(row.billingWeightedTokens),
+    pointRate: n(row.pointRate),
     points: n(row.points),
     durationMs: n(row.durationMs) || undefined,
     status: s(row.status) || undefined,
   }))
   const cursor = raw.nextBeforeId
+  const summary = rec(raw.summary)
+  const range = rec(raw.range)
   return {
     items,
     cursor: cursor === null || cursor === undefined ? null : String(cursor),
     hasMore: Boolean(raw.hasMore),
     total: n(raw.total),
+    enabled: raw.enabled === undefined ? undefined : Boolean(raw.enabled),
+    summary: {
+      points: n(summary.points),
+      billingWeightedTokens: n(summary.billingWeightedTokens),
+      requests: n(summary.requests),
+    },
+    retentionDays: n(raw.retentionDays) || undefined,
+    range: {
+      start: s(range.start) || undefined,
+      end: s(range.end) || undefined,
+    },
   }
 }
 
@@ -705,17 +959,24 @@ function adaptPoints(raw: Raw | undefined): MyPointsInfo | undefined {
 function adaptCheckin(value: unknown): MyCheckInInfo | undefined {
   if (!value) return undefined
   const raw = rec(value)
+  const mode = s(raw.mode) || undefined
+  const pointsMode = mode === 'points' || Number(raw.todayPoints) > 0 || raw.minPoints !== undefined
   return {
     available: Boolean(raw.available),
     enabled: Boolean(raw.enabled),
+    mode: mode ?? (pointsMode ? 'points' : 'quota'),
     streak: n(raw.streak),
     totalCheckIns: n(raw.totalCheckIns),
     totalTokens: n(raw.totalTokens),
+    totalPoints: n(raw.totalPoints),
     checkedInToday: Boolean(raw.checkedInToday),
     todayAmount: n(raw.todayAmount),
+    todayPoints: n(raw.todayPoints),
     todayPools: Array.isArray(raw.todayPools) ? raw.todayPools.map((v) => s(v)) : [],
     minTokens: n(raw.minTokens),
     maxTokens: n(raw.maxTokens),
+    minPoints: n(raw.minPoints),
+    maxPoints: n(raw.maxPoints),
   }
 }
 
@@ -875,6 +1136,18 @@ export function adaptMyUsage(
     // leaderboard 由 LeaderboardSection 单独渲染，这里只保留以兼容类型。
     response.leaderboard = raw.leaderboard as unknown as MyUsageResponse['leaderboard']
   }
+  if (raw.review !== undefined) {
+    const reviewRaw = rec(raw.review)
+    response.review = {
+      available: reviewRaw.available === undefined ? undefined : Boolean(reviewRaw.available),
+      enabled: reviewRaw.enabled === undefined ? undefined : Boolean(reviewRaw.enabled),
+      repoCount: n(reviewRaw.repoCount) || undefined,
+      unread: n(reviewRaw.unread),
+      lastSeenAt: s(reviewRaw.lastSeenAt) || undefined,
+      note: s(reviewRaw.note) || undefined,
+    }
+    response.pending = n(reviewRaw.unread)
+  }
   if (response.preferredProfiles && response.availableProfiles.length > 0) {
     // 后端 /api/my-preferred-profile 只返回当前偏好，不返回可选方案列表；
     // 用 my-usage 顶层 profiles（已授权方案）填充下拉选项。
@@ -896,17 +1169,38 @@ export function adaptLeaderboard(rawValue: unknown): LeaderboardResponse {
     name: s(row.name) || s(row.userName) || s(row.user_name) || s(row.userKey),
     value: n(row.value, n(row.requests) || n(row.tokens)),
     isMe: Boolean(row.isMe),
+    userKey: s(row.userKey) || s(row.user_key) || undefined,
+    detail: rec(row.detail) as Record<string, number>,
   }))
   let me: LeaderboardResponse['me']
   for (const row of rows) {
     if (row.isMe) me = { rank: row.rank, value: row.value }
   }
+  const cohortRaw = rec(source.cohort)
+  const dimensions = list(source.dimensions).map((item) => ({
+    key: s(item.key),
+    label: s(item.label, s(item.key)),
+    unit: s(item.unit) || undefined,
+    available: item.available === undefined ? undefined : Boolean(item.available),
+    minSample: n(item.minSample) || undefined,
+  }))
   return {
     rows,
     dimension: s(source.dimension) || undefined,
+    dimensionLabel: s(source.dimensionLabel) || undefined,
+    unit: s(source.unit) || undefined,
+    hint: s(source.hint) || undefined,
     window: s(source.window) || undefined,
-    me,
+    me: me ?? (rec(source.me).rank ? { rank: n(rec(source.me).rank), value: n(rec(source.me).value) } : undefined),
     note: s(source.note) || s(raw.error) || undefined,
+    sample: { minRequests: n(rec(source.sample).minRequests) || undefined },
+    cohort: {
+      active: n(cohortRaw.active) || undefined,
+      qualified: n(cohortRaw.qualified) || undefined,
+      total: n(cohortRaw.total) || undefined,
+      listed: n(cohortRaw.listed) || undefined,
+    },
+    dimensions: dimensions.length > 0 ? dimensions : undefined,
   }
 }
 
@@ -926,3 +1220,69 @@ export function activitySummary(rawValue: unknown): {
 }
 
 export type { SessionRow }
+
+// ───────────────────────────── 方案模型分析 ─────────────────────────────
+
+/**
+ * 把 GET /api/plan-model-analysis 归一成视图模型。
+ *
+ * Go 把明细放在 `modelAnalysis.rows`（`rows` 为旧 mock 形状），同时下发
+ * summary/modelAnalysis/windowLabel；视图层统一只读归一后的结构。
+ */
+export function adaptPlanModelAnalysis(rawValue: unknown): PlanModelAnalysisResponse {
+  const raw = rec(rawValue)
+  const analysisRaw = rec(raw.modelAnalysis)
+  const summaryRaw = rec(raw.summary)
+  const toRow = (value: unknown): PlanModelAnalysisRow => {
+    const row = rec(value)
+    const billShare = row.billShare === undefined ? undefined : n(row.billShare)
+    return {
+      model: s(row.model),
+      profile: s(row.profile) || undefined,
+      requests: row.requests === undefined ? undefined : n(row.requests),
+      inputTokens: row.inputTokens === undefined ? undefined : n(row.inputTokens),
+      outputTokens: row.outputTokens === undefined ? undefined : n(row.outputTokens),
+      weighted: row.weighted === undefined ? undefined : n(row.weighted),
+      raw: row.raw === undefined ? undefined : n(row.raw),
+      billShare,
+      cumShare: row.cumShare === undefined ? undefined : n(row.cumShare),
+      effRate: row.effRate === undefined ? undefined : n(row.effRate),
+      cost: row.cost === undefined ? undefined : n(row.cost),
+      share: row.share === undefined ? billShare : n(row.share),
+    }
+  }
+  // 旧形状直接平铺 rows；Go 形状放在 modelAnalysis 里。
+  const sourceRows = Array.isArray(raw.rows) ? list(raw.rows) : list(analysisRaw.rows)
+  const rows = sourceRows.map(toRow).filter((row) => row.model !== '')
+  const topRaw = analysisRaw.topModel
+  return {
+    ok: raw.ok === undefined ? true : Boolean(raw.ok),
+    rows,
+    window: s(raw.window) || undefined,
+    windowLabel: s(raw.windowLabel) || undefined,
+    profile: s(raw.profile) || undefined,
+    profileName: s(raw.profileName) || undefined,
+    from: s(raw.from) || undefined,
+    to: s(raw.to) || undefined,
+    generatedAt: s(raw.generatedAt) || undefined,
+    summary: {
+      requests: n(summaryRaw.requests) || undefined,
+      input: n(summaryRaw.input) || undefined,
+      output: n(summaryRaw.output) || undefined,
+      cacheWrite: n(summaryRaw.cacheWrite) || undefined,
+      cacheRead: n(summaryRaw.cacheRead) || undefined,
+      total: n(summaryRaw.total) || undefined,
+      weighted: n(summaryRaw.weighted) || undefined,
+      activeUsers: n(summaryRaw.activeUsers) || undefined,
+      daysWithData: n(summaryRaw.daysWithData) || undefined,
+    },
+    modelAnalysis: {
+      rows,
+      topModel: topRaw ? toRow(topRaw) : null,
+      top2Share: n(analysisRaw.top2Share),
+      attribution: n(analysisRaw.attribution),
+      planWeighted: n(analysisRaw.planWeighted),
+      planRequests: n(analysisRaw.planRequests),
+    },
+  }
+}

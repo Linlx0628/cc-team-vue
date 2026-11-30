@@ -110,8 +110,10 @@
         <article class="card">
           <header class="card-head">
             <div>
-              <h2>额度签到</h2>
-              <p class="muted">仅额度模式可用</p>
+              <h2>{{ checkinPointsMode ? '点数签到' : '额度签到' }}</h2>
+              <p class="muted">
+                {{ checkinPointsMode ? '签到获得的点数计入本期预算' : '签到获得的额度计入当日额度' }}
+              </p>
             </div>
             <span v-if="checkin?.checkedInToday" class="badge ok">今日已签到</span>
           </header>
@@ -119,11 +121,25 @@
             <div class="metrics small-metrics">
               <MetricCard label="连续签到" :value="`${checkin.streak} 天`" />
               <MetricCard label="累计签到" :value="`${checkin.totalCheckIns} 次`" />
-              <MetricCard label="累计获得" :value="fmtCompact(checkin.totalTokens)" />
+              <MetricCard
+                label="累计获得"
+                :value="
+                  checkinPointsMode
+                    ? `${fmtPoints(checkin.totalPoints ?? 0)} 点`
+                    : fmtCompact(checkin.totalTokens)
+                "
+              />
             </div>
             <p class="muted">
-              每次随机 {{ fmtCompact(checkin.minTokens) }} ~
-              {{ fmtCompact(checkin.maxTokens) }} token，直接计入当日额度。
+              <template v-if="checkinPointsMode">
+                每次随机 {{ fmtPoints(checkin.minPoints ?? 0) }} ~
+                {{ fmtPoints(checkin.maxPoints ?? 0) }} 点，1 点 =
+                {{ fmtNum(points?.unitTokens ?? 10000) }} token。
+              </template>
+              <template v-else>
+                每次随机 {{ fmtCompact(checkin.minTokens) }} ~
+                {{ fmtCompact(checkin.maxTokens) }} token，直接计入当日额度。
+              </template>
             </p>
             <button
               class="btn accent"
@@ -133,7 +149,7 @@
               {{ checkin.checkedInToday ? '今日已签到' : '立即签到' }}
             </button>
           </template>
-          <p v-else class="muted">当前为点数模式，签到已切换为点数兑换。</p>
+          <p v-else class="muted">签到功能未开启或当前 Key 暂无可签到方案。</p>
         </article>
 
         <article class="card">
@@ -243,6 +259,13 @@ const pointsPct = computed(() =>
   points.value ? quotaPct(points.value.usedPoints, points.value.budgetPoints) : 0,
 )
 const checkin = computed(() => props.usage?.checkin)
+/** 点数模式下签到发点数，额度模式下签到发额度。 */
+const checkinPointsMode = computed(
+  () =>
+    checkin.value?.mode === 'points' ||
+    Boolean(points.value?.enabled) ||
+    checkin.value?.minPoints !== undefined,
+)
 const quotaRequest = computed(() => props.usage?.quotaRequest)
 const preferred = computed(() => props.usage?.preferredProfiles)
 const protocols = ['anthropic', 'responses'] as const
@@ -306,7 +329,11 @@ async function doCheckin(): Promise<void> {
   busy.value = true
   try {
     const result = await checkIn()
-    message.value = `签到成功：+${fmtNum(result.amount)} token`
+    if (result.mode === 'points' || checkinPointsMode.value) {
+      message.value = `签到成功！获得 ${fmtPoints(result.amount)} 点，已计入本期预算。`
+    } else {
+      message.value = `签到成功！获得 ${fmtCompact(result.amount)} token，已计入当日额度。`
+    }
     messageTone.value = 'ok'
     await refresh()
   } catch (err) {

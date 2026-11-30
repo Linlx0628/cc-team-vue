@@ -16,7 +16,10 @@ import {
   adaptMyReview,
   adaptPlanExportJobs,
   adaptPlanExportPeriods,
+  adaptPlanModelAnalysis,
   adaptPointBudgets,
+  adaptReviewRunDetail,
+  adaptReviewRuns,
   adaptScheduleResponse,
   adaptSessions,
   adaptUpstreamQuota,
@@ -55,6 +58,8 @@ import type {
   ProductionAlertRow,
   ProductionProjectRow,
   ProductionSummaryResponse,
+  QuotaDailyOpRequest,
+  QuotaDailyOpResult,
   QuotaPoolSaveRequest,
   QuotaRequestItem,
   QuotaRequestsResponse,
@@ -212,8 +217,15 @@ export function savePointSettings(settings: PointSettings): Promise<OkResult> {
   return apiPost<OkResult>('/api/point-budget/settings', settings)
 }
 
-export function saveProfilePointLimits(profiles: Record<string, unknown>): Promise<OkResult> {
-  return apiPost<OkResult>('/api/profile-point-limits/save', { profiles })
+/**
+ * POST /api/profile-point-limits/save。
+ * Go 契约只认 `limits`（`profiles` 是旧字段名，语义不同）；逐成员上限 `users`
+ * 不传时服务端会保留原值，避免把成员级封顶清空。
+ */
+export function saveProfilePointLimits(
+  limits: Record<string, { total?: Record<string, unknown> }>,
+): Promise<OkResult> {
+  return apiPost<OkResult>('/api/profile-point-limits/save', { limits })
 }
 
 export function grantPoints(
@@ -251,12 +263,14 @@ export function getProductionSummary(range = '7d'): Promise<ProductionSummaryRes
   return apiGet<ProductionSummaryResponse>(`/api/production/summary${qs({ range })}`)
 }
 
-export function getProductionProjects(): Promise<{ rows: ProductionProjectRow[] }> {
-  return apiGet('/api/production/projects')
+export function getProductionProjects(
+  range = '7d',
+): Promise<{ rows: ProductionProjectRow[] }> {
+  return apiGet(`/api/production/projects${qs({ range })}`)
 }
 
-export function getProductionAlerts(): Promise<{ rows: ProductionAlertRow[] }> {
-  return apiGet('/api/production/alerts')
+export function getProductionAlerts(range = '7d'): Promise<{ rows: ProductionAlertRow[] }> {
+  return apiGet(`/api/production/alerts${qs({ range })}`)
 }
 
 export function markProductionAlertsSeen(id: string | number): Promise<OkResult> {
@@ -267,8 +281,8 @@ export function getProductionAlertsUnread(): Promise<{ idle: number }> {
   return apiGet('/api/production/alerts/unread')
 }
 
-export function getProductionCosts(): Promise<ProductionCostsResponse> {
-  return apiGet<ProductionCostsResponse>('/api/production/costs')
+export function getProductionCosts(range = '7d'): Promise<ProductionCostsResponse> {
+  return apiGet<ProductionCostsResponse>(`/api/production/costs${qs({ range })}`)
 }
 
 /** cc-team-go 的产出报告是 HTML 附件，用新窗口下载（cookie 鉴权）。 */
@@ -276,8 +290,11 @@ export function productionReportUrl(range = '7d'): string {
   return `/api/production/report${qs({ range })}`
 }
 
-export function getProductionUser(key: string): Promise<Record<string, unknown>> {
-  return apiGet(`/api/production/user/${encodeURIComponent(key)}`)
+export function getProductionUser(
+  key: string,
+  range = '7d',
+): Promise<Record<string, unknown>> {
+  return apiGet(`/api/production/user/${encodeURIComponent(key)}${qs({ range })}`)
 }
 
 export function getProductionMe(range = '7d'): Promise<Record<string, unknown>> {
@@ -296,8 +313,8 @@ export function pruneProduction(days: number): Promise<OkResult> {
   return apiPost<OkResult>('/api/production/prune', { days })
 }
 
-export function getSessions(range = '7d', user = ''): Promise<SessionsResponse> {
-  return apiGet(`/api/sessions${qs({ range, user })}`).then((raw) =>
+export function getSessions(range = '7d', user = '', limit = 500): Promise<SessionsResponse> {
+  return apiGet(`/api/sessions${qs({ range, user, limit })}`).then((raw) =>
     isMockActive() ? (raw as SessionsResponse) : adaptSessions(raw),
   )
 }
@@ -308,15 +325,22 @@ export function getReviewStatus(): Promise<CodeReviewStatusResponse> {
   return apiGet<CodeReviewStatusResponse>('/api/code-review/status')
 }
 
-export function getReviewRuns(limit = 50): Promise<CodeReviewRunsResponse> {
-  return apiGet<CodeReviewRunsResponse>(`/api/code-review/runs${qs({ limit })}`)
+export function getReviewRuns(limit = 200): Promise<CodeReviewRunsResponse> {
+  return apiGet<CodeReviewRunsResponse>(`/api/code-review/runs${qs({ limit })}`).then((raw) =>
+    isMockActive() ? raw : adaptReviewRuns(raw),
+  )
 }
 
 export function getReviewRun(id: string | number): Promise<{
   run: CodeReviewRunsResponse['rows'][number]
   comments: CodeReviewReport['comments']
 }> {
-  return apiGet(`/api/code-review/run${qs({ id })}`)
+  return apiGet<{
+    run: CodeReviewRunsResponse['rows'][number]
+    comments: CodeReviewReport['comments']
+  }>(`/api/code-review/run${qs({ id, commentsLimit: 500 })}`).then((raw) =>
+    isMockActive() ? raw : adaptReviewRunDetail(raw),
+  )
 }
 
 /** 评审报告由后端直接渲染 HTML（text/html），用 apiText 取回后在新窗口打开。 */
@@ -384,10 +408,6 @@ export function resolveReviewRun(id: string | number, resolved: boolean): Promis
   return apiPost('/api/code-review/runs/resolve', { id, resolved })
 }
 
-export function resolveReviewComment(id: string | number, resolved: boolean): Promise<OkResult> {
-  return apiPost('/api/code-review/runs/resolve', { id, resolved })
-}
-
 export function dismissReviewComment(
   id: string | number,
   dismissed: boolean,
@@ -439,7 +459,9 @@ export function getPlanModelAnalysis(
   profile: string,
   window = '7d',
 ): Promise<PlanModelAnalysisResponse> {
-  return apiGet<PlanModelAnalysisResponse>(`/api/plan-model-analysis${qs({ profile, window })}`)
+  return apiGet(`/api/plan-model-analysis${qs({ profile, window })}`).then((raw) =>
+    isMockActive() ? (raw as PlanModelAnalysisResponse) : adaptPlanModelAnalysis(raw),
+  )
 }
 
 export function exportFileUrl(jobId: string, kind: 'html' | 'xlsx'): string {
@@ -581,8 +603,8 @@ export function deleteQuotaPool(
   return apiPost('/api/quota-pool/delete', { pool })
 }
 
-export function saveQuotaDailyOp(payload: Record<string, unknown>): Promise<OkResult> {
-  return apiPost('/api/quota/daily-op', payload)
+export function saveQuotaDailyOp(payload: QuotaDailyOpRequest): Promise<QuotaDailyOpResult> {
+  return apiPost<QuotaDailyOpResult>('/api/quota/daily-op', payload)
 }
 
 // ───────────────────────────── 数据管理 ─────────────────────────────
@@ -673,7 +695,17 @@ export interface QuotaRequestsQuery {
 }
 
 export function getQuotaRequests(query: QuotaRequestsQuery = {}): Promise<QuotaRequestsResponse> {
-  return apiGet<QuotaRequestsResponse>(`/api/quota-requests${qs(query)}`)
+  // Go 返回 { requests, count }；mock 返回 rows。两种形态都归一到 rows。
+  return apiGet<RawQuotaRequests>(`/api/quota-requests${qs(query)}`).then((raw) => ({
+    ...raw,
+    rows: raw.rows ?? raw.requests ?? [],
+    total: raw.total ?? raw.count ?? raw.requests?.length ?? 0,
+  }))
+}
+
+type RawQuotaRequests = QuotaRequestsResponse & {
+  requests?: QuotaRequestItem[]
+  count?: number
 }
 
 export function handleQuotaRequest(payload: {
@@ -779,7 +811,16 @@ export function getPreferredProfile(): Promise<Record<string, unknown>> {
   return apiGet('/api/my-preferred-profile')
 }
 
-export function checkIn(): Promise<{ ok: boolean; amount: number; pools: string[] }> {
+export interface CheckInResult {
+  ok: boolean
+  mode?: 'points' | 'quota' | string
+  amount: number
+  pools?: string[]
+  billingWeighted?: number
+  status?: Record<string, unknown>
+}
+
+export function checkIn(): Promise<CheckInResult> {
   return apiPost('/api/checkin')
 }
 
@@ -823,8 +864,19 @@ export function getMyReviewRun(id: string | number): Promise<Record<string, unkn
   return apiGet(`/api/my-review/run${qs({ id })}`)
 }
 
-export function resolveMyReviewComment(id: string | number, resolved: boolean): Promise<OkResult> {
+/** POST /api/my-review/resolve：把整次评审运行标记为已解决 / 撤销。 */
+export function resolveMyReview(id: string | number, resolved = true): Promise<OkResult> {
   return apiPost('/api/my-review/resolve', { id, resolved })
+}
+
+/** 兼容旧调用名。 */
+export function resolveMyReviewComment(id: string | number, resolved: boolean): Promise<OkResult> {
+  return resolveMyReview(id, resolved)
+}
+
+/** GET /api/production/me：成员产出画像（后端迁移完成前返回 available:false）。 */
+export function getMyProduction(range = '7d'): Promise<Record<string, unknown>> {
+  return apiGet(`/api/production/me${qs({ range })}`)
 }
 
 export function dismissMyReviewComment(

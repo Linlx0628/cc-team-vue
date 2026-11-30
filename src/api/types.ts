@@ -117,6 +117,46 @@ export interface ProfileSummary {
   members?: string[]
   /** 点数模式标记（部分接口返回） */
   pointsEligible?: boolean
+  /**
+   * `/api/stats?section=profiles` 的 profileSummaries 运行态（Go 已下发，旧后端可能缺省）。
+   * 缺省时视图层显示「—」，不猜测。
+   */
+  todayTokens?: number
+  todayRequests?: number
+  /** 后端按活跃窗口计算的是否使用中。 */
+  active?: boolean | null
+  /** 在途上游请求数。 */
+  inflight?: number
+  /** 最后活跃时间（ISO）。 */
+  lastActive?: string
+  /** 熔断状态：closed / half / open。 */
+  breakerState?: 'closed' | 'half' | 'open' | string
+  /** 熔断冷却剩余秒数（open 时有效）。 */
+  breakerCooldownRemaining?: number
+  /** 限流信息（后端尚未返回；旧版字段形状）。 */
+  rateLimit?: { resumeAt?: string | number; source?: string; [key: string]: unknown } | null
+  /** 旧版徽标 / 入口列所需分组信息（后端尚未返回）。 */
+  inDefaultGroup?: boolean
+  inResponsesGroup?: boolean
+  defaultGroupOrder?: number
+  responsesGroupOrder?: number
+  restricted?: boolean
+  /**
+   * `/api/stats` 的 rates 段实际会带出方案的倍率配置（OpenAPI 的 ProfileSummary 未列全）：
+   * 配额峰谷倍率、模型级覆盖、峰时段与点数计费系数。全部可选，缺省时视图层按「未配置」处理。
+   */
+  upstream?: string
+  userCount?: number
+  quotaPool?: string
+  allowedModels?: string[]
+  peakHours?: PeakHour[]
+  peakQuotaRate?: number
+  offPeakQuotaRate?: number
+  modelQuotaRates?: Record<string, { peak?: number; offPeak?: number }>
+  pointsBillingFactor?: number
+  pointPeakRate?: number | null
+  pointOffPeakRate?: number | null
+  pointModelRates?: Record<string, { peak?: number | null; offPeak?: number | null }>
 }
 
 export interface EgressStats {
@@ -166,12 +206,37 @@ export interface UserQuotaEff {
   rawUsed?: number
 }
 
-/** 方案倍率看板行。 */
+/**
+ * 方案倍率看板行。
+ *
+ * Go 当前 `/api/stats?section=rates` 只下发「按模型聚合」的 `{model, peak, offPeak, profiles}`；
+ * 旧版 Node 还按（方案 × 模型）展开，额外带 profile/suffix/protocol/rate/point* 等字段。
+ * 这里把两类字段都声明为可选，视图层按「有 profile 就是展开行，否则用 profiles 反查方案」兼容。
+ */
 export interface ModelRateBoardRow {
   model: string
-  peak: number
-  offPeak: number
+  peak?: number | null
+  offPeak?: number | null
+  /** 按模型聚合时：引用该模型的方案名（可能重复，使用方需去重） */
   profiles?: string[]
+  /** 以下为按（方案 × 模型）展开时的行级字段（旧版 Node 形状，Go 当前未下发）。 */
+  profile?: string
+  suffix?: string
+  protocol?: Protocol
+  rate?: number | null
+  inPeak?: boolean
+  custom?: boolean
+  aliases?: string[]
+  peakAliases?: string[]
+  pointPeak?: number | null
+  pointOffPeak?: number | null
+  pointRate?: number | null
+  pointCustom?: boolean
+  pointConfigured?: boolean
+  planPointsFactor?: number
+  todayRaw?: number
+  todayWeighted?: number
+  todayRequests?: number
 }
 
 export interface ProfileRateSummary {
@@ -235,6 +300,10 @@ export interface ConcurrencyPoint {
   avg: number
   peak: number
   requests: number
+  /** 后端兼容字段：部分版本用 max/ts/tMs 命名。 */
+  max?: number
+  ts?: string
+  tMs?: number
 }
 
 export interface ConcurrencyResponse {
@@ -243,8 +312,12 @@ export interface ConcurrencyResponse {
   granularity: 'second' | 'minute'
   bucketMs: number
   current: number
-  summary: { avg: number; peak: number; requests: number }
+  summary: { avg: number; peak: number; requests: number; max?: number; p95?: number }
   points: ConcurrencyPoint[]
+  /** 后端附加说明与保留期（真实接口已返回，前端不伪造）。 */
+  note?: string
+  minuteRetentionDays?: number
+  secondRetentionHours?: number
 }
 
 export type UpstreamSiteStatus = 'ok' | 'warn' | 'error' | 'unknown' | 'disabled'
@@ -292,10 +365,27 @@ export interface UpstreamQuotaConfigResponse {
 
 // ───────────────────────────── 点数预算 ─────────────────────────────
 
+/** 点数周期用量桶（/api/point-budgets 的 usage.today/week/month）。 */
+export interface PointUsageBucket {
+  period?: string
+  points?: number
+  requests?: number
+}
+
+/** 点数发放记录（/api/point-budgets 行的 grants[]）。 */
+export interface PointBudgetGrant {
+  id?: number | string
+  points?: number
+  expiresAt?: string
+  note?: string
+  [key: string]: unknown
+}
+
 export interface PointBudgetUser {
   username: string
   key: string
   disabled?: boolean
+  /** 成员偏好方案；Go 当前预算接口不下发，保留字段以便后端补齐后自动展示 */
   preferred?: { anthropic?: string; responses?: string }
   budget: {
     enabled: boolean
@@ -305,18 +395,41 @@ export interface PointBudgetUser {
     note?: string
     billingFactor?: number
   }
-  usage: { usedPoints: number; usedPointsExact?: number }
+  usage: {
+    usedPoints: number
+    /** 后端下发 usedExact 时才存在；缺省时页面用 usedPoints 两位小数兜底 */
+    usedPointsExact?: number
+  }
   remainingPoints: number
   remainingPointsExact?: number
   pct: number
   periodStart?: string
   periodEnd?: string
+  /** 本期窗口起点（可能与周期起点不同，如中途开启预算） */
+  windowStart?: string
+  /** = 预算点数 + 有效发放点数（Go 的 limitPoints） */
+  limitPoints?: number
+  /** 仍在有效期内的发放点数合计（Go 的 grantPoints） */
+  grantPoints?: number
+  /** 已用计费加权 Token（1 点 = 10000） */
+  usedWeighted?: number
+  limitWeighted?: number
+  baselineWeighted?: number
+  rawWeighted?: number
+  exhausted?: boolean
+  grants?: PointBudgetGrant[]
+  /** today / week / month 三桶用量 */
+  usageBreakdown?: Record<string, PointUsageBucket>
 }
 
 export interface PointBudgetsResponse {
   ok?: boolean
   rows: PointBudgetUser[]
   settings?: PointSettings
+  /** 1 点对应的 billing weighted tokens（Go 当前固定 10000） */
+  unitTokens?: number
+  maxBudgetPoints?: number
+  configVersion?: number
 }
 
 // ───────────────────────────── 生产质量 / 会话 / 成本 ─────────────────────────────
@@ -330,6 +443,12 @@ export interface ProductionSummaryRow {
   rewrite_rate: number
   verify_density: number
   token_per_line: number
+  /** Go 额外下发（OpenAPI 未列全）。 */
+  tool_calls?: number
+  edit_count?: number
+  errs?: number
+  lines_add?: number
+  lines_del?: number
   alerts?: number
 }
 
@@ -344,9 +463,12 @@ export interface ProductionSummaryResponse {
 export interface ProductionProjectRow {
   project: string
   users: number
+  sessions?: number
   files: number
   lines_add: number
   lines_del: number
+  net_lines: number
+  edit_count?: number
 }
 
 export interface ProductionAlertRow {
@@ -375,35 +497,79 @@ export interface ProductionCostsResponse {
 }
 
 export interface ProductionUserDetail {
-  files: { file_path: string; la: number; ld: number }[]
-  languages: { ext: string }[]
-  tools: { tool: string; calls: number; file_edits: number }[]
-  days: { date: string; la: number; ld: number }[]
+  user_key?: string
+  user_name?: string
+  from?: string
+  to?: string
+  totals?: {
+    tool_calls?: number
+    edit_count?: number
+    lines_add?: number
+    lines_del?: number
+    net_lines?: number
+    files?: number
+  }
+  /** Go 用 path / lines_add / edits；la / ld / file_path 为旧版字段兜底。 */
+  files: {
+    path?: string
+    file_path?: string
+    edits?: number
+    lines_add?: number
+    la?: number
+    ld?: number
+  }[]
+  languages: { ext: string; lines_add?: number; edits?: number }[]
+  tools: { tool: string; calls: number; file_edits: number; lines_add?: number }[]
+  days: { date: string; la: number; ld: number; edits?: number; errs?: number }[]
 }
 
 export type SessionGrade = 'good' | 'warn' | 'bad' | 'unknown'
 
 export interface SessionRow {
   id?: string | number
+  /** 分组用的稳定标识（后端已掩码），仅用于前端筛选，不展示。 */
+  userKey?: string
   user?: string
   user_name?: string
+  session?: string
   client?: string
   model?: string
   profile?: string
+  project?: string
+  title?: string
   start?: string
   end?: string
   time?: string
   date?: string
+  days?: number
   durationMs?: number
   requests?: number
   inputTokens?: number
   outputTokens?: number
   cacheReadTokens?: number
+  cacheCreationTokens?: number
+  /** 后端 total 口径：inputTokens + outputTokens（不含缓存读写）。 */
+  totalTokens?: number
   newInputPerTurn?: number
   cacheRate?: number
+  /** 以下字段当前后端 /api/sessions 未返回，列位保留，禁止伪造。 */
+  toolCalls?: number
+  toolErrors?: number
+  files?: number
+  netLines?: number
   failRate?: number
+  fragments?: number
+  automation?: boolean
   grade?: SessionGrade
   gradeLabel?: string
+}
+
+/** GET /api/sessions 的 summary（仅全量口径，不含真人/自动化拆分）。 */
+export interface SessionsSummary {
+  users: number
+  sessions: number
+  requests: number
+  tokens: number
 }
 
 export interface SessionThresholds {
@@ -418,13 +584,52 @@ export interface SessionsResponse {
   thresholds: SessionThresholds
   range?: string
   note?: string
+  summary?: SessionsSummary
+  truncated?: boolean
+  limit?: number
+  from?: string
+  to?: string
 }
 
 // ───────────────────────────── 代码评审 ─────────────────────────────
 
+export interface CodeReviewCoverageSample {
+  path: string
+  classification?: string
+  reason?: string
+}
+
+/** 后端的覆盖率清单：selected 是选中集，sample 才是未评集。 */
+export interface CodeReviewCoverage {
+  selected?: number
+  completed?: number
+  reused?: number
+  failed?: number
+  waived?: number
+  byClass?: Record<string, number>
+  reasons?: Record<string, number>
+  sample?: CodeReviewCoverageSample[]
+  completedPaths?: string[]
+  budgetExceeded?: boolean
+  terminalState?: string
+  engineMessage?: string
+  ocrVersion?: string
+  budgetNotice?: string
+}
+
+export interface CodeReviewAutoResume {
+  rounds?: number
+  reused?: number
+  pending?: number
+  configured?: number
+  max?: number
+  stopped?: string
+}
+
 export interface CodeReviewRun {
   id: number | string
   repo?: string
+  repoName?: string
   repoId?: string
   branch?: string
   status: 'queued' | 'running' | 'success' | 'failed' | 'cancelled' | 'skipped' | string
@@ -433,12 +638,59 @@ export interface CodeReviewRun {
   startedAt?: string
   finishedAt?: string
   durationMs?: number
+  elapsedMs?: number
   comments?: number
+  commentsCount?: number
   pendingComments?: number
+  dismissedCount?: number
+  droppedComments?: number
   commit?: string
+  fromCommit?: string
+  toCommit?: string
   error?: string
+  errorClass?: string
+  exitCode?: number
   trigger?: string
+  triggerLabel?: string
+  actor?: string
   author?: string
+  authorName?: string
+  authorEmail?: string
+  pusherEmail?: string
+  note?: string
+  rangeMode?: string
+  rangeSource?: string
+  rangeNote?: string
+  commitsCount?: number
+  filesReviewed?: number
+  unreviewedCount?: number
+  coverageIncomplete?: boolean
+  standardVersion?: string
+  inputTokens?: number
+  outputTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+  attributedRequests?: number
+  attributedInput?: number
+  attributedOutput?: number
+  ocrModel?: string
+  ocrProvider?: string
+  sessionId?: string
+  cursorAdvanced?: boolean
+  notified?: boolean
+  resolved?: boolean
+  resolvedAt?: string
+  resolvedBy?: string
+  coverage?: CodeReviewCoverage
+  autoResume?: CodeReviewAutoResume
+}
+
+export interface CodeReviewProbe {
+  ocrInstalled?: boolean
+  ocrVersion?: string
+  gitInstalled?: boolean
+  gitVersion?: string
+  gitOk?: boolean
 }
 
 export interface CodeReviewStatusResponse {
@@ -449,6 +701,16 @@ export interface CodeReviewStatusResponse {
   lastRun?: CodeReviewRun | null
   repos?: number
   nextRuns?: { repo: string; at: string }[]
+  /** 后端实际返回的字段（review_routes.go 的 status 视图）。 */
+  ok?: boolean
+  workspaceDir?: string
+  queue?: number
+  repoList?: CodeReviewRepo[]
+  todayTokens?: number
+  dailyTokenBudget?: number
+  budgetExhausted?: boolean
+  providerKeySet?: boolean
+  probe?: CodeReviewProbe
 }
 
 export interface CodeReviewRunsResponse {
@@ -480,15 +742,28 @@ export interface CodeReviewSettingsView {
 
 export interface CodeReviewComment {
   id: number | string
+  runId?: number | string
+  idx?: number
   path?: string
   /** 旧版字段别名 */
   file?: string
   line?: number
+  startLine?: number
+  endLine?: number
   body: string
+  /** 后端原始字段名（review_dto.go 的 content），适配层会折叠到 body。 */
+  content?: string
   message?: string
+  /** 后端当前不返回严重级别，旧字段保留兼容。 */
   severity?: string
+  existingCode?: string
+  suggestionCode?: string
+  truncated?: boolean
   resolved?: boolean
   dismissed?: boolean
+  dismissedAt?: string
+  dismissedBy?: string
+  dismissedReason?: string
   author?: string
   createdAt?: string
   replies?: CodeReviewComment[]
@@ -516,7 +791,9 @@ export interface CodeReviewRepo {
 }
 
 export interface CodeReviewBranchesResponse {
+  ok?: boolean
   branches: string[]
+  error?: string
 }
 
 // ───────────────────────────── 导出 / 方案分析 ─────────────────────────────
@@ -556,14 +833,53 @@ export interface PlanModelAnalysisRow {
   inputTokens?: number
   outputTokens?: number
   weighted?: number
+  /** 原始 Token（未乘倍率）。 */
+  raw?: number
+  /** 计权消耗占比 0..1。 */
+  billShare?: number
+  /** 累计计权占比 0..1。 */
+  cumShare?: number
+  /** 实际倍率（计权 / 原始）。 */
+  effRate?: number
   cost?: number
   share?: number
 }
 
+export interface PlanModelAnalysisSummary {
+  requests?: number
+  input?: number
+  output?: number
+  cacheWrite?: number
+  cacheRead?: number
+  total?: number
+  weighted?: number
+  activeUsers?: number
+  daysWithData?: number
+}
+
+export interface PlanModelAnalysis {
+  rows?: PlanModelAnalysisRow[]
+  topModel?: PlanModelAnalysisRow | null
+  top2Share?: number
+  /** 模型明细覆盖的计权消耗比例；<0.999 时提示超出保留期部分无法归因。 */
+  attribution?: number
+  planWeighted?: number
+  planRequests?: number
+}
+
 export interface PlanModelAnalysisResponse {
-  rows: PlanModelAnalysisRow[]
+  ok?: boolean
+  /** 兼容旧形状；Go 实际把明细放在 modelAnalysis.rows。 */
+  rows?: PlanModelAnalysisRow[]
   window?: string
+  windowLabel?: string
   profile?: string
+  profileName?: string
+  from?: string
+  to?: string
+  generatedAt?: string
+  summary?: PlanModelAnalysisSummary
+  modelAnalysis?: PlanModelAnalysis
 }
 
 // ───────────────────────────── 设置（config） ─────────────────────────────
@@ -581,6 +897,16 @@ export interface ProxyConfig {
   rateLimitFallbackSeconds: number
   streamIdleTimeout: number
   stickySessionTtlSeconds: number
+  /** 每 IP 每分钟最大请求数（0 = 不限制）。 */
+  ipRateLimitPerMinute?: number
+  /** 请求体上限（字节，0 = 不限制）。 */
+  maxRequestBodyBytes?: number
+  /** 上传预算：允许的尝试次数（0 = 关闭预算）。 */
+  uploadBudgetAttempts?: number
+  /** 上传预算：每次重试可增长的请求体倍数。 */
+  uploadBudgetBytesMult?: number
+  /** 上传预算：触发预算的最小请求体（字节）。 */
+  uploadBudgetMinBytes?: number
 }
 
 /** 方案成员（方案内分配的虚拟 Key）。 */
@@ -962,6 +1288,10 @@ export interface SettingsUpdateRequest {
   peakModelAliases?: Record<string, string>
   users?: Record<string, unknown>
   imageBridgeProfile?: string
+  autoQuotaAdjust?: AutoQuotaAdjustConfig
+  checkIn?: CheckInConfig
+  quotaRequest?: QuotaRequestConfig
+  imageBridge?: ImageBridgeConfig
   [key: string]: unknown
 }
 
@@ -993,6 +1323,32 @@ export interface QuotaPoolSaveRequest {
   dailyTokenLimit?: number | null
   users?: Record<string, { dailyTokenLimit: number | null }>
   [key: string]: unknown
+}
+
+/** POST /api/quota/daily-op：今日临时额度（bonus 为覆盖而非累加）。 */
+export interface QuotaDailyOpRequest {
+  pool: string
+  user: string
+  action: 'bonus' | 'reset' | 'clear'
+  /** bonus 必填：0..10000000000 的整数 token。 */
+  amount?: number
+  /** YYYY-MM-DD，缺省为服务端今日。 */
+  date?: string
+}
+
+export interface QuotaDailyOpRow {
+  pool?: string
+  userKey?: string
+  date?: string
+  bonus?: number
+  resetBaseline?: number
+  resetTime?: string
+}
+
+export interface QuotaDailyOpResult extends OkResult {
+  dailyOp?: QuotaDailyOpRow
+  resetBaselineWeighted?: number
+  cleared?: boolean
 }
 
 // ───────────────────────────── 操作日志 / 加量申请 / 通知 ─────────────────────────────
@@ -1156,14 +1512,20 @@ export interface MyPointsInfo {
 export interface MyCheckInInfo {
   available: boolean
   enabled?: boolean
+  /** points = 点数模式（签到得点），quota = 额度池模式（签到得额度） */
+  mode?: 'points' | 'quota' | string
   streak: number
   totalCheckIns: number
   totalTokens: number
+  totalPoints?: number
   checkedInToday: boolean
   todayAmount: number
+  todayPoints?: number
   todayPools?: string[]
   minTokens: number
   maxTokens: number
+  minPoints?: number
+  maxPoints?: number
 }
 
 export interface MyQuotaRequestInfo {
@@ -1285,20 +1647,73 @@ export interface MyUsageResponse {
   trend?: Record<string, { total: number; points?: number }>
   heatmap?: HeatmapData
   leaderboard?: Record<string, unknown>
+  /** 代码评审未解决意见数（我的用量侧栏角标） */
+  pending?: number
+  /** 代码评审摘要（section=review 时由后端返回） */
+  review?: {
+    available?: boolean
+    enabled?: boolean
+    repoCount?: number
+    unread?: number
+    lastSeenAt?: string
+    note?: string
+  }
   production?: { available: boolean /** 其他字段在 production/me 单独拉取 */ }
+}
+
+/** GET /api/production/me 成员产出画像。 */
+export interface MyProductionProfile {
+  available: boolean
+  reason?: string
+  range?: string
+  rows?: {
+    netLines?: number
+    files?: number
+    failRate?: number
+    rewriteRate?: number
+    verifyDensity?: number
+    tokenPerLine?: number
+  }[]
+  advice?: string[]
+}
+
+/** 评审意见（/api/my-review/run 返回）。 */
+export interface MyReviewComment {
+  id: number | string
+  idx?: number
+  path?: string
+  file?: string
+  startLine?: number
+  endLine?: number
+  content?: string
+  message?: string
+  existingCode?: string
+  suggestionCode?: string
+  thinking?: string
+  truncated?: boolean
+  dismissed?: boolean
+  dismissReason?: string
+  dismissedBy?: string
 }
 
 /** GET /api/my-usage/requests 请求明细行。 */
 export interface MyRequestRow {
   id: number | string
   time: string
+  day?: string
   model?: string
   profile?: string
+  profileName?: string
+  protocol?: string
   client?: string
+  turnKind?: string
   inputTokens?: number
   outputTokens?: number
   cacheReadTokens?: number
   cacheCreationTokens?: number
+  weightedTokens?: number
+  billingWeightedTokens?: number
+  pointRate?: number
   points?: number
   durationMs?: number
   status?: string
@@ -1310,6 +1725,11 @@ export interface MyRequestsResponse {
   cursor?: string | null
   hasMore?: boolean
   total?: number
+  /** false = 当前为额度池模式，请求明细只在点数模式记录 */
+  enabled?: boolean
+  summary?: { points?: number; billingWeightedTokens?: number; requests?: number }
+  retentionDays?: number
+  range?: { start?: string; end?: string }
 }
 
 /** GET /api/my-activity 会话行（含评分）。 */
@@ -1333,14 +1753,28 @@ export interface LeaderboardRow {
   value: number
   unit?: string
   isMe?: boolean
+  userKey?: string
+  detail?: Record<string, number>
 }
 
 export interface LeaderboardResponse {
   rows: LeaderboardRow[]
   dimension?: string
+  dimensionLabel?: string
+  unit?: string
+  hint?: string
   window?: string
   me?: { rank: number; value: number }
   note?: string
+  sample?: { minRequests?: number }
+  cohort?: { active?: number; qualified?: number; total?: number; listed?: number }
+  dimensions?: {
+    key: string
+    label: string
+    unit?: string
+    available?: boolean
+    minSample?: number
+  }[]
 }
 
 export interface MyReviewRun extends CodeReviewRun {

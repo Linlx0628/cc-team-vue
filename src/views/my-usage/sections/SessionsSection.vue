@@ -4,7 +4,7 @@
       <header class="card-head">
         <div>
           <h2>会话使用情况</h2>
-          <p class="muted">按会话聚合缓存率、每轮新输入与失败率，用于优化上下文使用</p>
+          <p class="muted">按 Claude Code 会话聚合请求、Token 与缓存命中率，用于优化上下文使用</p>
         </div>
         <div class="seg">
           <button
@@ -20,61 +20,61 @@
       </header>
 
       <div class="metrics">
-        <MetricCard label="会话数" :value="fmtNum(rows.length)" />
+        <MetricCard label="会话数" :value="fmtNum(summary.sessions)" :sub="rangeLabel" />
+        <MetricCard label="请求数" :value="fmtNum(summary.requests)" />
+        <MetricCard label="合计 Token" :value="fmtCompact(summary.tokens)" />
         <MetricCard
-          label="平均缓存率"
-          :value="fmtPercent(avgCacheRate)"
-          :tone="
-            avgCacheRate >= thresholds.cache_rate_good * 100
-              ? 'ok'
-              : avgCacheRate >= thresholds.cache_rate_warn * 100
-                ? 'warn'
-                : 'bad'
-          "
+          label="缓存命中率"
+          :value="fmtPercent(avgCacheRate, 1)"
+          :tone="avgCacheRate >= 60 ? 'ok' : avgCacheRate >= 40 ? 'warn' : 'bad'"
         />
-        <MetricCard label="平均每轮新输入" :value="fmtCompact(avgNewInput)" />
-        <MetricCard label="平均失败率" :value="fmtPercent(avgFailRate, 2)" />
       </div>
 
-      <table class="table">
-        <thead>
-          <tr>
-            <th>开始时间</th>
-            <th>时长</th>
-            <th>请求</th>
-            <th>缓存率</th>
-            <th>每轮新输入</th>
-            <th>失败率</th>
-            <th>评分</th>
-            <th>模型 / 客户端</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td class="mono">{{ row.start ? bjClock(row.start) : '—' }}</td>
-            <td>{{ row.durationMs ? fmtDuration(row.durationMs) : '—' }}</td>
-            <td>{{ fmtNum(row.requests ?? 0) }}</td>
-            <td>{{ row.cacheRate === undefined ? '—' : fmtPercent(row.cacheRate * 100) }}</td>
-            <td>{{ row.newInputPerTurn === undefined ? '—' : fmtCompact(row.newInputPerTurn) }}</td>
-            <td>{{ row.failRate === undefined ? '—' : fmtPercent(row.failRate * 100, 2) }}</td>
-            <td>
-              <span class="badge" :class="statusTone(row.grade)">{{
-                row.gradeLabel ?? statusLabel(row.grade)
-              }}</span>
-            </td>
-            <td class="muted">{{ row.model ?? '—' }} · {{ clientLabel(row.client) }}</td>
-          </tr>
-          <tr v-if="rows.length === 0">
-            <td colspan="8" class="muted">所选区间暂无会话</td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="muted">
-        参考阈值：缓存率 ≥ {{ fmtPercent(thresholds.cache_rate_good * 100) }} 良好，低于
-        {{ fmtPercent(thresholds.cache_rate_warn * 100) }} 需关注； 每轮新输入 ≤
-        {{ fmtCompact(thresholds.new_input_good) }} 为佳，>
-        {{ fmtCompact(thresholds.new_input_bad) }} 偏大。
-      </p>
+      <div v-if="query.isLoading.value" class="skeleton" style="height: 160px" />
+      <EmptyState
+        v-else-if="rows.length === 0"
+        title="所选区间暂无会话"
+        description="会话数据来自 usage_session 聚合，只有产生过请求的会话才会记录。"
+      />
+      <template v-else>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>最近活跃</th>
+              <th>方案</th>
+              <th>客户端</th>
+              <th>请求</th>
+              <th>输入</th>
+              <th>输出</th>
+              <th>缓存读</th>
+              <th>缓存写</th>
+              <th>天数</th>
+              <th>命中率</th>
+              <th>合计 Token</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in sortedRows" :key="row.session">
+              <td class="mono" :title="row.firstSeen ? `首次 ${row.firstSeen}` : ''">
+                {{ formatTime(row.lastSeen) }}
+              </td>
+              <td>{{ row.profileName ?? row.profile ?? '—' }}</td>
+              <td>{{ row.client ? clientLabel(row.client) : '—' }}</td>
+              <td>{{ fmtNum(row.requests) }}</td>
+              <td>{{ fmtCompact(row.inputTokens) }}</td>
+              <td>{{ fmtCompact(row.outputTokens) }}</td>
+              <td>{{ fmtCompact(row.cacheRead) }}</td>
+              <td>{{ fmtCompact(row.cacheWrite) }}</td>
+              <td>{{ fmtNum(row.days) }}</td>
+              <td>{{ row.cacheRate === undefined || row.cacheRate === null ? '—' : fmtPercent(percentOf(row.cacheRate), 1) }}</td>
+              <td>{{ fmtCompact(row.tokens) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="muted">
+          {{ note || '会话按使用记录聚合，统计口径为北京时间；缓存命中率 = 缓存读取 /（输入 + 缓存读取）。' }}
+        </p>
+      </template>
     </article>
   </section>
 </template>
@@ -83,39 +83,100 @@
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 
-import { getMyActivity } from '@/api/endpoints'
-import { clientLabel, fmtCompact, fmtDuration, fmtNum, fmtPercent } from '@/utils/format'
-import { bjClock } from '@/utils/time'
+import { getMyUsage } from '@/api/endpoints'
+import EmptyState from '@/components/ui/EmptyState.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
-import { statusLabel, statusTone } from '../helpers'
+import { clientLabel, fmtCompact, fmtNum, fmtPercent } from '@/utils/format'
+import { addDays, bjClock, todayBJ, weekStart } from '@/utils/time'
+
+interface SessionRowActual {
+  session: string
+  profile?: string
+  profileName?: string
+  client?: string
+  requests: number
+  inputTokens: number
+  outputTokens: number
+  cacheRead: number
+  cacheWrite: number
+  days: number
+  firstSeen?: string
+  lastSeen?: string
+  cacheRate?: number
+  tokens: number
+}
 
 const rangeOptions = [
-  { value: 'week', label: '本周' },
   { value: 'today', label: '今日' },
+  { value: 'week', label: '本周' },
   { value: 'month', label: '本月' },
 ]
-const range = ref('week')
+const range = ref('today')
+
+const rangeBounds = computed(() => {
+  const today = todayBJ()
+  if (range.value === 'today') return { start: today, end: today }
+  if (range.value === 'week') {
+    const start = weekStart(today)
+    return { start, end: addDays(start, 6) }
+  }
+  return { start: `${today.slice(0, 7)}-01`, end: today }
+})
+
+const rangeLabel = computed(() => {
+  const option = rangeOptions.find((item) => item.value === range.value)
+  return option ? option.label : ''
+})
 
 const query = useQuery({
-  queryKey: ['my-activity', range],
-  queryFn: () => getMyActivity(range.value),
+  queryKey: computed(() => ['my-sessions', range.value]),
+  queryFn: async () => {
+    const payload = await getMyUsage({
+      section: 'sessions',
+      start: rangeBounds.value.start,
+      end: rangeBounds.value.end,
+    })
+    const raw = payload as Record<string, unknown>
+    const list = Array.isArray(raw.rows) ? (raw.rows as SessionRowActual[]) : []
+    return {
+      rows: list,
+      summary: (raw.summary as Record<string, number>) ?? {},
+      note: typeof raw.note === 'string' ? raw.note : '',
+    }
+  },
 })
 
 const rows = computed(() => query.data.value?.rows ?? [])
-const thresholds = computed(
-  () =>
-    query.data.value?.thresholds ?? {
-      cache_rate_good: 0.9,
-      cache_rate_warn: 0.8,
-      new_input_good: 3000,
-      new_input_bad: 8000,
-    },
+const note = computed(() => query.data.value?.note ?? '')
+const summary = computed(() => ({
+  sessions: query.data.value?.summary.sessions ?? rows.value.length,
+  requests: query.data.value?.summary.requests ?? 0,
+  tokens: query.data.value?.summary.tokens ?? 0,
+}))
+
+const sortedRows = computed(() =>
+  [...rows.value].sort((a, b) => (b.lastSeen ?? '').localeCompare(a.lastSeen ?? '')),
 )
 
-function average(values: number[]): number {
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0
+/** 缓存命中率后端可能给 0..1 或 0..100，统一成百分比数值。 */
+function percentOf(value: number): number {
+  return value <= 1 ? value * 100 : value
 }
-const avgCacheRate = computed(() => average(rows.value.map((row) => row.cacheRate ?? 0)) * 100)
-const avgNewInput = computed(() => average(rows.value.map((row) => row.newInputPerTurn ?? 0)))
-const avgFailRate = computed(() => average(rows.value.map((row) => row.failRate ?? 0)) * 100)
+
+const avgCacheRate = computed(() => {
+  const totalTokens = rows.value.reduce((sum, row) => sum + (row.tokens || 0), 0)
+  if (totalTokens > 0) {
+    const read = rows.value.reduce((sum, row) => sum + (row.cacheRead || 0), 0)
+    return (read / totalTokens) * 100
+  }
+  const values = rows.value.map((row) => percentOf(row.cacheRate ?? 0))
+  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0
+})
+
+function formatTime(value?: string): string {
+  if (!value) return '—'
+  // 后端可能是 RFC3339，也可能是北京时间字符串。
+  if (value.includes('T')) return bjClock(value)
+  return value
+}
 </script>
