@@ -547,4 +547,12 @@ function jobLabel(state: string): string {
     </AppDialog>
   </div>
 </template>
-.page-meta { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 0; }
+
+<style scoped>
+.page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 6px 0 0;
+}
+</style>
