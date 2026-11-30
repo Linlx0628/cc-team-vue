@@ -368,6 +368,7 @@ export interface UpstreamSite {
   unlimited?: boolean
   /** 仅控制台可见、无 API 的平台。 */
   manualOnly?: boolean
+  credential?: 'apiKey' | 'accessKey' | 'none'
   experimental?: boolean
   /** 本次查询失败但展示的是上一次成功的数据。 */
   stale?: boolean

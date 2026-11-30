@@ -348,6 +348,119 @@
               </div>
             </template>
 
+            <template v-else-if="provider.credential === 'accessKey'">
+              <div class="uq-row">
+                <input
+                  :value="extraValue(provider, 'accessKeyId')"
+                  class="input input-sm mono uq-cred"
+                  placeholder="AccessKey ID（可选）"
+                  @input="
+                    setExtraValue(
+                      provider,
+                      'accessKeyId',
+                      ($event.target as HTMLInputElement).value,
+                    )
+                  "
+                />
+                <input
+                  :value="extraValue(provider, 'accessKeySecret')"
+                  type="password"
+                  class="input input-sm mono uq-cred"
+                  placeholder="AccessKey Secret（可选）"
+                  @input="
+                    setExtraValue(
+                      provider,
+                      'accessKeySecret',
+                      ($event.target as HTMLInputElement).value,
+                    )
+                  "
+                />
+              </div>
+              <div class="uq-row">
+                <button
+                  class="btn btn-sm"
+                  type="button"
+                  :disabled="Boolean(consolePending[provider.id])"
+                  @click="beginConsoleLogin(provider)"
+                >
+                  {{
+                    consolePending[provider.id]
+                      ? '等待控制台授权…'
+                      : consoleTokenConfigured(provider)
+                        ? '重新获取令牌'
+                        : '一键获取令牌'
+                  }}
+                </button>
+                <button
+                  v-if="consoleTokenConfigured(provider)"
+                  class="btn btn-sm btn-ghost"
+                  type="button"
+                  :disabled="Boolean(consolePending[provider.id])"
+                  @click="clearToken(provider)"
+                >
+                  清除令牌
+                </button>
+                <a
+                  v-if="provider.consoleUrl"
+                  class="uq-link"
+                  :href="provider.consoleUrl"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  打开控制台 ↗
+                </a>
+              </div>
+              <p class="uq-help">
+                控制台型平台：优先用「一键获取令牌」（需回环地址访问本面板）；也可填
+                AccessKey（自动换取控制台令牌，需
+                <code>modelstudio:GenerateCLIAccessToken</code> 权限）。AK/SK
+                留空时会复用其它阿里云平台的凭据。
+              </p>
+              <details class="uq-more">
+                <summary>高级（接入点 / 显示名 / extra）</summary>
+                <div class="uq-extra-row">
+                  <input
+                    v-model="provider.label"
+                    class="input input-sm"
+                    placeholder="显示名（留空用目录名）"
+                  />
+                  <span />
+                </div>
+                <div class="uq-extra-row">
+                  <input
+                    v-model="provider.baseUrl"
+                    class="input input-sm mono"
+                    placeholder="接入点覆盖 baseUrl（留空用默认）"
+                  />
+                  <span />
+                </div>
+                <div v-for="(row, rowIndex) in provider.extra" :key="rowIndex" class="uq-extra-row">
+                  <input v-model="row.k" class="input input-sm mono" placeholder="键" />
+                  <input v-model="row.v" class="input input-sm mono" placeholder="值" />
+                  <button
+                    class="btn btn-ghost btn-sm"
+                    type="button"
+                    title="删除该变量"
+                    @click="provider.extra.splice(rowIndex, 1)"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <button
+                  class="btn btn-ghost btn-sm"
+                  type="button"
+                  @click="provider.extra.push({ k: '', v: '' })"
+                >
+                  添加变量
+                </button>
+                <p class="uq-help">
+                  控制台型平台用 <code>consoleToken</code>（按钮自动填写）/
+                  <code>consoleRegion</code> / <code>consoleSite</code>；AccessKey 用
+                  <code>accessKeyId</code> / <code>accessKeySecret</code>。
+                </p>
+              </details>
+            </template>
+
             <template v-else>
               <div class="uq-row">
                 <select v-model="provider.keySource" class="select select-sm uq-source">
@@ -499,6 +612,7 @@ interface ProviderForm {
   display: string
   note: string
   manualOnly: boolean
+  credential?: 'apiKey' | 'accessKey' | 'none'
   experimental: boolean
   bucket: string
   consoleUrl?: string
@@ -593,6 +707,19 @@ function extraToRecord(rows: ExtraRow[]): Record<string, string> {
   return out
 }
 
+function extraValue(provider: ProviderForm, key: string): string {
+  return provider.extra.find((row) => row.k === key)?.v ?? ''
+}
+
+function setExtraValue(provider: ProviderForm, key: string, value: string): void {
+  const row = provider.extra.find((item) => item.k === key)
+  if (row) {
+    row.v = value
+    return
+  }
+  if (value !== '') provider.extra.push({ k: key, v: value })
+}
+
 function num(value: unknown, fallback: number): number {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : fallback
@@ -654,6 +781,7 @@ function initFromData(): void {
       display: entry.label || id,
       note: entry.note ?? '',
       manualOnly: Boolean(entry.manualOnly),
+      credential: entry.credential,
       experimental: Boolean(entry.experimental),
       bucket: entry.bucket ?? '',
       consoleUrl: entry.consoleUrl,
@@ -679,6 +807,7 @@ function initFromData(): void {
       display: id,
       note: '',
       manualOnly: false,
+      credential: undefined,
       experimental: false,
       bucket: '',
     })
