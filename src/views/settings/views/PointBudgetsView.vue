@@ -263,6 +263,20 @@
         <button class="btn btn-danger btn-sm" type="button" @click="reset">重置本期用量</button>
         <button class="btn btn-primary" type="button" @click="grant">发放点数</button>
       </div>
+
+      <div v-if="grantUser" class="grant-list">
+        <div class="grant-list-head">
+          <span>该成员当前生效的发放</span>
+          <button class="btn btn-ghost btn-xs" type="button" @click="loadGrants">刷新</button>
+        </div>
+        <div v-if="grants.length === 0" class="table-empty">没有生效中的发放记录。</div>
+        <div v-for="g in grants" :key="g.id" class="grant-row">
+          <span class="grant-amount">+{{ g.points }} 点</span>
+          <span class="muted">{{ g.startsAt || '至今' }} → {{ g.expiresAt || '长期' }}</span>
+          <span class="grant-note">{{ g.note || '—' }}</span>
+          <button class="btn btn-danger btn-xs" type="button" @click="revoke(g.id)">撤销</button>
+        </div>
+      </div>
     </section>
 
     <p v-if="message" class="notice" :class="noticeClass">{{ message }}</p>
@@ -274,14 +288,16 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
 import {
+  getPointGrants,
   grantPoints,
   resetPoints,
+  revokePointsGrant,
   savePointSettings,
   saveProfilePointLimits,
   savePointBudget,
 } from '@/api/endpoints'
 import { globalUserOptions } from '@/api/settings-model'
-import type { BudgetPeriod, PointSettings, SettingsView } from '@/api/types'
+import type { BudgetPeriod, PointGrant, PointSettings, SettingsView } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
 import { addDays, todayBJ } from '@/utils/time'
 
@@ -332,6 +348,30 @@ const grantUser = ref('')
 const grantPointsValue = ref(100)
 const grantExpires = ref('')
 const grantNote = ref('')
+const grants = ref<PointGrant[]>([])
+
+async function loadGrants(): Promise<void> {
+  if (!grantUser.value) {
+    grants.value = []
+    return
+  }
+  try {
+    grants.value = (await getPointGrants(grantUser.value)).rows.filter((g) => !g.revokedAt)
+  } catch {
+    grants.value = []
+  }
+}
+
+async function revoke(id: number | undefined): Promise<void> {
+  if (!grantUser.value || !id) return
+  await revokePointsGrant(grantUser.value, id)
+  ui.toast('已撤销发放')
+  await loadGrants()
+}
+
+watch(grantUser, () => {
+  void loadGrants()
+})
 
 watch(
   () => props.view,
@@ -437,6 +477,7 @@ async function grant(): Promise<void> {
       grantNote.value,
     )
     ui.toast('点数已发放')
+    await loadGrants()
     emit('saved')
   } catch (err) {
     message.value = (err as Error).message || '发放失败'
@@ -459,6 +500,46 @@ async function reset(): Promise<void> {
 </script>
 
 <style scoped>
+.grant-list {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  display: grid;
+  gap: 8px;
+}
+
+.grant-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+
+.grant-row {
+  display: grid;
+  grid-template-columns: 90px 220px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12.5px;
+}
+
+.grant-amount {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.grant-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
 .pb-field {
   align-self: end;
   padding-bottom: 8px;

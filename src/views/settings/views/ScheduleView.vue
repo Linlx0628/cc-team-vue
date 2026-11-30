@@ -154,7 +154,9 @@
       <header class="card-head">
         <div>
           <div class="card-title">时间规则</div>
-          <div class="card-hint">按顺序匹配；开始/结束都留空表示全天，只填一个会保存失败。</div>
+          <div class="card-hint">
+            按顺序匹配（从上到下，第一条命中的规则生效）；开始/结束都留空表示全天，只填一个会保存失败。
+          </div>
         </div>
         <div class="card-tools">
           <button class="btn btn-ghost btn-sm" type="button" @click="addRule">添加规则</button>
@@ -207,9 +209,33 @@
                 </select>
               </td>
               <td class="rule-actions">
-                <button class="btn btn-ghost btn-sm" type="button" @click="rules.splice(index, 1)">
-                  删除
-                </button>
+                <span class="rule-order">
+                  <button
+                    class="btn btn-ghost btn-xs"
+                    type="button"
+                    title="上移（更优先）"
+                    :disabled="index === 0"
+                    @click="moveRule(index, -1)"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    class="btn btn-ghost btn-xs"
+                    type="button"
+                    title="下移"
+                    :disabled="index === rules.length - 1"
+                    @click="moveRule(index, 1)"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    class="btn btn-ghost btn-sm"
+                    type="button"
+                    @click="rules.splice(index, 1)"
+                  >
+                    删除
+                  </button>
+                </span>
               </td>
             </tr>
             <tr v-if="rules.length === 0">
@@ -362,6 +388,15 @@ function renameGroup(name: string): void {
       await invalidate()
     })
     .catch((err: Error) => ui.toast(err.message || '重命名失败', 'error'))
+}
+
+function moveRule(index: number, delta: number): void {
+  const to = index + delta
+  if (to < 0 || to >= rules.value.length) return
+  const list = [...rules.value]
+  const [moved] = list.splice(index, 1)
+  list.splice(to, 0, moved)
+  rules.value = list
 }
 
 function removeGroup(name: string): void {
@@ -647,6 +682,12 @@ async function invalidate(): Promise<void> {
 
 .member-actions .btn:disabled {
   opacity: 0.35;
+}
+
+.rule-order {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .rules-table {

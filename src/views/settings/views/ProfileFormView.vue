@@ -144,6 +144,54 @@
     <section class="form-section">
       <header class="card-head">
         <div>
+          <div class="card-title">高峰别名覆盖</div>
+          <div class="card-hint">峰时请求把别名指向另一个真实模型；留空表示峰时沿用普通别名。</div>
+        </div>
+        <div class="card-tools">
+          <button
+            class="btn btn-sm btn-ghost"
+            @click="peakAliasRows.push({ alias: '', model: '' })"
+          >
+            ＋ 添加覆盖
+          </button>
+        </div>
+      </header>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>别名</th>
+              <th>峰时真实模型</th>
+              <th class="col-actions" />
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, index) in peakAliasRows" :key="index">
+              <td>
+                <input v-model="row.alias" class="input input-sm" placeholder="jx-opus" />
+              </td>
+              <td>
+                <input v-model="row.model" class="input input-sm" placeholder="claude-opus-4-1" />
+              </td>
+              <td class="col-actions">
+                <div class="row-actions">
+                  <button class="btn btn-xs btn-ghost" @click="peakAliasRows.splice(index, 1)">
+                    删除
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!peakAliasRows.length">
+              <td colspan="3" class="table-empty">未配置高峰覆盖，峰时沿用普通别名。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <header class="card-head">
+        <div>
           <div class="card-title">峰谷时段</div>
           <div class="card-hint">北京时间；start &gt; end 表示跨午夜，峰时按倍率计权。</div>
         </div>
@@ -540,6 +588,7 @@ const form = ref<SettingsProfileDetail>(emptyProfile())
 const aliasRows = ref<AliasEditRow[]>([])
 const quotaRateRows = ref<RateEditRow[]>([])
 const pointModelRows = ref<PointRateEditRow[]>([])
+const peakAliasRows = ref<Array<{ alias: string; model: string }>>([])
 const peakHours = ref<PeakHour[]>([])
 const memberList = ref<MemberEditRow[]>([])
 const originalMemberKeys = ref<string[]>([])
@@ -640,6 +689,10 @@ function reset(): void {
     peak: rate?.peak ?? null,
     offPeak: rate?.offPeak ?? null,
   }))
+  peakAliasRows.value = Object.entries(next.peakModelAliases ?? {}).map(([alias, model]) => ({
+    alias,
+    model,
+  }))
   peakHours.value = (next.peakHours ?? []).map((row) => ({ start: row.start, end: row.end }))
   imageBridgeModel.value = next.imageBridge?.model ?? ''
   pointTagsText.value = (next.pointTags ?? []).join(', ')
@@ -673,6 +726,9 @@ function buildProfile(): SettingsProfileDetail {
     aliasRows.value
       .filter((row) => row.alias && row.model)
       .map((row) => [row.alias, row.multimodal]),
+  )
+  profile.peakModelAliases = fromAliasRows(
+    peakAliasRows.value.map((row) => ({ alias: row.alias, model: row.model })),
   )
   profile.modelQuotaRates = fromRateRows(quotaRateRows.value.filter((row) => row.model.trim()))
   profile.pointModelRates = Object.fromEntries(
