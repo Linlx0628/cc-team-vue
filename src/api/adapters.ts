@@ -237,6 +237,7 @@ export function adaptAdminSettings(rawValue: unknown): SettingsView {
         label: s(pool.label, name),
         dailyTokenLimit: pool.dailyTokenLimit === null ? null : n(pool.dailyTokenLimit),
         users: rec(pool.users) as Record<string, { dailyTokenLimit: number | null }>,
+        profiles: Array.isArray(pool.profiles) ? pool.profiles.map((item) => String(item)) : [],
       }
     },
   )

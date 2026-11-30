@@ -1353,7 +1353,8 @@ export interface SettingsProfileDetail extends SettingsProfileSummary {
 export interface SettingsQuotaPool extends QuotaPool {
   name: string
   pool?: string
-  profiles?: { name: string; suffix?: string }[]
+  /** 引用该额度池的方案名列表（GET /api/settings 的 quotaPools 视图）。 */
+  profiles?: string[]
   userLimits?: Record<string, { dailyTokenLimit: number }>
   [key: string]: unknown
 }
