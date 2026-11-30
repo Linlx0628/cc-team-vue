@@ -153,8 +153,10 @@ function isMemberPath(path: string): boolean {
   return (
     path.startsWith('/api/my') ||
     path === '/api/checkin' ||
+    path.startsWith('/api/checkin/') ||
     path.startsWith('/api/quota-request') ||
-    path.startsWith('/api/leaderboard')
+    path.startsWith('/api/leaderboard') ||
+    path.startsWith('/api/production/me')
   )
 }
 
