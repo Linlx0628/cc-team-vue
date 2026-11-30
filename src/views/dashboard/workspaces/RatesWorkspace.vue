@@ -50,7 +50,41 @@ interface RatePlanRow {
 }
 
 const isPointMode = computed(() => props.mode === 'planrates')
-const boardRows = computed(() => props.stats?.modelRateBoard ?? [])
+interface ExpandedBoardRow {
+  model: string
+  profiles?: string[]
+  profile?: string
+  suffix?: string
+  protocol?: string
+  peak?: number
+  offPeak?: number
+  rate?: number
+  custom?: boolean
+  aliases?: string[]
+  pointPeak?: number
+  pointOffPeak?: number
+  pointCustom?: boolean
+  pointConfigured?: boolean
+  todayRequests?: number
+  todayWeighted?: number
+  planPointsFactor?: number
+  inPeak?: boolean
+  profileRows?: ExpandedBoardRow[]
+}
+
+const boardRows = computed<ExpandedBoardRow[]>(() => {
+  const raw = (props.stats?.modelRateBoard ?? []) as unknown as ExpandedBoardRow[]
+  const out: ExpandedBoardRow[] = []
+  for (const row of raw) {
+    const profileRows = Array.isArray(row.profileRows) ? row.profileRows : []
+    if (profileRows.length === 0) {
+      out.push(row)
+      continue
+    }
+    for (const pr of profileRows) out.push({ ...row, ...pr, model: row.model })
+  }
+  return out
+})
 const profileList = computed(() => props.stats?.profiles ?? [])
 const profileRates = computed(() => props.stats?.profileRates ?? [])
 
