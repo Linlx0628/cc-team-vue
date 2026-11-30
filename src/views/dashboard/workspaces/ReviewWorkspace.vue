@@ -1105,8 +1105,8 @@ async function doExport(): Promise<void> {
 
         <p class="small muted backend-gap">
           提交清单、选取文件清单、引擎警告与工具调用统计后端 run detail
-          暂未返回，本页不展示；逐条意见只能「不处理/撤销」， 单条「已解决」需后端补 comment resolve
-          接口，整体解决请用下方「整体标记已解决」。
+          暂未返回，本页不展示；逐条意见可「不处理/撤销」，运行级解决请用下方「整体标记已解决」
+          （与旧版口径一致）。
         </p>
       </div>
 
