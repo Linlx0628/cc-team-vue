@@ -263,9 +263,7 @@ export function getProductionSummary(range = '7d'): Promise<ProductionSummaryRes
   return apiGet<ProductionSummaryResponse>(`/api/production/summary${qs({ range })}`)
 }
 
-export function getProductionProjects(
-  range = '7d',
-): Promise<{ rows: ProductionProjectRow[] }> {
+export function getProductionProjects(range = '7d'): Promise<{ rows: ProductionProjectRow[] }> {
   return apiGet(`/api/production/projects${qs({ range })}`)
 }
 
@@ -290,10 +288,7 @@ export function productionReportUrl(range = '7d'): string {
   return `/api/production/report${qs({ range })}`
 }
 
-export function getProductionUser(
-  key: string,
-  range = '7d',
-): Promise<Record<string, unknown>> {
+export function getProductionUser(key: string, range = '7d'): Promise<Record<string, unknown>> {
   return apiGet(`/api/production/user/${encodeURIComponent(key)}${qs({ range })}`)
 }
 

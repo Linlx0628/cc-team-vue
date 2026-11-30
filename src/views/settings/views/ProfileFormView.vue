@@ -310,12 +310,18 @@
           </tr>
         </tbody>
       </table>
-      <p class="muted">
-        每日 Token 上限只作用于本方案；0 或留空表示不限制，与额度池限额相互独立。
-      </p>
+      <p class="muted">每日 Token 上限只作用于本方案；0 或留空表示不限制，与额度池限额相互独立。</p>
       <button
         class="btn ghost sm"
-        @click="memberList.push({ userKey: '', username: '', key: '', disabled: false, dailyTokenLimit: 0 })"
+        @click="
+          memberList.push({
+            userKey: '',
+            username: '',
+            key: '',
+            disabled: false,
+            dailyTokenLimit: 0,
+          })
+        "
       >
         ＋ 添加成员
       </button>
@@ -518,9 +524,7 @@ function reset(): void {
     disabled: row.disabled,
     dailyTokenLimit: Number(row.dailyTokenLimit ?? 0) || 0,
   }))
-  originalMemberKeys.value = memberList.value
-    .map((row) => row.userKey.trim())
-    .filter(Boolean)
+  originalMemberKeys.value = memberList.value.map((row) => row.userKey.trim()).filter(Boolean)
   message.value = ''
 }
 

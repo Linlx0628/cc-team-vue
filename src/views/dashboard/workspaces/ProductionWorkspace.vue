@@ -346,7 +346,10 @@ async function markSeen(id: number | string): Promise<void> {
                 >
                   {{ fmtPercent((row.fail_rate ?? 0) * 100) }}
                 </td>
-                <td class="num mono-sm" :style="styleFor(rateTone('rewrite', row.rewrite_rate ?? 0))">
+                <td
+                  class="num mono-sm"
+                  :style="styleFor(rateTone('rewrite', row.rewrite_rate ?? 0))"
+                >
                   {{ fmtPercent((row.rewrite_rate ?? 0) * 100) }}
                 </td>
                 <td
@@ -460,7 +463,9 @@ async function markSeen(id: number | string): Promise<void> {
               <tr v-for="alert in alerts" :key="alert.id" :class="{ 'alert-seen': alert.seen }">
                 <td class="mono-sm">{{ bjClock(alert.time) }}</td>
                 <td class="small">{{ alert.user_name }}</td>
-                <td><span class="badge badge-warn">{{ alert.kindLabel }}</span></td>
+                <td>
+                  <span class="badge badge-warn">{{ alert.kindLabel }}</span>
+                </td>
                 <td class="small" :title="alert.detailText">{{ alert.detailText }}</td>
                 <td class="num">
                   <span v-if="alert.seen" class="muted small">已读</span>
@@ -483,28 +488,21 @@ async function markSeen(id: number | string): Promise<void> {
 
     <AppDialog :open="drillOpen" title="成员产出明细" width="820px" @close="drillOpen = false">
       <div v-if="drillQuery.isPending.value" class="skeleton" style="height: 120px" />
-      <div v-else-if="drillQuery.isError.value" class="notice notice-bad">
-        成员产出明细加载失败
-      </div>
+      <div v-else-if="drillQuery.isError.value" class="notice notice-bad">成员产出明细加载失败</div>
       <div v-else-if="drill" class="stack">
         <p class="small muted">
           {{ drill.user_name || drillKey }} · {{ RANGE_LABELS[range] }} · 工具调用
-          {{ fmtNum(drillTotals.toolCalls) }} 次 · 编辑 {{ fmtNum(drillTotals.edits) }} 次 ·
-          净产出 {{ fmtNum(drillTotals.net) }} 行 / {{ fmtNum(drillTotals.files) }} 个文件
+          {{ fmtNum(drillTotals.toolCalls) }} 次 · 编辑 {{ fmtNum(drillTotals.edits) }} 次 · 净产出
+          {{ fmtNum(drillTotals.net) }} 行 / {{ fmtNum(drillTotals.files) }} 个文件
         </p>
 
         <div v-if="drillZeroOutput" class="notice notice-bad small">
-          有 {{ fmtNum(drillTotals.toolCalls) }} 次工具调用但无文件编辑 —— 该成员本期可能是排障、查询或
-          只读辅助，净产出为零并不代表没有参与。
+          有 {{ fmtNum(drillTotals.toolCalls) }} 次工具调用但无文件编辑 ——
+          该成员本期可能是排障、查询或 只读辅助，净产出为零并不代表没有参与。
         </div>
 
         <div v-if="drillDays.length" class="chart-box short">
-          <ChartCanvas
-            type="line"
-            :data="drillChart"
-            height="160px"
-            aria-label="日净产出趋势"
-          />
+          <ChartCanvas type="line" :data="drillChart" height="160px" aria-label="日净产出趋势" />
         </div>
 
         <div class="grid-2">
@@ -539,7 +537,9 @@ async function markSeen(id: number | string): Promise<void> {
                 :title="`${fmtNum(item.calls ?? 0)} 次调用 · ${fmtNum(item.file_edits ?? 0)} 次编辑`"
               >
                 {{ item.tool }} {{ fmtNum(item.calls ?? 0) }}
-                <template v-if="(item.file_edits ?? 0) > 0">· {{ fmtNum(item.file_edits ?? 0) }} 编辑</template>
+                <template v-if="(item.file_edits ?? 0) > 0"
+                  >· {{ fmtNum(item.file_edits ?? 0) }} 编辑</template
+                >
               </span>
               <span v-if="drill.tools.length === 0" class="muted small">暂无数据</span>
             </div>
@@ -559,7 +559,9 @@ async function markSeen(id: number | string): Promise<void> {
               </thead>
               <tbody>
                 <tr v-for="item in drill.files.slice(0, 20)" :key="filePathOf(item)">
-                  <td class="mono-sm" :title="filePathOf(item)">{{ shortPath(filePathOf(item)) }}</td>
+                  <td class="mono-sm" :title="filePathOf(item)">
+                    {{ shortPath(filePathOf(item)) }}
+                  </td>
                   <td class="num mono-sm">{{ fmtNum(item.edits ?? 0) }}</td>
                   <td class="num mono-sm" style="color: var(--ok, #2f6e50)">
                     +{{ fmtNum(fileAddOf(item)) }}

@@ -23,15 +23,36 @@
       <div class="form-grid">
         <label class="field">
           <span>JSON 请求超时（ms）</span>
-          <input v-model.number="form.timeout" class="input" type="number" min="10000" max="600000" step="1000" />
+          <input
+            v-model.number="form.timeout"
+            class="input"
+            type="number"
+            min="10000"
+            max="600000"
+            step="1000"
+          />
         </label>
         <label class="field">
           <span>流式请求超时（ms）</span>
-          <input v-model.number="form.streamTimeout" class="input" type="number" min="60000" max="1800000" step="1000" />
+          <input
+            v-model.number="form.streamTimeout"
+            class="input"
+            type="number"
+            min="60000"
+            max="1800000"
+            step="1000"
+          />
         </label>
         <label class="field">
           <span>流式空闲超时（ms）</span>
-          <input v-model.number="form.streamIdleTimeout" class="input" type="number" min="1000" max="600000" step="1000" />
+          <input
+            v-model.number="form.streamIdleTimeout"
+            class="input"
+            type="number"
+            min="1000"
+            max="600000"
+            step="1000"
+          />
         </label>
         <label class="field">
           <span>最大重试次数</span>
@@ -39,7 +60,14 @@
         </label>
         <label class="field">
           <span>重试基础延迟（ms）</span>
-          <input v-model.number="form.retryDelay" class="input" type="number" min="100" max="30000" step="100" />
+          <input
+            v-model.number="form.retryDelay"
+            class="input"
+            type="number"
+            min="100"
+            max="30000"
+            step="100"
+          />
         </label>
         <label class="field">
           <span>可重试状态码</span>
@@ -47,23 +75,54 @@
         </label>
         <label class="field">
           <span>熔断失败阈值</span>
-          <input v-model.number="form.circuitBreakerFailures" class="input" type="number" min="1" max="50" />
+          <input
+            v-model.number="form.circuitBreakerFailures"
+            class="input"
+            type="number"
+            min="1"
+            max="50"
+          />
         </label>
         <label class="field">
           <span>熔断冷却（ms）</span>
-          <input v-model.number="form.circuitBreakerCooldown" class="input" type="number" min="1000" max="300000" step="1000" />
+          <input
+            v-model.number="form.circuitBreakerCooldown"
+            class="input"
+            type="number"
+            min="1000"
+            max="300000"
+            step="1000"
+          />
         </label>
         <label class="field">
           <span>限流回落（秒）</span>
-          <input v-model.number="form.rateLimitFallbackSeconds" class="input" type="number" min="1" max="3600" />
+          <input
+            v-model.number="form.rateLimitFallbackSeconds"
+            class="input"
+            type="number"
+            min="1"
+            max="3600"
+          />
         </label>
         <label class="field">
           <span>粘性会话 TTL（秒）</span>
-          <input v-model.number="form.stickySessionTtlSeconds" class="input" type="number" min="0" max="86400" />
+          <input
+            v-model.number="form.stickySessionTtlSeconds"
+            class="input"
+            type="number"
+            min="0"
+            max="86400"
+          />
         </label>
         <label class="field">
           <span>请求体上限（MB）</span>
-          <input v-model.number="form.maxRequestBodyMb" class="input" type="number" min="0" step="1" />
+          <input
+            v-model.number="form.maxRequestBodyMb"
+            class="input"
+            type="number"
+            min="0"
+            step="1"
+          />
           <small class="muted">0 = 不限制；保存时换算为字节。</small>
         </label>
       </div>
@@ -75,15 +134,33 @@
       <div class="form-grid">
         <label class="field">
           <span>每用户最大并发数</span>
-          <input v-model.number="form.maxConcurrentPerUser" class="input" type="number" min="1" max="50" />
+          <input
+            v-model.number="form.maxConcurrentPerUser"
+            class="input"
+            type="number"
+            min="1"
+            max="50"
+          />
         </label>
         <label class="field">
           <span>每用户每分钟请求数</span>
-          <input v-model.number="form.rateLimitPerMinute" class="input" type="number" min="1" max="600" />
+          <input
+            v-model.number="form.rateLimitPerMinute"
+            class="input"
+            type="number"
+            min="1"
+            max="600"
+          />
         </label>
         <label class="field">
           <span>每 IP 每分钟请求数</span>
-          <input v-model.number="form.ipRateLimitPerMinute" class="input" type="number" min="0" max="100000" />
+          <input
+            v-model.number="form.ipRateLimitPerMinute"
+            class="input"
+            type="number"
+            min="0"
+            max="100000"
+          />
         </label>
       </div>
     </div>
@@ -96,15 +173,34 @@
       <div class="form-grid">
         <label class="field">
           <span>预算尝试次数</span>
-          <input v-model.number="form.uploadBudgetAttempts" class="input" type="number" min="0" max="100" />
+          <input
+            v-model.number="form.uploadBudgetAttempts"
+            class="input"
+            type="number"
+            min="0"
+            max="100"
+          />
         </label>
         <label class="field">
           <span>每次扩大倍数</span>
-          <input v-model.number="form.uploadBudgetBytesMult" class="input" type="number" min="1" max="1000" step="1" />
+          <input
+            v-model.number="form.uploadBudgetBytesMult"
+            class="input"
+            type="number"
+            min="1"
+            max="1000"
+            step="1"
+          />
         </label>
         <label class="field">
           <span>触发预算的最小请求体（MB）</span>
-          <input v-model.number="form.uploadBudgetMinMb" class="input" type="number" min="0" step="1" />
+          <input
+            v-model.number="form.uploadBudgetMinMb"
+            class="input"
+            type="number"
+            min="0"
+            step="1"
+          />
         </label>
       </div>
     </div>
@@ -123,7 +219,8 @@
         </label>
       </div>
       <p class="muted small">
-        指定后所有方案的图片转述请求固定走该方案的上游与密钥；订阅制编码端点可能以 405 拒绝普通转述请求。
+        指定后所有方案的图片转述请求固定走该方案的上游与密钥；订阅制编码端点可能以 405
+        拒绝普通转述请求。
       </p>
     </div>
 
@@ -140,31 +237,72 @@
         </label>
         <label class="field">
           <span>命中阈值（%）</span>
-          <input v-model.number="form.aqHitThresholdPct" class="input" type="number" min="50" max="100" step="5" />
+          <input
+            v-model.number="form.aqHitThresholdPct"
+            class="input"
+            type="number"
+            min="50"
+            max="100"
+            step="5"
+          />
           <small class="muted">用量达到配额的多少算命中。</small>
         </label>
         <label class="field">
           <span>触发命中率（%）</span>
-          <input v-model.number="form.aqTriggerRatePct" class="input" type="number" min="30" max="100" step="10" />
+          <input
+            v-model.number="form.aqTriggerRatePct"
+            class="input"
+            type="number"
+            min="30"
+            max="100"
+            step="10"
+          />
           <small class="muted">命中天数占评估周期多少才触发。</small>
         </label>
         <label class="field">
           <span>增长率（%）</span>
-          <input v-model.number="form.aqIncreasePct" class="input" type="number" min="0" max="900" step="5" />
+          <input
+            v-model.number="form.aqIncreasePct"
+            class="input"
+            type="number"
+            min="0"
+            max="900"
+            step="5"
+          />
           <small class="muted">每次上调比例，15 = ×1.15。</small>
         </label>
         <label class="field">
           <span>安全系数（%）</span>
-          <input v-model.number="form.aqSafetyPct" class="input" type="number" min="0" max="1000" step="5" />
+          <input
+            v-model.number="form.aqSafetyPct"
+            class="input"
+            type="number"
+            min="0"
+            max="1000"
+            step="5"
+          />
           <small class="muted">按均值计算时的余量，130 = ×1.3。</small>
         </label>
         <label class="field">
           <span>单次最大增幅（倍）</span>
-          <input v-model.number="form.aqMaxIncrease" class="input" type="number" min="1" max="10" step="0.1" />
+          <input
+            v-model.number="form.aqMaxIncrease"
+            class="input"
+            type="number"
+            min="1"
+            max="10"
+            step="0.1"
+          />
         </label>
         <label class="field">
           <span>配额上限（token）</span>
-          <input v-model.number="form.aqMaxQuota" class="input" type="number" min="0" step="100000" />
+          <input
+            v-model.number="form.aqMaxQuota"
+            class="input"
+            type="number"
+            min="0"
+            step="100000"
+          />
         </label>
         <label class="field">
           <span>冷却天数</span>
@@ -185,19 +323,43 @@
           <div class="form-grid two">
             <label class="field">
               <span>Token 奖励最小</span>
-              <input v-model.number="form.checkInMin" class="input" type="number" min="0" step="1000" />
+              <input
+                v-model.number="form.checkInMin"
+                class="input"
+                type="number"
+                min="0"
+                step="1000"
+              />
             </label>
             <label class="field">
               <span>Token 奖励最大</span>
-              <input v-model.number="form.checkInMax" class="input" type="number" min="0" step="1000" />
+              <input
+                v-model.number="form.checkInMax"
+                class="input"
+                type="number"
+                min="0"
+                step="1000"
+              />
             </label>
             <label class="field">
               <span>点数奖励最小</span>
-              <input v-model.number="form.checkInPointMin" class="input" type="number" min="0" step="1" />
+              <input
+                v-model.number="form.checkInPointMin"
+                class="input"
+                type="number"
+                min="0"
+                step="1"
+              />
             </label>
             <label class="field">
               <span>点数奖励最大</span>
-              <input v-model.number="form.checkInPointMax" class="input" type="number" min="0" step="1" />
+              <input
+                v-model.number="form.checkInPointMax"
+                class="input"
+                type="number"
+                min="0"
+                step="1"
+              />
             </label>
           </div>
           <p class="muted small">
@@ -211,7 +373,13 @@
           </label>
           <label class="field">
             <span>每人每周处理上限（次）</span>
-            <input v-model.number="form.quotaRequestWeeklyLimit" class="input" type="number" min="0" max="1000" />
+            <input
+              v-model.number="form.quotaRequestWeeklyLimit"
+              class="input"
+              type="number"
+              min="0"
+              max="1000"
+            />
             <small class="muted">管理员处理后计入，周一刷新；0 相当于关闭。</small>
           </label>
         </div>
@@ -337,7 +505,9 @@ function apply(view: SettingsView): void {
   form.streamTimeout = positive(proxy.streamTimeout, DEFAULT_PROXY.streamTimeout)
   form.maxRetries = Number(proxy.maxRetries ?? DEFAULT_PROXY.maxRetries)
   form.retryDelay = positive(proxy.retryDelay, DEFAULT_PROXY.retryDelay)
-  form.retryableStatusCodes = (proxy.retryableStatusCodes ?? DEFAULT_PROXY.retryableStatusCodes).join(',')
+  form.retryableStatusCodes = (
+    proxy.retryableStatusCodes ?? DEFAULT_PROXY.retryableStatusCodes
+  ).join(',')
   form.circuitBreakerFailures = positive(
     proxy.circuitBreakerFailures,
     DEFAULT_PROXY.circuitBreakerFailures,
@@ -355,7 +525,10 @@ function apply(view: SettingsView): void {
     proxy.stickySessionTtlSeconds ?? DEFAULT_PROXY.stickySessionTtlSeconds,
   )
   form.maxRequestBodyMb = Math.round(Number(proxy.maxRequestBodyBytes ?? 0) / (1024 * 1024))
-  form.maxConcurrentPerUser = positive(proxy.maxConcurrentPerUser, DEFAULT_PROXY.maxConcurrentPerUser)
+  form.maxConcurrentPerUser = positive(
+    proxy.maxConcurrentPerUser,
+    DEFAULT_PROXY.maxConcurrentPerUser,
+  )
   form.rateLimitPerMinute = positive(proxy.rateLimitPerMinute, DEFAULT_PROXY.rateLimitPerMinute)
   form.ipRateLimitPerMinute = Number(
     proxy.ipRateLimitPerMinute ?? DEFAULT_PROXY.ipRateLimitPerMinute,
@@ -444,8 +617,7 @@ function proxyPayload(): ProxyConfig {
       form.uploadBudgetBytesMult,
       DEFAULT_PROXY.uploadBudgetBytesMult,
     ),
-    uploadBudgetMinBytes:
-      Math.max(0, intValue(form.uploadBudgetMinMb, 0)) * 1024 * 1024,
+    uploadBudgetMinBytes: Math.max(0, intValue(form.uploadBudgetMinMb, 0)) * 1024 * 1024,
   }
 }
 

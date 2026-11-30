@@ -79,13 +79,19 @@
         </ol>
         <p v-else class="muted small">
           组为空{{
-            protocol === 'anthropic' ? '（Anthropic 默认组至少保留一个方案）' : '，按自定义调度规则执行'
+            protocol === 'anthropic'
+              ? '（Anthropic 默认组至少保留一个方案）'
+              : '，按自定义调度规则执行'
           }}。
         </p>
         <div class="group-add">
           <select v-model="groupToAdd" class="select sm">
             <option value="">选择要加入的方案…</option>
-            <option v-for="profile in addableGroupProfiles" :key="profile.name" :value="profile.name">
+            <option
+              v-for="profile in addableGroupProfiles"
+              :key="profile.name"
+              :value="profile.name"
+            >
               {{ profile.name }}
             </option>
           </select>

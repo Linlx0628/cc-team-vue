@@ -111,7 +111,9 @@ const groups = computed(() => {
 
 const currentView = computed(() => {
   if (props.filters.profile === 'all') return '全部方案'
-  return rows.value.find((row) => row.suffix === props.filters.profile)?.name ?? props.filters.profile
+  return (
+    rows.value.find((row) => row.suffix === props.filters.profile)?.name ?? props.filters.profile
+  )
 })
 
 function rowTokens(row: ProfileRow): number {
@@ -144,7 +146,11 @@ function peakRateOf(row: ProfileRow): number | null {
 /** 使用状态：后端 active/lastActive 缺失时显示「—」，不推测。 */
 function usageOf(row: ProfileRow): { label: string; tone: string; title: string } {
   if (typeof row.active !== 'boolean') {
-    return { label: '—', tone: 'plain', title: '后端未返回 active/lastActive（profileSummaries 缺字段）' }
+    return {
+      label: '—',
+      tone: 'plain',
+      title: '后端未返回 active/lastActive（profileSummaries 缺字段）',
+    }
   }
   const last = row.lastActive
     ? `最后活跃：${bjClock(row.lastActive)}（${ago(row.lastActive)}）`
@@ -272,8 +278,7 @@ const analysisQuery = useQuery({
     analysisTarget.value?.suffix ?? '',
     analysisWindow.value,
   ]),
-  queryFn: () =>
-    getPlanModelAnalysis(analysisTarget.value?.suffix ?? '', analysisWindow.value),
+  queryFn: () => getPlanModelAnalysis(analysisTarget.value?.suffix ?? '', analysisWindow.value),
   enabled: computed(() => analysisTarget.value !== null),
   staleTime: 60_000,
 })
@@ -388,7 +393,16 @@ function effRateText(row: { effRate?: number }): string {
             使用状态与熔断状态来自后端运行态；未下发的字段显示「—」，不做估算。
           </p>
         </div>
-        <span class="small muted">当前查看：{{ currentView }} · {{ protocolFilter === 'all' ? '全部协议' : protocolFilter === 'responses' ? 'OpenAI' : 'Anthropic' }}</span>
+        <span class="small muted"
+          >当前查看：{{ currentView }} ·
+          {{
+            protocolFilter === 'all'
+              ? '全部协议'
+              : protocolFilter === 'responses'
+                ? 'OpenAI'
+                : 'Anthropic'
+          }}</span
+        >
       </header>
 
       <div class="table-wrap">
@@ -452,16 +466,16 @@ function effRateText(row: { effRate?: number }): string {
                       {{ statusOf(row)?.badge }}
                     </span>
                   </template>
-                  <span
-                    v-else
-                    class="muted"
-                    title="后端未返回 rateLimit / breakerState 字段"
-                  >—</span>
+                  <span v-else class="muted" title="后端未返回 rateLimit / breakerState 字段"
+                    >—</span
+                  >
                 </td>
                 <td>
                   <div class="row ops">
                     <button type="button" class="btn btn-xs" @click="openExport(row)">导出</button>
-                    <button type="button" class="btn btn-xs" @click="openAnalysis(row)">分析</button>
+                    <button type="button" class="btn btn-xs" @click="openAnalysis(row)">
+                      分析
+                    </button>
                     <span
                       class="ops-disabled"
                       title="后端待实现：缺少 /api/rate-limit/override（旧版 setExpiry）"
@@ -529,15 +543,11 @@ function effRateText(row: { effRate?: number }): string {
       </div>
     </section>
 
-    <AppDialog
-      :open="exportOpen"
-      title="导出方案报表"
-      width="520px"
-      @close="exportOpen = false"
-    >
+    <AppDialog :open="exportOpen" title="导出方案报表" width="520px" @close="exportOpen = false">
       <div class="stack">
         <p class="small muted">
-          方案：<strong>{{ exportTarget?.name }}</strong>（{{ exportTarget?.suffix }}）
+          方案：<strong>{{ exportTarget?.name }}</strong
+          >（{{ exportTarget?.suffix }}）
         </p>
         <label class="field">
           <span>周期</span>
@@ -556,9 +566,7 @@ function effRateText(row: { effRate?: number }): string {
         </label>
         <p v-if="periodsQuery.isPending.value" class="small muted">正在读取可用周期…</p>
         <p v-else-if="exportPeriods.length === 0" class="small muted">暂无可导出的周期</p>
-        <p class="small muted">
-          导出 HTML 报表；任务创建后可在顶部「导出报表」查看进度与下载。
-        </p>
+        <p class="small muted">导出 HTML 报表；任务创建后可在顶部「导出报表」查看进度与下载。</p>
       </div>
       <template #footer>
         <button type="button" class="btn" @click="exportOpen = false">取消</button>
@@ -601,7 +609,9 @@ function effRateText(row: { effRate?: number }): string {
         <EmptyState
           v-else-if="analysisQuery.isError.value"
           text="模型分析加载失败"
-          :hint="analysisQuery.error.value instanceof Error ? analysisQuery.error.value.message : ''"
+          :hint="
+            analysisQuery.error.value instanceof Error ? analysisQuery.error.value.message : ''
+          "
         />
 
         <template v-else>
@@ -631,15 +641,16 @@ function effRateText(row: { effRate?: number }): string {
           <template v-else>
             <p class="small">
               <template v-if="analysisTop">
-                计费占比最高的是 <strong>{{ analysisTop.model }}</strong>，占
-                {{ modelShare(analysisTop) }}（实际倍率 {{ effRateText(analysisTop) }}）
+                计费占比最高的是 <strong>{{ analysisTop.model }}</strong
+                >，占 {{ modelShare(analysisTop) }}（实际倍率 {{ effRateText(analysisTop) }}）
               </template>
               <template v-if="analysisTop2Share > 0">
                 · 前两名合计 {{ fmtRatio(analysisTop2Share) }}
               </template>
             </p>
             <p v-if="attribution != null && attribution < 0.999" class="notice notice-bad small">
-              模型明细仅覆盖 {{ fmtRatio(attribution) }} 的计权消耗（超出 400 天保留期部分无法归因）。
+              模型明细仅覆盖 {{ fmtRatio(attribution) }} 的计权消耗（超出 400
+              天保留期部分无法归因）。
             </p>
 
             <div class="table-wrap" style="max-height: 320px; overflow: auto">

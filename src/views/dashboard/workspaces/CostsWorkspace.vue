@@ -62,8 +62,9 @@ function shareOf(row: { total_cost?: number }): string {
         <div>
           <h2>等值成本</h2>
           <p class="card-sub">
-            按参考牌价（USD / 1M tokens）折算，非实际账单；高峰时段按高峰价、其余按基础价，缓存部分按日表混合折算。
-            合计 {{ fmtUSD(total) }} · {{ RANGE_LABELS[range] }}
+            按参考牌价（USD / 1M
+            tokens）折算，非实际账单；高峰时段按高峰价、其余按基础价，缓存部分按日表混合折算。 合计
+            {{ fmtUSD(total) }} · {{ RANGE_LABELS[range] }}
           </p>
         </div>
         <div class="row wrap" style="gap: 8px">
@@ -117,7 +118,9 @@ function shareOf(row: { total_cost?: number }): string {
         <span v-for="model in costs.unpriced" :key="model" class="badge badge-plain">
           {{ model }}
         </span>
-        <RouterLink to="/dashboard/production" class="small link">（在产出质量页补充 costRates）</RouterLink>
+        <RouterLink to="/dashboard/production" class="small link"
+          >（在产出质量页补充 costRates）</RouterLink
+        >
       </div>
       <RouterLink
         v-if="!query.isPending.value && rows.length === 0"

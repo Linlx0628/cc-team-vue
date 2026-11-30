@@ -201,8 +201,12 @@ const mappingError = computed(() => {
 })
 
 const mappingWarning = computed(() => {
-  const targets = mappingRows.value.map((row) => row.target).filter((target) => target && target !== 'skip')
-  const duplicated = [...new Set(targets.filter((target, index) => targets.indexOf(target) !== index))]
+  const targets = mappingRows.value
+    .map((row) => row.target)
+    .filter((target) => target && target !== 'skip')
+  const duplicated = [
+    ...new Set(targets.filter((target, index) => targets.indexOf(target) !== index)),
+  ]
   return duplicated.length
     ? `多个来源会写入同一目标方案（${duplicated.join('、')}），同名对象的字段将被后写入的来源覆盖`
     : ''

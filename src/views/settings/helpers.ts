@@ -69,7 +69,13 @@ function navItems(keys: string[]): SettingsNavItem[] {
 }
 
 export const NAV_GROUPS: SettingsNavGroup[] = [
-  { title: '方案与额度', items: navItems(['profiles', 'quota-pools', 'point-budgets', 'schedule']) },
-  { title: '成员与通知', items: navItems(['users', 'notifications', 'notifier', 'quota-requests']) },
+  {
+    title: '方案与额度',
+    items: navItems(['profiles', 'quota-pools', 'point-budgets', 'schedule']),
+  },
+  {
+    title: '成员与通知',
+    items: navItems(['users', 'notifications', 'notifier', 'quota-requests']),
+  },
   { title: '系统与运维', items: navItems(['global-proxy', 'upstream', 'review', 'data', 'audit']) },
 ]

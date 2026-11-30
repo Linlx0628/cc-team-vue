@@ -73,7 +73,9 @@ const toSha = ref('')
 const busy = ref(false)
 const exporting = ref(false)
 
-const selectedRepoObj = computed(() => repos.value.find((repo) => String(repo.id) === selectedRepo.value))
+const selectedRepoObj = computed(() =>
+  repos.value.find((repo) => String(repo.id) === selectedRepo.value),
+)
 
 const branchesQuery = useQuery({
   queryKey: computed(() => [
@@ -124,7 +126,8 @@ const shaPattern = /^[0-9a-f]{7,40}$/i
 
 const rangeError = computed(() => {
   if (!manualRange.value) return ''
-  if (!fromSha.value.trim() || !toSha.value.trim()) return '按范围补评需要同时填写起始与结束提交 SHA'
+  if (!fromSha.value.trim() || !toSha.value.trim())
+    return '按范围补评需要同时填写起始与结束提交 SHA'
   if (!shaPattern.test(fromSha.value.trim())) return '起始提交不是合法的 Git SHA（7~40 位十六进制）'
   if (!shaPattern.test(toSha.value.trim())) return '结束提交不是合法的 Git SHA（7~40 位十六进制）'
   return ''
@@ -259,7 +262,9 @@ watch(pageCount, (count) => {
 })
 
 const unresolvedRuns = computed(
-  () => runs.value.filter((run) => (run.commentsCount ?? run.comments ?? 0) > 0 && !run.resolved).length,
+  () =>
+    runs.value.filter((run) => (run.commentsCount ?? run.comments ?? 0) > 0 && !run.resolved)
+      .length,
 )
 
 const todayBudgetText = computed(() => {
@@ -290,9 +295,7 @@ const comments = computed<CodeReviewComment[]>(() => detailQuery.data.value?.com
 const commentsCount = computed(() => detailRun.value?.commentsCount ?? comments.value.length)
 
 const coverage = computed(() => detailRun.value?.coverage)
-const covSelected = computed(
-  () => coverage.value?.selected ?? detailRun.value?.filesReviewed ?? 0,
-)
+const covSelected = computed(() => coverage.value?.selected ?? detailRun.value?.filesReviewed ?? 0)
 const covCompleted = computed(
   () => coverage.value?.completed ?? detailRun.value?.filesReviewed ?? 0,
 )
@@ -582,13 +585,17 @@ async function doExport(): Promise<void> {
         代码评审未启用：请先在「设置 → 代码评审」中开启并配置仓库。
       </div>
       <div v-if="selectedRepo && branchUnavailable" class="notice notice-warn">
-        分支列表不可用{{ branchError ? `：${branchError}` : '（接口无返回）' }}。已禁用手动触发，请检查仓库地址、git 凭据或服务器 git 环境。
+        分支列表不可用{{
+          branchError ? `：${branchError}` : '（接口无返回）'
+        }}。已禁用手动触发，请检查仓库地址、git 凭据或服务器 git 环境。
       </div>
       <div v-if="startHint && status?.enabled && selectedRepo && !branchUnavailable" class="notice">
         {{ startHint }}
       </div>
       <div v-if="status?.probe && status.probe.gitOk === false" class="notice notice-warn">
-        服务器 git 探测未通过{{ status.probe.gitVersion ? `（${status.probe.gitVersion}）` : '' }}，分支读取和评审可能失败。
+        服务器 git 探测未通过{{
+          status.probe.gitVersion ? `（${status.probe.gitVersion}）` : ''
+        }}，分支读取和评审可能失败。
       </div>
       <div v-if="status?.budgetExhausted" class="notice notice-bad">
         今日评审 token 预算已用尽（{{ todayBudgetText }}），新的评审任务可能被拒绝。
@@ -612,7 +619,11 @@ async function doExport(): Promise<void> {
           <span class="small muted">共 {{ fmtNum(filteredRuns.length) }} 条</span>
         </div>
         <span class="small muted">
-          {{ runsQuery.data.value?.total ? `服务端共 ${fmtNum(runsQuery.data.value.total)} 条，` : '' }}最多加载最近 200 条
+          {{
+            runsQuery.data.value?.total
+              ? `服务端共 ${fmtNum(runsQuery.data.value.total)} 条，`
+              : ''
+          }}最多加载最近 200 条
         </span>
       </div>
 
@@ -659,9 +670,9 @@ async function doExport(): Promise<void> {
                 <template
                   v-if="
                     run.filesReviewed ||
-                      run.coverage?.selected ||
-                      run.coverage?.completed ||
-                      run.coverageIncomplete
+                    run.coverage?.selected ||
+                    run.coverage?.completed ||
+                    run.coverageIncomplete
                   "
                 >
                   {{ fmtNum(run.coverage?.completed ?? run.filesReviewed ?? 0) }}/{{
@@ -673,7 +684,11 @@ async function doExport(): Promise<void> {
               </td>
               <td class="num mono-sm">
                 {{ fmtNum(run.commentsCount ?? run.comments ?? 0) }}
-                <span v-if="run.droppedComments" class="badge badge-warn" title="缺少取证推理，未入库">
+                <span
+                  v-if="run.droppedComments"
+                  class="badge badge-warn"
+                  title="缺少取证推理，未入库"
+                >
                   丢弃 {{ run.droppedComments }}
                 </span>
                 <span v-if="run.dismissedCount" class="small muted" title="已标记不处理">
@@ -698,7 +713,10 @@ async function doExport(): Promise<void> {
                     取消
                   </button>
                   <button
-                    v-if="(run.commentsCount ?? run.comments ?? 0) > 0 && !ACTIVE_STATUSES.has(run.status)"
+                    v-if="
+                      (run.commentsCount ?? run.comments ?? 0) > 0 &&
+                      !ACTIVE_STATUSES.has(run.status)
+                    "
                     class="btn btn-xs"
                     type="button"
                     @click="doNotify(run)"
@@ -730,12 +748,7 @@ async function doExport(): Promise<void> {
           <button class="btn btn-xs" type="button" :disabled="page <= 1" @click="page -= 1">
             上一页
           </button>
-          <button
-            class="btn btn-xs"
-            type="button"
-            :disabled="page >= pageCount"
-            @click="page += 1"
-          >
+          <button class="btn btn-xs" type="button" :disabled="page >= pageCount" @click="page += 1">
             下一页
           </button>
         </div>
@@ -774,7 +787,9 @@ async function doExport(): Promise<void> {
 
       <div v-if="detailQuery.isPending.value" class="skeleton" style="height: 220px" />
       <div v-else-if="detailQuery.isError.value" class="notice notice-bad">
-        运行详情加载失败：{{ detailQuery.error.value instanceof Error ? detailQuery.error.value.message : '未知错误' }}
+        运行详情加载失败：{{
+          detailQuery.error.value instanceof Error ? detailQuery.error.value.message : '未知错误'
+        }}
       </div>
       <div v-else-if="detailRun" class="stack">
         <div class="fact-grid">
@@ -789,7 +804,8 @@ async function doExport(): Promise<void> {
           <div v-if="incomplete" class="fact">
             <span class="fact-label">覆盖率</span>
             <span class="fact-value">
-              {{ fmtNum(covCompleted) }}/{{ fmtNum(covSelected || detailRun.filesReviewed || 0) }} 个文件
+              {{ fmtNum(covCompleted) }}/{{ fmtNum(covSelected || detailRun.filesReviewed || 0) }}
+              个文件
               <template v-if="coverWhy">（{{ coverWhy }}）</template>
             </span>
           </div>
@@ -813,18 +829,26 @@ async function doExport(): Promise<void> {
             <span class="fact-label">模型</span>
             <span class="fact-value">
               {{ detailRun.ocrModel || '—' }}
-              <span v-if="detailRun.ocrProvider" class="muted">（{{ detailRun.ocrProvider }}）</span>
+              <span v-if="detailRun.ocrProvider" class="muted"
+                >（{{ detailRun.ocrProvider }}）</span
+              >
             </span>
           </div>
           <div class="fact">
             <span class="fact-label">评审标准</span>
             <span class="fact-value">
-              {{ detailRun.standardVersion ? `v${detailRun.standardVersion}` : '—（此记录早于统一标准）' }}
+              {{
+                detailRun.standardVersion
+                  ? `v${detailRun.standardVersion}`
+                  : '—（此记录早于统一标准）'
+              }}
             </span>
           </div>
           <div v-if="(detailRun.droppedComments ?? 0) > 0" class="fact">
             <span class="fact-label">丢弃意见</span>
-            <span class="fact-value">{{ fmtNum(detailRun.droppedComments) }} 条（缺少取证推理，未入库）</span>
+            <span class="fact-value"
+              >{{ fmtNum(detailRun.droppedComments) }} 条（缺少取证推理，未入库）</span
+            >
           </div>
           <div class="fact">
             <span class="fact-label">token</span>
@@ -848,22 +872,29 @@ async function doExport(): Promise<void> {
             <strong>{{ fmtNum(covSelected || detailRun.filesReviewed || 0) }}</strong> 个文件，评了
             <strong>{{ fmtNum(covCompleted) }}</strong> 个，
             <strong>{{ fmtNum(covFailed) }}</strong> 个未评审
-            <template v-if="coverWhy">（{{ coverWhy }}）</template>。下面的结论与意见仅覆盖已评部分；
-            未评审的文件没有被检查过，不能说它们没问题。
+            <template v-if="coverWhy">（{{ coverWhy }}）</template
+            >。下面的结论与意见仅覆盖已评部分； 未评审的文件没有被检查过，不能说它们没问题。
           </p>
           <p v-if="coverage?.budgetNotice" class="small muted degraded-extra">
             {{ coverage.budgetNotice }}
           </p>
-          <p v-if="coverage?.ocrVersion || coverage?.terminalState" class="small muted degraded-extra">
+          <p
+            v-if="coverage?.ocrVersion || coverage?.terminalState"
+            class="small muted degraded-extra"
+          >
             引擎 {{ coverage.ocrVersion || '—' }}
-            <template v-if="coverage.terminalState"> · terminal_state={{ coverage.terminalState }}</template>
+            <template v-if="coverage.terminalState">
+              · terminal_state={{ coverage.terminalState }}</template
+            >
           </p>
           <div v-if="unreviewedFiles.length" class="file-list">
             <div class="file-list-title">未评审文件（{{ fmtNum(unreviewedFiles.length) }} 条）</div>
             <div v-for="file in unreviewedFiles" :key="file.path" class="file-item">
               <span class="mono-sm" :title="file.path">{{ file.path }}</span>
               <span v-if="file.reason" class="small muted">— {{ file.reason }}</span>
-              <span v-if="file.classification" class="badge badge-warn">{{ file.classification }}</span>
+              <span v-if="file.classification" class="badge badge-warn">{{
+                file.classification
+              }}</span>
             </div>
             <div v-if="covFailed > unreviewedFiles.length" class="small muted">
               … 另有 {{ fmtNum(covFailed - unreviewedFiles.length) }} 个未列出
@@ -910,7 +941,10 @@ async function doExport(): Promise<void> {
           个文件，已评部分没有提出意见——这不等于「没有问题」，未评审的文件没有被检查过。
         </div>
         <template v-else-if="commentsCount === 0">
-          <EmptyState text="该次评审没有产生意见" hint="本次范围（已评文件）未发现需要修改的问题。" />
+          <EmptyState
+            text="该次评审没有产生意见"
+            hint="本次范围（已评文件）未发现需要修改的问题。"
+          />
         </template>
 
         <article
@@ -923,7 +957,8 @@ async function doExport(): Promise<void> {
             <span class="row" style="gap: 6px; min-width: 0">
               <span class="badge badge-plain">#{{ comment.idx ?? comment.id }}</span>
               <span class="mono-sm comment-path" :title="comment.path">
-                {{ comment.path || '—' }}{{
+                {{ comment.path || '—'
+                }}{{
                   comment.startLine
                     ? `:${comment.startLine}${comment.endLine && comment.endLine !== comment.startLine ? `–${comment.endLine}` : ''}`
                     : ''
@@ -931,7 +966,11 @@ async function doExport(): Promise<void> {
               </span>
             </span>
             <span class="row" style="gap: 6px">
-              <span v-if="comment.dismissed" class="badge badge-warn" :title="comment.dismissedReason">
+              <span
+                v-if="comment.dismissed"
+                class="badge badge-warn"
+                :title="comment.dismissedReason"
+              >
                 不处理
               </span>
               <button class="btn btn-xs" type="button" @click="toggleDismiss(comment)">
@@ -983,14 +1022,20 @@ async function doExport(): Promise<void> {
         </p>
 
         <p class="small muted backend-gap">
-          提交清单、选取文件清单、引擎警告与工具调用统计后端 run detail 暂未返回，本页不展示；逐条意见只能「不处理/撤销」，
-          单条「已解决」需后端补 comment resolve 接口，整体解决请用下方「整体标记已解决」。
+          提交清单、选取文件清单、引擎警告与工具调用统计后端 run detail
+          暂未返回，本页不展示；逐条意见只能「不处理/撤销」， 单条「已解决」需后端补 comment resolve
+          接口，整体解决请用下方「整体标记已解决」。
         </p>
       </div>
 
       <template #footer>
         <div class="row" style="gap: 8px; margin-right: auto">
-          <button class="btn btn-sm" type="button" :disabled="!detailRun || exporting" @click="doExport">
+          <button
+            class="btn btn-sm"
+            type="button"
+            :disabled="!detailRun || exporting"
+            @click="doExport"
+          >
             {{ exporting ? '导出中…' : '导出报告' }}
           </button>
           <button

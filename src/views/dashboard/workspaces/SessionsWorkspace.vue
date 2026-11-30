@@ -129,8 +129,7 @@ const totals = computed(() => {
 
 /** 服务端 summary 是全量口径，rows 有 limit；两者不一致时明确提示。 */
 const partial = computed(
-  () =>
-    Boolean(data.value?.truncated) || (data.value?.summary?.sessions ?? 0) > rows.value.length,
+  () => Boolean(data.value?.truncated) || (data.value?.summary?.sessions ?? 0) > rows.value.length,
 )
 
 function selectUser(key: string): void {
@@ -187,25 +186,13 @@ function shortSession(value: string | undefined): string {
         </div>
         <div class="row" style="gap: 8px">
           <div class="seg">
-            <button
-              type="button"
-              :class="{ on: range === 'week' }"
-              @click="range = 'week'"
-            >
+            <button type="button" :class="{ on: range === 'week' }" @click="range = 'week'">
               本周
             </button>
-            <button
-              type="button"
-              :class="{ on: range === '7d' }"
-              @click="range = '7d'"
-            >
+            <button type="button" :class="{ on: range === '7d' }" @click="range = '7d'">
               近 7 天
             </button>
-            <button
-              type="button"
-              :class="{ on: range === '30d' }"
-              @click="range = '30d'"
-            >
+            <button type="button" :class="{ on: range === '30d' }" @click="range = '30d'">
               近 30 天
             </button>
           </div>
@@ -237,7 +224,9 @@ function shortSession(value: string | undefined): string {
             </strong>
           </span>
           <span class="muted">·</span>
-          <span>Token <strong>{{ fmtCompact(totals.tokens) }}</strong></span>
+          <span
+            >Token <strong>{{ fmtCompact(totals.tokens) }}</strong></span
+          >
         </div>
         <p v-if="partial" class="small muted sess-partial">
           明细已截断：汇总数字来自服务端全量口径，下方用户聚合仅基于最近
@@ -251,170 +240,177 @@ function shortSession(value: string | undefined): string {
         />
 
         <template v-if="rows.length > 0">
-        <div class="card-sub" style="margin: 14px 0 6px; display: flex; gap: 10px">
-          <span class="eyebrow" style="margin: 0">用户聚合</span>
-          <span class="muted small">点击行可下钻到该成员的会话流水</span>
-          <button
-            v-if="selectedUser"
-            type="button"
-            class="btn btn-xs"
-            style="margin-left: auto"
-            @click="clearDrill"
-          >
-            清除筛选
-          </button>
-        </div>
-        <div class="table-wrap">
-          <table class="table sess-user-table">
-            <thead>
-              <tr>
-                <th>成员</th>
-                <th class="num">会话</th>
-                <th class="num">请求</th>
-                <th class="num">Token</th>
-                <th class="num">缓存率</th>
-                <th class="num">单轮新增</th>
-                <th class="num">
-                  失败率 <span class="sess-missing" title="后端 /api/sessions 未返回该字段">—</span>
-                </th>
-                <th class="num">
-                  碎片 <span class="sess-missing" title="后端 /api/sessions 未返回该字段">—</span>
-                </th>
-                <th>
-                  分档 <span class="sess-missing" title="后端 /api/sessions 未返回该字段">—</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="row in userRows"
-                :key="row.key"
-                class="sess-row"
-                :class="{ 'is-selected': selectedUser === row.key }"
-                tabindex="0"
-                @click="selectUser(row.key)"
-                @keydown.enter.prevent="selectUser(row.key)"
-                @keydown.space.prevent="selectUser(row.key)"
-              >
-                <td>
-                  <span class="sess-user">{{ row.label }}</span>
-                  <span v-if="selectedUser === row.key" class="badge badge-info">筛选中</span>
-                </td>
-                <td class="num mono-sm">{{ fmtNum(row.sessions) }}</td>
-                <td class="num mono-sm">{{ fmtNum(row.requests) }}</td>
-                <td class="num mono-sm">{{ fmtCompact(row.tokens) }}</td>
-                <td class="num mono-sm" :class="`sess-tone-${cacheTone(cacheRateOf(row))}`">
-                  {{ cacheRateOf(row) === null ? '—' : fmtRatio(cacheRateOf(row)) }}
-                </td>
-                <td class="num mono-sm" :class="`sess-tone-${newInputTone(perTurnOf(row))}`">
-                  {{ perTurnOf(row) === null ? '—' : fmtNum(Math.round(perTurnOf(row) ?? 0)) }}
-                </td>
-                <td class="num mono-sm muted" title="后端未返回">—</td>
-                <td class="num mono-sm muted" title="后端未返回">—</td>
-                <td class="muted" title="后端未返回">—</td>
-              </tr>
-              <tr v-if="userRows.length === 0">
-                <td colspan="9" class="muted small">所选周期暂无会话数据</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="row-between" style="margin: 16px 0 6px">
-          <div class="row" style="gap: 8px">
-            <span class="eyebrow" style="margin: 0">会话流水</span>
-            <span v-if="selectedUser" class="small muted">
-              已筛选：{{ selectedLabel }} · {{ fmtNum(visibleRows.length) }} 条
-            </span>
-            <span v-else class="small muted">{{ fmtNum(visibleRows.length) }} 条</span>
+          <div class="card-sub" style="margin: 14px 0 6px; display: flex; gap: 10px">
+            <span class="eyebrow" style="margin: 0">用户聚合</span>
+            <span class="muted small">点击行可下钻到该成员的会话流水</span>
+            <button
+              v-if="selectedUser"
+              type="button"
+              class="btn btn-xs"
+              style="margin-left: auto"
+              @click="clearDrill"
+            >
+              清除筛选
+            </button>
           </div>
-          <span class="small muted"
-            >项目 / 工具调用 / 文件 / 净产出 / 失败率 / 碎片 / 分档 后端暂未返回（列内显示 —）</span
-          >
-        </div>
-        <div class="table-wrap">
-          <table class="table sess-flow-table">
-            <thead>
-              <tr>
-                <th>成员</th>
-                <th>客户端</th>
-                <th>
-                  项目 <span class="sess-missing" title="后端 /api/sessions 未返回该字段">—</span>
-                </th>
-                <th>会话</th>
-                <th>时段</th>
-                <th class="num">请求</th>
-                <th class="num">Token</th>
-                <th class="num">缓存率</th>
-                <th class="num">单轮新增</th>
-                <th class="num">
-                  工具调用 <span class="sess-missing" title="后端未返回该字段">—</span>
-                </th>
-                <th class="num">
-                  文件 <span class="sess-missing" title="后端未返回该字段">—</span>
-                </th>
-                <th class="num">
-                  净产出 <span class="sess-missing" title="后端未返回该字段">—</span>
-                </th>
-                <th class="num">
-                  失败率 <span class="sess-missing" title="后端未返回该字段">—</span>
-                </th>
-                <th class="num">
-                  分档 <span class="sess-missing" title="后端未返回该字段">—</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(row, index) in visibleRows" :key="row.id ?? index">
-                <td class="nowrap">{{ rowLabel(row) }}</td>
-                <td class="small nowrap">{{ row.client || '—' }}</td>
-                <td class="muted" title="后端未返回项目维度">—</td>
-                <td class="mono-sm sess-session" :title="row.session || ''">
-                  {{ shortSession(row.session ?? (row.id != null ? String(row.id) : '')) }}
-                </td>
-                <td class="mono-sm nowrap">
-                  {{ bjClock(row.start ?? row.time ?? row.date ?? '') }}
-                  <span class="muted">→</span>
-                  {{ bjClock(row.end ?? row.time ?? row.date ?? '') }}
-                </td>
-                <td class="num mono-sm">{{ fmtNum(row.requests ?? 0) }}</td>
-                <td class="num mono-sm">{{ fmtCompact(rowTotal(row)) }}</td>
-                <td class="num mono-sm" :class="`sess-tone-${cacheTone(cacheRateOf(row))}`">
-                  {{ cacheRateOf(row) === null ? '—' : fmtRatio(cacheRateOf(row)) }}
-                </td>
-                <td class="num mono-sm" :class="`sess-tone-${newInputTone(perTurnOf(row))}`">
-                  {{ perTurnOf(row) === null ? '—' : fmtNum(Math.round(perTurnOf(row) ?? 0)) }}
-                </td>
-                <td class="num mono-sm muted" title="后端未返回">—</td>
-                <td class="num mono-sm muted" title="后端未返回">—</td>
-                <td class="num mono-sm muted" title="后端未返回">—</td>
-                <td class="num mono-sm" :class="`sess-tone-${failTone(row.failRate)}`">
-                  {{ row.failRate === undefined ? '—' : fmtRatio(row.failRate) }}
-                </td>
-                <td>
-                  <span v-if="row.grade && row.grade !== 'unknown'" class="badge" :class="`badge-${gradeTone(row.grade)}`">
-                    {{ row.gradeLabel || row.grade }}
-                  </span>
-                  <span v-else class="muted">—</span>
-                </td>
-              </tr>
-              <tr v-if="visibleRows.length === 0">
-                <td colspan="14" class="muted small">
-                  {{ selectedUser ? '该成员在所选周期没有会话记录' : '所选周期暂无会话数据' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+          <div class="table-wrap">
+            <table class="table sess-user-table">
+              <thead>
+                <tr>
+                  <th>成员</th>
+                  <th class="num">会话</th>
+                  <th class="num">请求</th>
+                  <th class="num">Token</th>
+                  <th class="num">缓存率</th>
+                  <th class="num">单轮新增</th>
+                  <th class="num">
+                    失败率
+                    <span class="sess-missing" title="后端 /api/sessions 未返回该字段">—</span>
+                  </th>
+                  <th class="num">
+                    碎片 <span class="sess-missing" title="后端 /api/sessions 未返回该字段">—</span>
+                  </th>
+                  <th>
+                    分档 <span class="sess-missing" title="后端 /api/sessions 未返回该字段">—</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="row in userRows"
+                  :key="row.key"
+                  class="sess-row"
+                  :class="{ 'is-selected': selectedUser === row.key }"
+                  tabindex="0"
+                  @click="selectUser(row.key)"
+                  @keydown.enter.prevent="selectUser(row.key)"
+                  @keydown.space.prevent="selectUser(row.key)"
+                >
+                  <td>
+                    <span class="sess-user">{{ row.label }}</span>
+                    <span v-if="selectedUser === row.key" class="badge badge-info">筛选中</span>
+                  </td>
+                  <td class="num mono-sm">{{ fmtNum(row.sessions) }}</td>
+                  <td class="num mono-sm">{{ fmtNum(row.requests) }}</td>
+                  <td class="num mono-sm">{{ fmtCompact(row.tokens) }}</td>
+                  <td class="num mono-sm" :class="`sess-tone-${cacheTone(cacheRateOf(row))}`">
+                    {{ cacheRateOf(row) === null ? '—' : fmtRatio(cacheRateOf(row)) }}
+                  </td>
+                  <td class="num mono-sm" :class="`sess-tone-${newInputTone(perTurnOf(row))}`">
+                    {{ perTurnOf(row) === null ? '—' : fmtNum(Math.round(perTurnOf(row) ?? 0)) }}
+                  </td>
+                  <td class="num mono-sm muted" title="后端未返回">—</td>
+                  <td class="num mono-sm muted" title="后端未返回">—</td>
+                  <td class="muted" title="后端未返回">—</td>
+                </tr>
+                <tr v-if="userRows.length === 0">
+                  <td colspan="9" class="muted small">所选周期暂无会话数据</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
-        <p class="small muted" style="margin-top: 8px">
-          参考阈值：缓存命中率 ≥ {{ fmtPercent((thresholds?.cache_rate_good ?? 0.9) * 100) }} 优、≥
-          {{ fmtPercent((thresholds?.cache_rate_warn ?? 0.8) * 100) }} 关注；每轮新输入 ≤
-          {{ fmtNum(thresholds?.new_input_good ?? 3000) }} 优、≥
-          {{ fmtNum(thresholds?.new_input_bad ?? 8000) }} 偏高。Token 采用后端 total 口径（输入 +
-          输出，不含缓存读写）。
-          <span v-if="data?.note"> · {{ data.note }}</span>
-        </p>
+          <div class="row-between" style="margin: 16px 0 6px">
+            <div class="row" style="gap: 8px">
+              <span class="eyebrow" style="margin: 0">会话流水</span>
+              <span v-if="selectedUser" class="small muted">
+                已筛选：{{ selectedLabel }} · {{ fmtNum(visibleRows.length) }} 条
+              </span>
+              <span v-else class="small muted">{{ fmtNum(visibleRows.length) }} 条</span>
+            </div>
+            <span class="small muted"
+              >项目 / 工具调用 / 文件 / 净产出 / 失败率 / 碎片 / 分档 后端暂未返回（列内显示
+              —）</span
+            >
+          </div>
+          <div class="table-wrap">
+            <table class="table sess-flow-table">
+              <thead>
+                <tr>
+                  <th>成员</th>
+                  <th>客户端</th>
+                  <th>
+                    项目 <span class="sess-missing" title="后端 /api/sessions 未返回该字段">—</span>
+                  </th>
+                  <th>会话</th>
+                  <th>时段</th>
+                  <th class="num">请求</th>
+                  <th class="num">Token</th>
+                  <th class="num">缓存率</th>
+                  <th class="num">单轮新增</th>
+                  <th class="num">
+                    工具调用 <span class="sess-missing" title="后端未返回该字段">—</span>
+                  </th>
+                  <th class="num">
+                    文件 <span class="sess-missing" title="后端未返回该字段">—</span>
+                  </th>
+                  <th class="num">
+                    净产出 <span class="sess-missing" title="后端未返回该字段">—</span>
+                  </th>
+                  <th class="num">
+                    失败率 <span class="sess-missing" title="后端未返回该字段">—</span>
+                  </th>
+                  <th class="num">
+                    分档 <span class="sess-missing" title="后端未返回该字段">—</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(row, index) in visibleRows" :key="row.id ?? index">
+                  <td class="nowrap">{{ rowLabel(row) }}</td>
+                  <td class="small nowrap">{{ row.client || '—' }}</td>
+                  <td class="muted" title="后端未返回项目维度">—</td>
+                  <td class="mono-sm sess-session" :title="row.session || ''">
+                    {{ shortSession(row.session ?? (row.id != null ? String(row.id) : '')) }}
+                  </td>
+                  <td class="mono-sm nowrap">
+                    {{ bjClock(row.start ?? row.time ?? row.date ?? '') }}
+                    <span class="muted">→</span>
+                    {{ bjClock(row.end ?? row.time ?? row.date ?? '') }}
+                  </td>
+                  <td class="num mono-sm">{{ fmtNum(row.requests ?? 0) }}</td>
+                  <td class="num mono-sm">{{ fmtCompact(rowTotal(row)) }}</td>
+                  <td class="num mono-sm" :class="`sess-tone-${cacheTone(cacheRateOf(row))}`">
+                    {{ cacheRateOf(row) === null ? '—' : fmtRatio(cacheRateOf(row)) }}
+                  </td>
+                  <td class="num mono-sm" :class="`sess-tone-${newInputTone(perTurnOf(row))}`">
+                    {{ perTurnOf(row) === null ? '—' : fmtNum(Math.round(perTurnOf(row) ?? 0)) }}
+                  </td>
+                  <td class="num mono-sm muted" title="后端未返回">—</td>
+                  <td class="num mono-sm muted" title="后端未返回">—</td>
+                  <td class="num mono-sm muted" title="后端未返回">—</td>
+                  <td class="num mono-sm" :class="`sess-tone-${failTone(row.failRate)}`">
+                    {{ row.failRate === undefined ? '—' : fmtRatio(row.failRate) }}
+                  </td>
+                  <td>
+                    <span
+                      v-if="row.grade && row.grade !== 'unknown'"
+                      class="badge"
+                      :class="`badge-${gradeTone(row.grade)}`"
+                    >
+                      {{ row.gradeLabel || row.grade }}
+                    </span>
+                    <span v-else class="muted">—</span>
+                  </td>
+                </tr>
+                <tr v-if="visibleRows.length === 0">
+                  <td colspan="14" class="muted small">
+                    {{ selectedUser ? '该成员在所选周期没有会话记录' : '所选周期暂无会话数据' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="small muted" style="margin-top: 8px">
+            参考阈值：缓存命中率 ≥
+            {{ fmtPercent((thresholds?.cache_rate_good ?? 0.9) * 100) }} 优、≥
+            {{ fmtPercent((thresholds?.cache_rate_warn ?? 0.8) * 100) }} 关注；每轮新输入 ≤
+            {{ fmtNum(thresholds?.new_input_good ?? 3000) }} 优、≥
+            {{ fmtNum(thresholds?.new_input_bad ?? 8000) }} 偏高。Token 采用后端 total 口径（输入 +
+            输出，不含缓存读写）。
+            <span v-if="data?.note"> · {{ data.note }}</span>
+          </p>
         </template>
       </template>
     </section>

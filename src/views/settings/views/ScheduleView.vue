@@ -77,7 +77,11 @@
                     >
                       ↓
                     </button>
-                    <button class="btn ghost xs" title="移出方案组" @click="removeMember(name, member)">
+                    <button
+                      class="btn ghost xs"
+                      title="移出方案组"
+                      @click="removeMember(name, member)"
+                    >
                       ×
                     </button>
                   </span>
