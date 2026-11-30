@@ -255,7 +255,7 @@ function jobLabel(state: string): string {
       </RouterLink>
     </nav>
 
-    <section class="card toolbar-card">
+    <section v-if="STATS_WORKSPACES.has(workspace)" class="card toolbar-card">
       <div class="toolbar">
         <div class="seg" role="group" aria-label="协议筛选">
           <button
