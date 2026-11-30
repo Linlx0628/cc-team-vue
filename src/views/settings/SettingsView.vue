@@ -76,11 +76,7 @@
 
     <main class="settings-main">
       <header class="settings-head">
-        <div>
-          <p class="eyebrow">Settings / {{ navLabel }}</p>
-          <h1>{{ navLabel }}</h1>
-        </div>
-        <div class="toolbar">
+        <div class="toolbar settings-head-tools">
           <span v-if="updatedAt" class="muted">更新于 {{ updatedAt }}</span>
           <button class="btn ghost sm" :disabled="settingsQuery.isFetching.value" @click="reload">
             刷新配置
@@ -177,7 +173,7 @@ import { bjClock } from '@/utils/time'
 import { useUiStore } from '@/stores/ui'
 
 import AppDialog from '@/components/ui/AppDialog.vue'
-import { NAV_GROUPS, SETTINGS_NAV, settingsNavLabel } from './helpers'
+import { NAV_GROUPS, SETTINGS_NAV } from './helpers'
 import ProfileFormView from './views/ProfileFormView.vue'
 import QuotaPoolsView from './views/QuotaPoolsView.vue'
 import PointBudgetsView from './views/PointBudgetsView.vue'
@@ -220,7 +216,6 @@ const view = computed(() => {
   const name = String(route.params.view ?? 'profiles')
   return SETTINGS_NAV.some((item) => item.key === name) ? name : 'profiles'
 })
-const navLabel = computed(() => settingsNavLabel(view.value))
 
 const protocolProfiles = computed(() =>
   (data.value?.profiles ?? []).filter((item) => (item.protocol ?? 'anthropic') === protocol.value),
@@ -484,9 +479,10 @@ watch(
 }
 .settings-head {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: flex-end;
   gap: 16px;
+  min-height: 32px;
 }
 .settings-head h1 {
   margin: 2px 0 0;
