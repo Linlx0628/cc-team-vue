@@ -5,11 +5,17 @@
       <div class="card">
         <header class="card-head">
           <div>
-            <h2 class="card-title">模型价目表</h2>
+            <h2 class="card-title">{{ isPoints ? '点数价目' : '模型价目表' }}</h2>
             <p class="card-hint">
-              配额倍率按高峰/低谷分别计算；计权用量 = (输入 + 输出 + 缓存读×{{
-                fmtRatio(usage.quota.cacheReadQuotaRate ?? 0)
-              }}) × 倍率。
+              <template v-if="isPoints">
+                点数按 (新鲜输入 + 缓存读×0.1 + 缓存写×0.01 + 输出) × 当前点数倍率 ÷ 10000
+                计算；下表为当前时段的点数消耗（点 / 百万 Token，按 1 点 = 10000 Token 折算）。
+              </template>
+              <template v-else>
+                配额倍率按高峰/低谷分别计算；计权用量 = (输入 + 输出 + 缓存读×{{
+                  fmtRatio(usage.quota.cacheReadQuotaRate ?? 0)
+                }}) × 倍率。
+              </template>
             </p>
           </div>
           <span class="badge" :class="usage.quota.inPeak ? 'badge-warn' : 'badge-ok'">
@@ -23,6 +29,7 @@
                 <th>模型</th>
                 <th class="num">高峰倍率</th>
                 <th class="num">低谷倍率</th>
+                <th v-if="isPoints" class="num">当前点数/百万</th>
                 <th class="num">上下文</th>
                 <th>多模态</th>
                 <th>方案</th>
@@ -33,6 +40,9 @@
                 <td class="mono">{{ row.model }}</td>
                 <td class="num">{{ fmtRatio(row.peak) }}</td>
                 <td class="num">{{ fmtRatio(row.offPeak) }}</td>
+                <td v-if="isPoints" class="num">
+                  {{ row.pointRate ? fmtNum(Math.round(row.pointRate * 100)) : '—' }}
+                </td>
                 <td class="num">{{ row.contextWindow ? fmtNum(row.contextWindow) : '—' }}</td>
                 <td>
                   {{ row.multimodal === undefined ? '—' : row.multimodal ? '支持' : '不支持' }}
@@ -40,7 +50,7 @@
                 <td>{{ row.profile ?? '—' }}</td>
               </tr>
               <tr v-if="rateRows.length === 0">
-                <td colspan="6" class="table-empty">暂无价目数据</td>
+                <td :colspan="isPoints ? 7 : 6" class="table-empty">暂无价目数据</td>
               </tr>
             </tbody>
           </table>
@@ -104,6 +114,7 @@ import { fmtTokens } from '../helpers'
 
 const props = defineProps<{ usage?: MyUsageResponse }>()
 
+const isPoints = computed(() => Boolean(props.usage?.points?.enabled))
 const rateRows = computed(() => props.usage?.rateCard ?? props.usage?.rateCards ?? [])
 const defaultPeak = computed(() => rateRows.value[0]?.peak ?? 1)
 const defaultOffPeak = computed(() => rateRows.value[0]?.offPeak ?? 1)

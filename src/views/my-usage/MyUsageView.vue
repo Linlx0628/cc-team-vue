@@ -10,12 +10,12 @@
           <RouterLink
             v-for="item in MEMBER_SECTIONS"
             :key="item.key"
-            :to="`/my-usage/${item.key}`"
+            :to="sectionTo(item.key)"
             class="member-tab"
             :class="{ 'is-active': section === item.key }"
             :title="item.hint"
           >
-            {{ item.label }}
+            {{ item.key === 'rates' && pointsMode ? '点数价目' : item.label }}
             <span v-if="item.key === 'review' && pendingReview > 0" class="nav-badge">{{
               pendingReview > 99 ? '99+' : pendingReview
             }}</span>
@@ -23,6 +23,14 @@
         </nav>
         <div class="member-actions">
           <span v-if="vk" class="member-name">{{ username || '成员' }}</span>
+          <a
+            class="btn btn-ghost btn-sm"
+            href="/wiki/?scope=member"
+            target="_blank"
+            rel="noreferrer"
+          >
+            使用手册
+          </a>
           <RouterLink
             v-if="session.authenticated"
             to="/dashboard/overview"
@@ -61,6 +69,20 @@
         <p class="muted small">
           旧链接 <code>/my-usage?key=xxx</code> 与 <code>/usage/xxx</code> 仍然兼容。
         </p>
+      </section>
+    </div>
+
+    <div v-else-if="invalidKey" class="member-content">
+      <section class="card key-gate">
+        <p class="eyebrow">Access</p>
+        <h1 class="key-gate-title">这个链接里的 Key 无效或已停用</h1>
+        <p class="muted">可能已被管理员重置、禁用或删除。请向管理员确认后重新输入虚拟 Key。</p>
+        <div class="key-form key-form-actions">
+          <button class="btn btn-primary" type="button" @click="changeKey">重新输入 Key</button>
+          <a class="btn btn-ghost" href="/wiki/?scope=member" target="_blank" rel="noreferrer">
+            查看使用手册
+          </a>
+        </div>
       </section>
     </div>
 
@@ -279,6 +301,13 @@ const sectionMeta = computed(() => {
 const vk = ref('')
 const keyInput = ref('')
 const keyError = ref('')
+const invalidKey = ref(false)
+
+const isLegacy = computed(() => route.name === 'usage-legacy')
+const legacyKey = computed(() => String(route.params.vk ?? ''))
+function sectionTo(key: MemberSection): string {
+  return isLegacy.value && legacyKey.value ? `/usage/${legacyKey.value}/${key}` : `/my-usage/${key}`
+}
 
 /** 从 ?key= / 旧 /usage/:vk / localStorage 初始化 Key，初始化后清理 URL 中的 Key。 */
 function initKey(): void {
@@ -290,7 +319,7 @@ function initKey(): void {
     setMemberKey(key)
     storeKey(key)
   }
-  if (route.query.key) {
+  if (route.query.key && !isLegacy.value) {
     const query = { ...route.query }
     delete query.key
     void router.replace({ path: route.path, query })
@@ -302,7 +331,7 @@ watch(
   () => route.params.section,
   (value) => {
     if (value && !(VALID as string[]).includes(String(value))) {
-      void router.replace(`/my-usage/${section.value}`)
+      void router.replace(sectionTo(section.value))
     }
   },
 )
@@ -582,11 +611,13 @@ const usage = computed(() => {
   })
 })
 
+const pointsMode = computed(() => Boolean(usage.value?.points?.enabled))
+
 watch(usageQuery.isError, (isError) => {
   const error = usageQuery.error.value as { status?: number; message?: string } | null
   if (isError && error && (error.status === 401 || /Key|key/.test(String(error.message ?? '')))) {
     keyError.value = 'Key 无效或已过期，请重新输入'
-    vk.value = ''
+    invalidKey.value = true
     setMemberKey(null)
     storeKey('')
   }
@@ -598,6 +629,7 @@ function submitKey(): void {
     return
   }
   keyError.value = ''
+  invalidKey.value = false
   vk.value = keyInput.value.trim()
   setMemberKey(vk.value)
   storeKey(vk.value)
@@ -614,6 +646,8 @@ function useDemoKey(): void {
 }
 
 function changeKey(): void {
+  invalidKey.value = false
+  keyError.value = ''
   vk.value = ''
   setMemberKey(null)
   storeKey('')
@@ -839,6 +873,10 @@ function refetchUsage(): void {
 }
 .key-form .btn {
   flex: none;
+}
+.key-form-actions {
+  flex-wrap: wrap;
+  align-items: center;
 }
 .announcement-body {
   white-space: pre-wrap;

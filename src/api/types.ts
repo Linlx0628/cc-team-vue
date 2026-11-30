@@ -1696,6 +1696,7 @@ export interface MyRateCardRow {
   model: string
   peak: number
   offPeak: number
+  pointRate?: number
   contextWindow?: number
   multimodal?: boolean
   profile?: string

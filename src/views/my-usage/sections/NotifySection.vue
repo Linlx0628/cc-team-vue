@@ -92,7 +92,10 @@
               <strong>{{ item.title }}</strong>
               <span class="muted mono">{{ fmtStamp(item.createdAt) }}</span>
             </div>
-            <p class="notify-body">{{ item.content ?? item.body }}</p>
+            <div
+              class="notify-body md-lite"
+              v-html="renderMarkdownLite(String(item.content ?? item.body ?? ''))"
+            />
             <button v-if="!item.read" class="btn btn-ghost btn-xs" @click="readOne(item.id)">
               标为已读
             </button>
@@ -117,6 +120,7 @@ import {
   testMyNotify,
 } from '@/api/endpoints'
 import { fmtStamp } from '../helpers'
+import { renderMarkdownLite } from '@/utils/md-lite'
 import { usePageVisible } from '@/app/usePageVisible'
 
 const queryClient = useQueryClient()
@@ -260,5 +264,40 @@ async function readOne(id: number | string): Promise<void> {
   .notify-list {
     max-height: none;
   }
+}
+
+.md-lite :deep(p) {
+  margin: 0 0 6px;
+}
+.md-lite :deep(h1),
+.md-lite :deep(h2),
+.md-lite :deep(h3) {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+.md-lite :deep(ul),
+.md-lite :deep(ol) {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+.md-lite :deep(blockquote) {
+  margin: 6px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line-strong);
+  color: var(--muted);
+}
+.md-lite :deep(pre) {
+  background: var(--bg-soft);
+  padding: 8px 10px;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.md-lite :deep(code) {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.md-lite :deep(a) {
+  color: var(--accent);
+  text-decoration: underline;
 }
 </style>

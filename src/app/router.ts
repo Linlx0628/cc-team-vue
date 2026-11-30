@@ -52,13 +52,9 @@ export const router = createRouter({
       meta: { public: true, layout: 'plain', title: '一键接入' },
     },
     {
-      path: '/usage/:vk',
+      path: '/usage/:vk/:section?',
       name: 'usage-legacy',
-      redirect: (to) => ({
-        name: 'my-usage',
-        params: { section: 'overview' },
-        query: { key: String(to.params.vk) },
-      }),
+      component: () => import('@/views/my-usage/MyUsageView.vue'),
     },
     {
       path: '/403',
