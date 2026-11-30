@@ -103,7 +103,16 @@
           <div class="card-hint">成员请求使用的别名 → 上游真实模型；至少一行完整。</div>
         </div>
         <div class="card-tools">
-          <button class="btn btn-sm btn-ghost" @click="addAlias">＋ 添加别名</button>
+          <button
+            v-for="preset in quickAliases"
+            :key="preset"
+            class="btn btn-xs btn-ghost"
+            :disabled="aliasRows.some((row) => row.alias === preset)"
+            @click="addAlias(preset)"
+          >
+            {{ preset }}
+          </button>
+          <button class="btn btn-sm btn-ghost" @click="addAlias()">＋ 添加别名</button>
         </div>
       </header>
       <div class="table-wrap">
@@ -130,6 +139,7 @@
                   class="input input-sm num"
                   min="0"
                   step="1000"
+                  list="cw-options"
                 />
               </td>
               <td class="col-mm"><input v-model="row.multimodal" type="checkbox" /></td>
@@ -144,6 +154,11 @@
           </tbody>
         </table>
       </div>
+      <datalist id="cw-options">
+        <option v-for="cw in contextWindowOptions" :key="cw.value" :value="cw.value">
+          {{ cw.label }}
+        </option>
+      </datalist>
       <p class="hint-line">
         允许模型（自动）：<span class="mono-sm">{{ allowedModels.join('、') || '—' }}</span>
       </p>
@@ -693,7 +708,7 @@ function reset(): void {
     multimodal: Boolean(next.modelMultimodal?.[row.alias]),
   }))
   if (aliasRows.value.length === 0)
-    aliasRows.value.push({ alias: '', model: '', context: 128000, multimodal: false })
+    aliasRows.value.push({ alias: '', model: '', context: 128000, multimodal: true })
   quotaRateRows.value = toRateRows(next.modelQuotaRates).map((row) => ({
     model: row.model,
     peak: row.peak,
@@ -722,8 +737,20 @@ function reset(): void {
   message.value = ''
 }
 
-function addAlias(): void {
-  aliasRows.value.push({ alias: '', model: '', context: 128000, multimodal: false })
+const quickAliases = ['jx-fable', 'jx-opus', 'jx-haiku', 'jx-sonnet']
+const contextWindowOptions = [
+  { value: 32768, label: '32K（32,768）' },
+  { value: 65536, label: '64K（65,536）' },
+  { value: 128000, label: '128K（128,000）' },
+  { value: 200000, label: '200K（200,000）' },
+  { value: 262144, label: '256K（262,144）' },
+  { value: 400000, label: '400K（400,000）' },
+  { value: 1048576, label: '1M（1,048,576）' },
+]
+
+function addAlias(alias = ''): void {
+  if (alias && aliasRows.value.some((row) => row.alias === alias)) return
+  aliasRows.value.push({ alias, model: '', context: 128000, multimodal: true })
 }
 
 function buildProfile(): SettingsProfileDetail {
