@@ -30,7 +30,9 @@ interface UserAggregate {
 
 const query = useQuery({
   queryKey: computed(() => ['sessions', range.value, props.user ?? '', props.refreshTick]),
-  queryFn: () => getSessions(range.value, props.user ?? '', 500),
+  // 顶级筛选的「全部用户」值是 'all'，会话接口用空串表示不过滤。
+  queryFn: () =>
+    getSessions(range.value, props.user && props.user !== 'all' ? props.user : '', 500),
   refetchInterval: computed(() => (pageVisible.value ? 60_000 : false)),
 })
 
