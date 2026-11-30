@@ -42,6 +42,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   { key: 'quota-pools', label: '额度池', hint: '每日 Token 限额' },
   { key: 'point-budgets', label: '点数预算', hint: '点数与计费系数' },
   { key: 'schedule', label: '方案组调度', hint: '默认组 / 规则 / 手动覆盖' },
+  { key: 'global-proxy', label: '全局代理', hint: '超时 / 限流 / 自动配额' },
   { key: 'review', label: '代码评审', hint: '仓库与模型' },
   { key: 'users', label: '用户管理', hint: '成员与虚拟 Key' },
   { key: 'notifications', label: '通知管理', hint: '站内通知' },
@@ -70,5 +71,5 @@ function navItems(keys: string[]): SettingsNavItem[] {
 export const NAV_GROUPS: SettingsNavGroup[] = [
   { title: '方案与额度', items: navItems(['profiles', 'quota-pools', 'point-budgets', 'schedule']) },
   { title: '成员与通知', items: navItems(['users', 'notifications', 'notifier', 'quota-requests']) },
-  { title: '系统与运维', items: navItems(['upstream', 'review', 'data', 'audit']) },
+  { title: '系统与运维', items: navItems(['global-proxy', 'upstream', 'review', 'data', 'audit']) },
 ]

@@ -278,6 +278,7 @@
           <tr>
             <th>成员</th>
             <th>真实 Key</th>
+            <th>每日 Token 上限</th>
             <th>禁用</th>
             <th />
           </tr>
@@ -293,14 +294,28 @@
               </select>
             </td>
             <td><input v-model="row.key" class="input sm" placeholder="sk-..." /></td>
+            <td>
+              <input
+                v-model.number="row.dailyTokenLimit"
+                class="input sm"
+                type="number"
+                min="0"
+                step="1000"
+                placeholder="不限"
+                title="0 或留空表示不限制"
+              />
+            </td>
             <td><input v-model="row.disabled" type="checkbox" /></td>
             <td><button class="btn ghost xs" @click="memberList.splice(index, 1)">删除</button></td>
           </tr>
         </tbody>
       </table>
+      <p class="muted">
+        每日 Token 上限只作用于本方案；0 或留空表示不限制，与额度池限额相互独立。
+      </p>
       <button
         class="btn ghost sm"
-        @click="memberList.push({ userKey: '', username: '', key: '', disabled: false })"
+        @click="memberList.push({ userKey: '', username: '', key: '', disabled: false, dailyTokenLimit: 0 })"
       >
         ＋ 添加成员
       </button>
@@ -332,7 +347,9 @@ import {
   cloneProfile as cloneProfileRequest,
   deleteProfile,
   exportProfile as exportProfileRequest,
+  getSettings,
   renameProfile,
+  saveGlobalUser,
   saveProfile,
   setDefaultProfile,
   testProfile,
@@ -385,6 +402,7 @@ interface MemberEditRow {
   username: string
   key: string
   disabled: boolean
+  dailyTokenLimit: number | null
 }
 
 const form = ref<SettingsProfileDetail>(emptyProfile())
@@ -393,6 +411,7 @@ const quotaRateRows = ref<RateEditRow[]>([])
 const pointModelRows = ref<PointRateEditRow[]>([])
 const peakHours = ref<PeakHour[]>([])
 const memberList = ref<MemberEditRow[]>([])
+const originalMemberKeys = ref<string[]>([])
 const pointTagsText = ref('')
 const imageBridgeModel = ref('')
 const saving = ref(false)
@@ -497,7 +516,11 @@ function reset(): void {
     username: row.username,
     key: row.key,
     disabled: row.disabled,
+    dailyTokenLimit: Number(row.dailyTokenLimit ?? 0) || 0,
   }))
+  originalMemberKeys.value = memberList.value
+    .map((row) => row.userKey.trim())
+    .filter(Boolean)
   message.value = ''
 }
 
@@ -535,20 +558,49 @@ function buildProfile(): SettingsProfileDetail {
   profile.imageBridge = { enabled: Boolean(imageBridgeModel.value), model: imageBridgeModel.value }
   profile.users = membersToProfileUsers(
     memberList.value
-      .filter((row) => row.userKey && row.key)
+      .filter((row) => row.userKey && row.key.trim())
       .map((row) => ({
         userKey: row.userKey,
         username: row.username,
         key: row.key,
         disabled: row.disabled,
+        dailyTokenLimit: row.dailyTokenLimit,
       })),
   ) as Record<string, ProfileMember>
   return profile
 }
 
+/** 回读校验：只报有问题的成员键与字段，不把真实 Key 写进界面。 */
+function memberMismatches(
+  expected: Record<string, ProfileMember>,
+  actual: Record<string, ProfileMember> | undefined,
+): string[] {
+  const problems: string[] = []
+  const actualUsers = actual ?? {}
+  const expectedKeys = Object.keys(expected).sort()
+  const actualKeys = Object.keys(actualUsers).sort()
+  if (expectedKeys.join(',') !== actualKeys.join(',')) problems.push('成员列表')
+  for (const key of expectedKeys) {
+    const want = expected[key]
+    const got = actualUsers[key]
+    if (!got) continue
+    if (Boolean(want.disabled) !== Boolean(got.disabled)) problems.push(`${key}(禁用)`)
+    if ((Number(want.dailyTokenLimit) || 0) !== (Number(got.dailyTokenLimit) || 0))
+      problems.push(`${key}(每日上限)`)
+    if ((want.key ?? '') !== (got.key ?? '')) problems.push(`${key}(真实 Key)`)
+  }
+  return problems
+}
+
 async function save(makeDefault: boolean): Promise<void> {
   if (!form.value.name.trim() || !form.value.suffix.trim()) {
     message.value = '方案名称与 URL 后缀不能为空'
+    messageTone.value = 'warn'
+    return
+  }
+  const incomplete = memberList.value.filter((row) => row.userKey.trim() && !row.key.trim())
+  if (incomplete.length) {
+    message.value = `成员「${incomplete[0].username || incomplete[0].userKey}」的真实 Key 不能为空；如需移除请点删除`
     messageTone.value = 'warn'
     return
   }
@@ -562,9 +614,33 @@ async function save(makeDefault: boolean): Promise<void> {
   try {
     const profile = buildProfile()
     await saveProfile({ ...profileSavePayload(profile), profile: profile.name })
+    // profile save 的 users 是深合并，删除成员必须走 global-user 的整表替换。
+    const nextKeys = new Set(Object.keys(profile.users ?? {}))
+    const removed = originalMemberKeys.value.filter((key) => !nextKeys.has(key))
+    if (removed.length) {
+      await saveGlobalUser({
+        profileUsers: (profile.users ?? {}) as Record<string, unknown>,
+        profileSuffix: profile.suffix,
+      })
+    }
     if (makeDefault && profile.protocol) {
       await setDefaultProfile(profile.name, profile.protocol)
     }
+    // 回读验证：确认成员 Key / disabled / 每日上限真的落盘，而不是只在请求里。
+    const fresh = await getSettings()
+    const saved = findProfile(fresh, profile.name)
+    const problems = saved
+      ? memberMismatches(profile.users ?? {}, saved.users)
+      : ['方案未出现在设置数据中']
+    if (problems.length) {
+      queryClient.setQueryData(['settings'], fresh)
+      const text = `保存后回读校验未通过：${problems.slice(0, 4).join('、')}${problems.length > 4 ? ' 等' : ''}`
+      message.value = text
+      messageTone.value = 'bad'
+      ui.toast(text, 'error')
+      return
+    }
+    queryClient.setQueryData(['settings'], fresh)
     ui.toast(`方案「${profile.name}」已保存`)
     emit('saved')
     emit('select', profile.name)

@@ -38,11 +38,72 @@
         </button>
       </div>
 
-      <div v-if="groupNames.length" class="settings-group">
-        <h3>默认方案组</h3>
-        <ol>
-          <li v-for="(name, index) in groupNames" :key="name">{{ index + 1 }}. {{ name }}</li>
+      <div class="settings-group">
+        <h3>
+          默认方案组
+          <span class="muted">{{ protocol === 'responses' ? 'OpenAI' : 'Anthropic' }}</span>
+        </h3>
+        <p class="muted small">顺序即故障转移优先级，第 1 个为默认入口。</p>
+        <ol v-if="groupDraft.length">
+          <li v-for="(name, index) in groupDraft" :key="name">
+            <span class="group-name">{{ index + 1 }}. {{ name }}</span>
+            <span class="group-actions">
+              <button
+                class="btn ghost xs"
+                type="button"
+                title="上移"
+                :disabled="index === 0"
+                @click="moveGroup(index, -1)"
+              >
+                ↑
+              </button>
+              <button
+                class="btn ghost xs"
+                type="button"
+                title="下移"
+                :disabled="index === groupDraft.length - 1"
+                @click="moveGroup(index, 1)"
+              >
+                ↓
+              </button>
+              <button
+                class="btn ghost xs"
+                type="button"
+                title="移出默认组"
+                @click="removeFromGroup(index)"
+              >
+                移出
+              </button>
+            </span>
+          </li>
         </ol>
+        <p v-else class="muted small">
+          组为空{{
+            protocol === 'anthropic' ? '（Anthropic 默认组至少保留一个方案）' : '，按自定义调度规则执行'
+          }}。
+        </p>
+        <div class="group-add">
+          <select v-model="groupToAdd" class="select sm">
+            <option value="">选择要加入的方案…</option>
+            <option v-for="profile in addableGroupProfiles" :key="profile.name" :value="profile.name">
+              {{ profile.name }}
+            </option>
+          </select>
+          <button class="btn ghost sm" type="button" :disabled="!groupToAdd" @click="addToGroup">
+            ＋ 加入
+          </button>
+        </div>
+        <div class="group-save">
+          <button
+            class="btn accent sm"
+            type="button"
+            :disabled="savingGroup || !groupDirty"
+            @click="saveGroup"
+          >
+            {{ savingGroup ? '保存中…' : '保存顺序' }}
+          </button>
+          <span v-if="groupDirty" class="muted small">未保存</span>
+        </div>
         <label class="check-line">
           <input
             type="checkbox"
@@ -102,6 +163,7 @@
         />
         <QuotaPoolsView v-else-if="view === 'quota-pools'" :view="data" @saved="onSaved" />
         <PointBudgetsView v-else-if="view === 'point-budgets'" :view="data" @saved="onSaved" />
+        <GlobalProxyView v-else-if="view === 'global-proxy'" :view="data" @saved="onSaved" />
         <ScheduleView
           v-else-if="view === 'schedule'"
           :view="data"
@@ -166,7 +228,12 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
-import { getSettings, importProfile, saveRestrictGroupSuffix } from '@/api/endpoints'
+import {
+  getSettings,
+  importProfile,
+  saveRestrictGroupSuffix,
+  setDefaultProfileGroup,
+} from '@/api/endpoints'
 import { activeProfile } from '@/api/settings-model'
 import type { Protocol } from '@/api/types'
 import { bjClock } from '@/utils/time'
@@ -177,6 +244,7 @@ import { NAV_GROUPS, SETTINGS_NAV } from './helpers'
 import ProfileFormView from './views/ProfileFormView.vue'
 import QuotaPoolsView from './views/QuotaPoolsView.vue'
 import PointBudgetsView from './views/PointBudgetsView.vue'
+import GlobalProxyView from './views/GlobalProxyView.vue'
 import ScheduleView from './views/ScheduleView.vue'
 import ReviewView from './views/ReviewView.vue'
 import UsersView from './views/UsersView.vue'
@@ -232,6 +300,60 @@ const groupNames = computed(() => {
 
 const restrictSuffix = computed(() => Boolean(data.value?.restrictGroupSuffix))
 const scheduleActive = ref(false)
+
+/** 默认方案组的本地编辑副本：顺序即 failover 优先级。 */
+const groupDraft = ref<string[]>([])
+const groupToAdd = ref('')
+const savingGroup = ref(false)
+const addableGroupProfiles = computed(() =>
+  protocolProfiles.value.filter((item) => !groupDraft.value.includes(item.name)),
+)
+const groupDirty = computed(() => groupNames.value.join('\n') !== groupDraft.value.join('\n'))
+
+watch(
+  [protocol, groupNames],
+  () => {
+    groupDraft.value = [...groupNames.value]
+    groupToAdd.value = ''
+  },
+  { immediate: true },
+)
+
+function moveGroup(index: number, delta: number): void {
+  const next = [...groupDraft.value]
+  const [item] = next.splice(index, 1)
+  if (item === undefined) return
+  next.splice(index + delta, 0, item)
+  groupDraft.value = next
+}
+
+function removeFromGroup(index: number): void {
+  groupDraft.value = groupDraft.value.filter((_, itemIndex) => itemIndex !== index)
+}
+
+function addToGroup(): void {
+  const name = groupToAdd.value
+  if (!name || groupDraft.value.includes(name)) return
+  groupDraft.value = [...groupDraft.value, name]
+  groupToAdd.value = ''
+}
+
+async function saveGroup(): Promise<void> {
+  if (protocol.value === 'anthropic' && groupDraft.value.length === 0) {
+    ui.toast('Anthropic 默认组至少保留一个方案', 'error')
+    return
+  }
+  savingGroup.value = true
+  try {
+    await setDefaultProfileGroup([...groupDraft.value], protocol.value)
+    ui.toast('默认方案组已保存')
+    await queryClient.invalidateQueries({ queryKey: ['settings'] })
+  } catch (err) {
+    ui.toast((err as Error).message || '保存失败', 'error')
+  } finally {
+    savingGroup.value = false
+  }
+}
 
 function profileNames(): string[] {
   return protocolProfiles.value.map((item) => item.name)
@@ -407,11 +529,45 @@ watch(
 }
 .settings-group ol {
   margin: 0 0 8px;
-  padding-left: 18px;
+  padding-left: 0;
+  list-style: none;
   font-size: 12px;
   color: var(--dim);
   display: grid;
   gap: 2px;
+}
+.settings-group li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.settings-group h3 .muted {
+  margin-left: 4px;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.group-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.group-add,
+.group-save {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.group-add .select {
+  min-width: 0;
+  flex: 1;
 }
 .check-line {
   display: flex;

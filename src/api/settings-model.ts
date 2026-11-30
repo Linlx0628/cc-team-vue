@@ -31,6 +31,11 @@ export const DEFAULT_PROXY = {
   rateLimitFallbackSeconds: 120,
   streamIdleTimeout: 120000,
   stickySessionTtlSeconds: 300,
+  ipRateLimitPerMinute: 120,
+  maxRequestBodyBytes: 0,
+  uploadBudgetAttempts: 8,
+  uploadBudgetBytesMult: 4,
+  uploadBudgetMinBytes: 8 * 1024 * 1024,
   retry429Mode: 'retry' as const,
 }
 
@@ -100,22 +105,25 @@ export interface MemberRow {
   key: string
   disabled: boolean
   expiresAt?: string | null
+  /** 该成员在本方案的每日 Token 上限（0/空 = 不限制）。 */
+  dailyTokenLimit?: number | null
 }
 
 /** 某方案的成员行：userKey 是全局用户键，key 是该方案下分配的真实上游 Key。 */
 export function memberRows(view: SettingsView | undefined, suffix: string): MemberRow[] {
   const assignments = view?.profileAssignments?.[suffix] ?? {}
   const globals = view?.globalUsers ?? {}
-  return Object.entries(assignments).map(([userKey, member]) => ({
-    userKey,
-    username: globals[userKey]?.username || userKey.slice(0, 12),
-    key:
-      member && typeof member === 'object'
-        ? String((member as ProfileMember).key ?? '')
-        : String(member ?? ''),
-    disabled: Boolean(member && typeof member === 'object' && (member as ProfileMember).disabled),
-    expiresAt: globals[userKey]?.expiresAt ?? null,
-  }))
+  return Object.entries(assignments).map(([userKey, member]) => {
+    const record = member && typeof member === 'object' ? (member as ProfileMember) : undefined
+    return {
+      userKey,
+      username: globals[userKey]?.username || userKey.slice(0, 12),
+      key: record ? String(record.key ?? '') : String(member ?? ''),
+      disabled: Boolean(record?.disabled),
+      expiresAt: globals[userKey]?.expiresAt ?? null,
+      dailyTokenLimit: Number(record?.dailyTokenLimit ?? 0) || 0,
+    }
+  })
 }
 
 /** 成员行 → profile.users 结构（空 userKey 行忽略）。 */
@@ -126,6 +134,8 @@ export function membersToProfileUsers(rows: MemberRow[]): Record<string, Profile
     users[row.userKey.trim()] = {
       key: row.key.trim(),
       disabled: row.disabled,
+      // 0 表示不限制，必须显式下发：profile save 对 users map 做深合并，省略会保留旧限额。
+      dailyTokenLimit: Math.max(0, Math.trunc(Number(row.dailyTokenLimit) || 0)),
       ...(row.expiresAt ? { expiresAt: row.expiresAt } : {}),
     }
   }
@@ -222,6 +232,8 @@ export function profileSavePayload(profile: SettingsProfileDetail): Record<strin
     contextWindow: Number(profile.contextWindow ?? 128000) || 128000,
     quotaPool: profile.quotaPool ?? '',
     responsesPath: profile.responsesPath ?? '/v1/responses',
+    // 成员真实 Key / disabled / 每日上限必须进 profile save，否则编辑会被 mergeMaps 丢弃。
+    users: profile.users ?? {},
     peakHours: profile.peakHours ?? [],
     peakQuotaRate: Number(profile.peakQuotaRate ?? 1) || 1,
     offPeakQuotaRate: Number(profile.offPeakQuotaRate ?? 1) || 1,
