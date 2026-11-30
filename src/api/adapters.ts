@@ -62,6 +62,12 @@ function n(value: unknown, fallback = 0): number {
   return fallback
 }
 
+function nameOf(value: unknown): string {
+  if (typeof value === 'string') return value
+  const row = rec(value)
+  return s(row.name) || s(row.label) || s(row.suffix)
+}
+
 function s(value: unknown, fallback = ''): string {
   return typeof value === 'string'
     ? value
@@ -810,7 +816,8 @@ export function adaptMyUsage(
 
   const response: MyUsageResponse = {
     username: s(raw.username),
-    profile: s(raw.profileName) || s(raw.profile) || s(raw.profiles?.[0]) || '全部方案',
+    profile:
+      s(raw.profileName) || s(raw.profile) || nameOf(raw.profiles?.[0]) || '全部方案',
     availableProfiles: Array.isArray(raw.profiles)
       ? (raw.profiles as unknown[]).map((item) => {
           const suffix = s(item)
