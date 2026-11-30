@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
+import type { ChartOptions } from 'chart.js'
 import { computed, ref, watch } from 'vue'
 
 import { getExportPeriods, getPlanModelAnalysis, startExport } from '@/api/endpoints'
@@ -7,6 +8,7 @@ import type { ProfileSummary, StatsPayload } from '@/api/types'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
 import AppDialog from '@/components/ui/AppDialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import MetricCard from '@/components/ui/MetricCard.vue'
 import { useUiStore } from '@/stores/ui'
 import { fmtCompact, fmtNum, fmtPoints, fmtRatio, percentOf } from '@/utils/format'
 import { PERIOD_LABELS, ago, bjClock, inPeakWindow } from '@/utils/time'
@@ -86,10 +88,30 @@ const rows = computed<ProfileRow[]>(() =>
   }),
 )
 
-const chart = computed(() => profileSeries(props.stats, props.filters))
+/** 时间轴标签在窄屏会挤成一团：最多 10 个刻度、水平排布。 */
+function withReadableXAxis(options: ChartOptions): ChartOptions {
+  const scales = (options.scales ?? {}) as Record<string, Record<string, unknown>>
+  const x = (scales.x ?? {}) as Record<string, unknown>
+  const ticks = (x.ticks ?? {}) as Record<string, unknown>
+  return {
+    ...options,
+    scales: {
+      ...scales,
+      x: { ...x, ticks: { ...ticks, autoSkip: true, maxTicksLimit: 10, maxRotation: 0 } },
+    },
+  } as ChartOptions
+}
+
+const chart = computed(() => {
+  const series = profileSeries(props.stats, props.filters)
+  return { ...series, options: withReadableXAxis(series.options) }
+})
 const total = computed(() =>
   rows.value.reduce((sum, row) => sum + row.usage.inputTokens + row.usage.outputTokens, 0),
 )
+const totalRequests = computed(() => rows.value.reduce((sum, row) => sum + row.usage.requests, 0))
+const activeProfiles = computed(() => rows.value.filter((row) => row.active === true).length)
+const defaultProfiles = computed(() => rows.value.filter((row) => row.isDefault).length)
 const protocolFilter = ref<'all' | 'anthropic' | 'responses'>('all')
 const visible = computed(() =>
   protocolFilter.value === 'all'
@@ -311,37 +333,62 @@ function effRateText(row: { effRate?: number }): string {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack ws">
+    <section class="metrics">
+      <MetricCard
+        label="方案总数"
+        :value="fmtNum(rows.length)"
+        :sub="`当前视图 ${visible.length} 个 · 默认 ${defaultProfiles} 个`"
+      />
+      <MetricCard
+        label="使用中方案"
+        :value="fmtNum(activeProfiles)"
+        :tone="activeProfiles ? 'ok' : 'default'"
+        sub="后端 active 字段为 true"
+      />
+      <MetricCard label="请求数" :value="fmtNum(totalRequests)" sub="所选周期累计" />
+      <MetricCard label="总 Token" :value="fmtCompact(total)" sub="输入 + 输出，不含缓存" />
+      <MetricCard
+        label="高峰中方案"
+        :value="fmtNum(rows.filter((row) => peakNow(row)).length)"
+        tone="warn"
+        sub="按各方案高峰时段实时判断"
+      />
+    </section>
+
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>方案请求情况</h2>
-          <p class="card-sub">
+          <h2 class="card-title">方案请求情况</h2>
+          <p class="card-hint">
             最近 30 个{{ PERIOD_LABELS[filters.period] }}桶 · 堆叠视图，按方案拆分
           </p>
         </div>
-        <div class="seg">
-          <button
-            type="button"
-            :class="{ on: protocolFilter === 'all' }"
-            @click="protocolFilter = 'all'"
-          >
-            全部
-          </button>
-          <button
-            type="button"
-            :class="{ on: protocolFilter === 'anthropic' }"
-            @click="protocolFilter = 'anthropic'"
-          >
-            Anthropic
-          </button>
-          <button
-            type="button"
-            :class="{ on: protocolFilter === 'responses' }"
-            @click="protocolFilter = 'responses'"
-          >
-            OpenAI
-          </button>
+        <div class="card-tools">
+          <div class="seg" aria-label="协议筛选">
+            <button
+              type="button"
+              :class="{ on: protocolFilter === 'all' }"
+              @click="protocolFilter = 'all'"
+            >
+              全部
+            </button>
+            <button
+              type="button"
+              :class="{ on: protocolFilter === 'anthropic' }"
+              @click="protocolFilter = 'anthropic'"
+            >
+              Anthropic
+            </button>
+            <button
+              type="button"
+              :class="{ on: protocolFilter === 'responses' }"
+              @click="protocolFilter = 'responses'"
+            >
+              OpenAI
+            </button>
+          </div>
+          <span class="badge badge-plain">当前查看：{{ currentView }}</span>
         </div>
       </header>
       <ChartCanvas
@@ -349,25 +396,30 @@ function effRateText(row: { effRate?: number }): string {
         type="bar"
         :data="chart.data"
         :options="chart.options"
-        height="tall"
+        height="320px"
         aria-label="方案请求情况"
       />
-      <EmptyState v-else text="当前筛选暂无方案数据" />
+      <EmptyState
+        v-else
+        text="当前筛选暂无方案数据"
+        hint="窗口内没有方案归属请求；放宽筛选条件，或确认请求已匹配到方案。"
+      />
     </section>
 
-    <section class="grid-3">
+    <section class="grid-3 profile-grid">
       <article v-for="row in visible" :key="row.suffix" class="card profile-card">
-        <header class="row-between">
+        <header class="row-between profile-card-head">
           <div>
-            <h3 style="margin: 0">{{ row.name }}</h3>
-            <p class="small muted mono-sm">{{ row.suffix }}</p>
+            <h3 class="profile-name">{{ row.name }}</h3>
+            <p class="small muted mono-sm profile-suffix">{{ row.suffix }}</p>
           </div>
           <span class="badge" :class="row.isDefault ? 'badge-ok' : 'badge-plain'">{{
             row.isDefault ? '默认' : billingLabel(row.billingType)
           }}</span>
         </header>
+        <div class="metric-label">所选周期 Token</div>
         <div class="metric-value small-metric">{{ fmtCompact(rowTokens(row)) }}</div>
-        <p class="small muted">
+        <p class="small muted profile-meta">
           {{ fmtNum(row.usage.requests) }} 请求 · {{ row.members }} 位成员
           <span v-if="usageOf(row).label === '使用中'" class="badge badge-ok">使用中</span>
         </p>
@@ -382,31 +434,25 @@ function effRateText(row: { effRate?: number }): string {
           />
         </span>
       </article>
-      <EmptyState v-if="visible.length === 0" text="暂无方案" />
+      <EmptyState
+        v-if="visible.length === 0"
+        class="grid-empty"
+        text="当前协议下暂无方案"
+        hint="切换协议筛选为「全部」，或在「设置 → 方案」中创建方案。"
+      />
     </section>
 
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>方案状态</h2>
-          <p class="card-sub">
-            使用状态与熔断状态来自后端运行态；未下发的字段显示「—」，不做估算。
-          </p>
+          <h2 class="card-title">方案状态</h2>
+          <p class="card-hint">使用状态与熔断状态来自后端运行态；未下发的字段显示「—」，不做估算</p>
         </div>
-        <span class="small muted"
-          >当前查看：{{ currentView }} ·
-          {{
-            protocolFilter === 'all'
-              ? '全部协议'
-              : protocolFilter === 'responses'
-                ? 'OpenAI'
-                : 'Anthropic'
-          }}</span
-        >
+        <span class="badge badge-plain">当前查看：{{ currentView }}</span>
       </header>
 
-      <div class="table-wrap">
-        <table class="table">
+      <div v-if="groups.length" class="table-wrap">
+        <table class="table status-table">
           <thead>
             <tr>
               <th>方案</th>
@@ -422,26 +468,30 @@ function effRateText(row: { effRate?: number }): string {
           <tbody>
             <template v-for="group in groups" :key="group.key">
               <tr class="proto-row">
-                <td colspan="8" class="small muted">{{ group.label }}</td>
+                <td colspan="8" class="small">{{ group.label }}</td>
               </tr>
               <tr v-for="row in group.rows" :key="row.suffix">
                 <td>
-                  <strong>{{ row.name }}</strong>
-                  <span v-if="row.isDefault" class="badge badge-ok">默认</span>
-                  <span class="badge badge-plain">{{ billingLabel(row.billingType) }}</span>
-                  <span class="badge badge-info">{{ protocolLabel(row) }}</span>
-                  <span v-if="peakNow(row)" class="badge badge-warn">高峰中</span>
-                  <span
-                    v-if="peakRateOf(row) != null"
-                    class="badge badge-plain"
-                    :title="`当前倍率 ×${fmtPoints(peakRateOf(row) ?? 0)}（高峰 ×${fmtPoints(row.peakQuotaRate ?? 0)} · 低谷 ×${fmtPoints(row.offPeakQuotaRate ?? 0)}）`"
-                  >
-                    ×{{ fmtPoints(peakRateOf(row) ?? 0) }}
-                  </span>
+                  <div class="profile-badges">
+                    <strong>{{ row.name }}</strong>
+                    <span v-if="row.isDefault" class="badge badge-ok">默认</span>
+                    <span class="badge badge-plain">{{ billingLabel(row.billingType) }}</span>
+                    <span class="badge badge-info">{{ protocolLabel(row) }}</span>
+                    <span v-if="peakNow(row)" class="badge badge-warn">高峰中</span>
+                    <span
+                      v-if="peakRateOf(row) != null"
+                      class="badge badge-plain"
+                      :title="`当前倍率 ×${fmtPoints(peakRateOf(row) ?? 0)}（高峰 ×${fmtPoints(row.peakQuotaRate ?? 0)} · 低谷 ×${fmtPoints(row.offPeakQuotaRate ?? 0)}）`"
+                    >
+                      ×{{ fmtPoints(peakRateOf(row) ?? 0) }}
+                    </span>
+                  </div>
                   <div class="mono-sm muted">{{ row.suffix }}</div>
                 </td>
                 <td class="mono-sm">{{ entryOf(row) }}</td>
-                <td class="mono-sm" :title="row.upstream">{{ row.upstream || '—' }}</td>
+                <td class="mono-sm upstream-cell" :title="row.upstream">
+                  {{ row.upstream || '—' }}
+                </td>
                 <td class="num mono-sm">
                   {{ row.todayRequests == null ? '—' : fmtNum(row.todayRequests) }}
                 </td>
@@ -449,14 +499,16 @@ function effRateText(row: { effRate?: number }): string {
                   {{ row.todayTokens == null ? '—' : fmtCompact(row.todayTokens) }}
                 </td>
                 <td>
-                  <span class="dot" :class="usageOf(row).tone" />
-                  <span :title="usageOf(row).title">{{ usageOf(row).label }}</span>
-                  <span v-if="(row.inflight ?? 0) > 0" class="badge badge-info">
-                    {{ fmtNum(row.inflight ?? 0) }} 在途
+                  <span class="status-cell">
+                    <span class="dot" :class="usageOf(row).tone" />
+                    <span :title="usageOf(row).title">{{ usageOf(row).label }}</span>
+                    <span v-if="(row.inflight ?? 0) > 0" class="badge badge-info">
+                      {{ fmtNum(row.inflight ?? 0) }} 在途
+                    </span>
                   </span>
                 </td>
                 <td>
-                  <template v-if="statusOf(row)">
+                  <span v-if="statusOf(row)" class="status-cell">
                     <span class="dot" :class="statusOf(row)?.tone" />
                     <span :title="statusOf(row)?.title">{{ statusOf(row)?.label }}</span>
                     <span v-if="statusOf(row)?.detail" class="mono-sm muted">
@@ -465,13 +517,13 @@ function effRateText(row: { effRate?: number }): string {
                     <span v-if="statusOf(row)?.badge" class="badge badge-plain">
                       {{ statusOf(row)?.badge }}
                     </span>
-                  </template>
+                  </span>
                   <span v-else class="muted" title="后端未返回 rateLimit / breakerState 字段"
                     >—</span
                   >
                 </td>
                 <td>
-                  <div class="row ops">
+                  <div class="table-actions">
                     <button type="button" class="btn btn-xs" @click="openExport(row)">导出</button>
                     <button type="button" class="btn btn-xs" @click="openAnalysis(row)">
                       分析
@@ -486,22 +538,27 @@ function effRateText(row: { effRate?: number }): string {
                 </td>
               </tr>
             </template>
-            <tr v-if="groups.length === 0">
-              <td colspan="8" class="muted small">暂无方案数据</td>
-            </tr>
           </tbody>
         </table>
       </div>
+      <EmptyState
+        v-else
+        text="暂无方案状态数据"
+        hint="当前协议筛选下没有方案；切换为「全部」，或在「设置 → 方案」中创建方案。"
+      />
     </section>
 
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>方案用量明细（所选周期）</h2>
-          <p class="card-sub">方案与额度池、费率、成员数汇总（配置变更请前往「设置」）</p>
+          <h2 class="card-title">方案用量明细</h2>
+          <p class="card-hint">
+            所选周期 · 方案与额度池、费率、成员数汇总（配置变更请前往「设置」）
+          </p>
         </div>
+        <span class="badge badge-plain">{{ visible.length }} 个方案</span>
       </header>
-      <div class="table-wrap">
+      <div v-if="visible.length" class="table-wrap">
         <table class="table">
           <thead>
             <tr>
@@ -535,12 +592,10 @@ function effRateText(row: { effRate?: number }): string {
               <td class="num mono-sm">{{ fmtCompact(row.usage.cacheReadTokens ?? 0) }}</td>
               <td class="num mono-sm">{{ fmtCompact(rowTokens(row)) }}</td>
             </tr>
-            <tr v-if="visible.length === 0">
-              <td colspan="11" class="muted small">暂无方案数据</td>
-            </tr>
           </tbody>
         </table>
       </div>
+      <EmptyState v-else text="所选周期暂无方案用量" hint="调整顶部时间范围或协议筛选后重试。" />
     </section>
 
     <AppDialog :open="exportOpen" title="导出方案报表" width="520px" @close="exportOpen = false">
@@ -588,10 +643,10 @@ function effRateText(row: { effRate?: number }): string {
       @close="analysisTarget = null"
     >
       <div class="stack">
-        <div class="row wrap" style="gap: 8px; align-items: center">
+        <div class="analysis-head">
           <strong>{{ analysisTarget?.name }}</strong>
           <span class="mono-sm muted">{{ analysisTarget?.suffix }}</span>
-          <span style="flex: 1" />
+          <span class="grow" />
           <div class="seg">
             <button
               v-for="item in analysisWindows"
@@ -653,7 +708,7 @@ function effRateText(row: { effRate?: number }): string {
               天保留期部分无法归因）。
             </p>
 
-            <div class="table-wrap" style="max-height: 320px; overflow: auto">
+            <div class="table-wrap table-scroll">
               <table class="table">
                 <thead>
                   <tr>
@@ -695,16 +750,98 @@ function effRateText(row: { effRate?: number }): string {
 </template>
 
 <style scoped>
+.ws {
+  gap: 16px;
+}
+
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
+  flex-wrap: wrap;
+}
+
+.card-tools .seg button {
+  white-space: nowrap;
+}
+
+.profile-grid {
+  align-items: stretch;
+}
+
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-card-head {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.profile-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.profile-suffix {
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-meta {
+  margin: 0;
+}
+
+.profile-card .bar-track {
+  margin-top: auto;
+}
+
+.grid-empty {
+  grid-column: 1 / -1;
+}
+
 .proto-row td {
-  background: var(--bg-soft, rgba(127, 127, 127, 0.06));
+  background: var(--surface-subtle);
   font-weight: 600;
   padding-top: 6px;
   padding-bottom: 6px;
 }
 
-.ops {
+.profile-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
-  flex-wrap: nowrap;
+}
+
+.status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.upstream-cell {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-table {
+  min-width: 980px;
+}
+
+.table-actions {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .ops-disabled {
@@ -715,11 +852,18 @@ function effRateText(row: { effRate?: number }): string {
   cursor: not-allowed;
 }
 
+.analysis-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .bar-track {
   display: block;
   height: 6px;
   border-radius: 3px;
-  background: var(--border, rgba(127, 127, 127, 0.18));
+  background: var(--border);
   overflow: hidden;
 }
 
@@ -727,11 +871,17 @@ function effRateText(row: { effRate?: number }): string {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: var(--accent, #4f8cff);
+  background: var(--accent);
 }
 
 .mono-sm {
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: 12px;
+}
+
+@media (max-width: 1024px) {
+  .status-table {
+    min-width: 860px;
+  }
 }
 </style>

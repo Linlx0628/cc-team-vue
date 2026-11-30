@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 
 import type { MyQuotaRequestInfo } from '@/api/types'
 import { submitQuotaRequest } from '@/api/endpoints'
-import { bjClock } from '@/utils/time'
+import { fmtStamp } from './helpers'
 import AppDialog from '@/components/ui/AppDialog.vue'
 
 const props = defineProps<{ open: boolean; info?: MyQuotaRequestInfo }>()
@@ -85,7 +85,11 @@ function statusTone(status: string): string {
       <p class="muted">向管理员申请临时额度或点数；理由请写明用途与预估量，便于快速审批。</p>
     </template>
 
-    <p v-if="statusText" class="notice" :class="props.info?.available ? 'accent' : 'warn'">
+    <p
+      v-if="statusText"
+      class="notice"
+      :class="props.info?.available ? 'notice-accent' : 'notice-warn'"
+    >
       {{ statusText }}
     </p>
 
@@ -105,46 +109,50 @@ function statusTone(status: string): string {
         class="textarea"
         rows="4"
         maxlength="200"
-        placeholder="例如：本周需完成大仓库重构，预计额外需要 300 万 token；已用完本日额度。"
+        placeholder="例如：本周需完成大仓库重构，预计额外需要 300 万 Token；已用完本日额度。"
       />
     </label>
 
-    <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
+    <p v-if="message" class="notice" :class="messageTone === 'ok' ? '' : `notice-${messageTone}`">
+      {{ message }}
+    </p>
 
     <div v-if="info?.myRecent?.length" class="stack-sm">
-      <p class="eyebrow" style="margin: 6px 0 0">最近申请</p>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>时间</th>
-            <th>额度池</th>
-            <th>理由</th>
-            <th>状态</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(item, index) in info.myRecent.slice(0, 5)" :key="index">
-            <td class="mono">{{ item.createdAt ? bjClock(item.createdAt) : '—' }}</td>
-            <td>{{ item.poolLabel ?? '—' }}</td>
-            <td class="reason-cell">{{ item.reason }}</td>
-            <td>
-              <span class="badge" :class="statusTone(item.status)">{{
-                item.status === 'handled'
-                  ? '已处理'
-                  : item.status === 'rejected'
-                    ? '已驳回'
-                    : '待处理'
-              }}</span>
-              <span v-if="item.adminNote" class="muted"> · {{ item.adminNote }}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <p class="eyebrow recent-title">最近申请</p>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>额度池</th>
+              <th>理由</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(item, index) in info.myRecent.slice(0, 5)" :key="index">
+              <td class="mono">{{ fmtStamp(item.createdAt) }}</td>
+              <td>{{ item.poolLabel ?? '—' }}</td>
+              <td class="reason-cell">{{ item.reason }}</td>
+              <td>
+                <span class="badge" :class="`badge-${statusTone(item.status)}`">{{
+                  item.status === 'handled'
+                    ? '已处理'
+                    : item.status === 'rejected'
+                      ? '已驳回'
+                      : '待处理'
+                }}</span>
+                <span v-if="item.adminNote" class="muted"> · {{ item.adminNote }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <template #footer>
-      <button class="btn ghost sm" type="button" @click="emit('close')">取消</button>
-      <button class="btn primary sm" type="button" :disabled="!canSubmit" @click="submit">
+      <button class="btn btn-ghost btn-sm" type="button" @click="emit('close')">取消</button>
+      <button class="btn btn-primary btn-sm" type="button" :disabled="!canSubmit" @click="submit">
         {{ busy ? '提交中…' : '提交申请' }}
       </button>
     </template>
@@ -152,6 +160,9 @@ function statusTone(status: string): string {
 </template>
 
 <style scoped>
+.recent-title {
+  margin: 6px 0 0;
+}
 .reason-cell {
   max-width: 240px;
   overflow: hidden;

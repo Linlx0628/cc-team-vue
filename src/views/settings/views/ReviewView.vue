@@ -1,24 +1,29 @@
 <template>
-  <section class="card">
-    <header class="card-head">
+  <div class="page">
+    <header class="page-head">
       <div>
-        <p class="eyebrow">Code Review</p>
-        <h2>代码评审</h2>
-        <p class="muted">评审仓库的合并提交，产出评论并推送到通知渠道。</p>
+        <h1>代码评审</h1>
+        <p class="page-sub">评审仓库的合并提交，产出评论并推送到通知渠道。</p>
       </div>
-      <div class="toolbar">
-        <button class="btn ghost sm" @click="reload">刷新</button>
-        <button class="btn accent sm" @click="saveSettings">保存设置</button>
+      <div class="card-tools">
+        <button class="btn btn-ghost btn-sm" type="button" @click="reload">刷新</button>
       </div>
     </header>
 
-    <div class="bullet">
-      <h3>基础设置</h3>
-      <div class="form-grid">
-        <label class="check-line">
-          <input v-model="form.enabled" type="checkbox" />
-          启用代码评审
-        </label>
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">基础设置</div>
+          <div class="card-hint">Key 留空表示保留已保存的值；只有填写新值才会覆盖。</div>
+        </div>
+        <div class="card-tools">
+          <span class="badge" :class="form.enabled ? 'badge-ok' : 'badge-plain'">
+            {{ form.enabled ? '已启用' : '已停用' }}
+          </span>
+        </div>
+      </header>
+
+      <div class="form-grid three">
         <label class="field">
           <span>供应商方案</span>
           <select v-model="form.providerProfile" class="select">
@@ -41,8 +46,20 @@
           <input
             v-model="form.webhookSecret"
             class="input"
-            :placeholder="form.hasWebhookSecret ? '已配置（留空不修改）' : ''"
+            :placeholder="form.hasWebhookSecret ? '已配置（留空不修改）' : '用于校验回调签名'"
           />
+        </label>
+        <label class="field">
+          <span>通知时机</span>
+          <select v-model="form.notifyOn" class="select">
+            <option value="always">每次都通知</option>
+            <option value="failure">仅失败时通知</option>
+            <option value="never">不通知</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>评审语言</span>
+          <input v-model="form.language" class="input" placeholder="中文" />
         </label>
         <label class="field">
           <span>Webhook 防抖（秒）</span>
@@ -75,6 +92,16 @@
           />
         </label>
         <label class="field">
+          <span>冷启动提交数</span>
+          <input
+            v-model.number="form.coldStartCommits"
+            type="number"
+            class="input"
+            min="0"
+            step="1"
+          />
+        </label>
+        <label class="field">
           <span>运行保留天数</span>
           <input
             v-model.number="form.runRetentionDays"
@@ -94,119 +121,186 @@
             step="1"
           />
         </label>
-        <label class="field">
-          <span>冷启动提交数</span>
-          <input
-            v-model.number="form.coldStartCommits"
-            type="number"
-            class="input"
-            min="0"
-            step="1"
-          />
-        </label>
-        <label class="field">
-          <span>通知时机</span>
-          <select v-model="form.notifyOn" class="select">
-            <option value="always">每次都通知</option>
-            <option value="failure">仅失败时通知</option>
-            <option value="never">不通知</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>评审语言</span>
-          <input v-model="form.language" class="input" placeholder="中文" />
+        <label class="check rv-toggle">
+          <input v-model="form.enabled" type="checkbox" />
+          启用代码评审
         </label>
       </div>
-    </div>
 
-    <div class="bullet">
-      <h3>评审仓库</h3>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>名称</th>
-            <th>仓库地址</th>
-            <th>分支</th>
-            <th>推送触发</th>
-            <th>启用</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="repo in repos" :key="repo.id">
-            <td><input v-model="repo.name" class="input sm" /></td>
-            <td>
-              <input
-                v-model="repo.url"
-                class="input sm"
-                placeholder="https://github.com/org/repo"
-              />
-            </td>
-            <td><input v-model="repo.branch" class="input sm" placeholder="main" /></td>
-            <td><input v-model="repo.pushTrigger" type="checkbox" /></td>
-            <td><input v-model="repo.enabled" type="checkbox" /></td>
-            <td>
-              <div class="toolbar">
-                <button class="btn ghost xs" @click="testRepo(repo)">测试</button>
-                <button class="btn accent xs" @click="saveRepo(repo)">保存</button>
-                <button class="btn ghost xs" @click="start(repo)">触发评审</button>
-                <button class="btn danger xs" @click="removeRepo(repo)">删除</button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <button class="btn ghost sm" @click="addRepo">＋ 添加仓库</button>
-    </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="button" @click="saveSettings">保存设置</button>
+      </div>
+    </section>
 
-    <div class="bullet">
-      <h3>运行记录</h3>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>仓库</th>
-            <th>状态</th>
-            <th>触发</th>
-            <th>开始</th>
-            <th>耗时</th>
-            <th>评论</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="run in runs" :key="run.id">
-            <td>{{ run.id }}</td>
-            <td>{{ run.repo ?? run.repoId ?? '—' }}</td>
-            <td>
-              <span class="badge" :class="runTone(run.status)">{{
-                run.statusLabel ?? run.status
-              }}</span>
-            </td>
-            <td>{{ run.trigger ?? '—' }}</td>
-            <td>{{ run.createdAt ? bjClock(run.createdAt) : '—' }}</td>
-            <td>{{ run.durationMs ? fmtDuration(run.durationMs) : '—' }}</td>
-            <td>{{ run.comments ?? run.pendingComments ?? 0 }}</td>
-            <td>
-              <div class="toolbar">
-                <button v-if="isResolvable(run)" class="btn ghost xs" @click="resolve(run)">
-                  标记已解决
-                </button>
-                <button v-if="isCancellable(run)" class="btn ghost xs" @click="cancel(run)">
-                  取消
-                </button>
-                <button class="btn ghost xs" @click="notify(run)">通知</button>
-                <button class="btn danger xs" @click="removeRun(run)">删除</button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-if="runs.length === 0" class="muted">暂无评审运行。</p>
-    </div>
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">评审仓库</div>
+          <div class="card-hint">推送触发需先在仓库侧配置 Webhook；修改后点行内「保存」生效。</div>
+        </div>
+        <div class="card-tools">
+          <span class="badge badge-plain">{{ repos.length }} 个仓库</span>
+          <button class="btn btn-sm" type="button" @click="addRepo">添加仓库</button>
+        </div>
+      </header>
 
-    <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
-  </section>
+      <div class="table-wrap">
+        <table class="table repo-table">
+          <thead>
+            <tr>
+              <th class="rp-name">名称</th>
+              <th>仓库地址</th>
+              <th class="rp-branch">分支</th>
+              <th class="rp-flag">推送触发</th>
+              <th class="rp-flag">启用</th>
+              <th class="rp-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="repo in repos" :key="repo.id">
+              <td class="rp-name">
+                <input v-model="repo.name" class="input input-sm rp-cell" aria-label="仓库名称" />
+              </td>
+              <td>
+                <input
+                  v-model="repo.url"
+                  class="input input-sm rp-cell"
+                  placeholder="https://github.com/org/repo"
+                  aria-label="仓库地址"
+                />
+              </td>
+              <td class="rp-branch">
+                <input
+                  v-model="repo.branch"
+                  class="input input-sm rp-cell"
+                  placeholder="main"
+                  aria-label="分支"
+                />
+              </td>
+              <td class="rp-flag">
+                <input v-model="repo.pushTrigger" type="checkbox" aria-label="推送触发" />
+              </td>
+              <td class="rp-flag">
+                <input v-model="repo.enabled" type="checkbox" aria-label="启用仓库" />
+              </td>
+              <td class="rp-actions">
+                <div class="row-actions">
+                  <button class="btn btn-ghost btn-sm" type="button" @click="testRepo(repo)">
+                    测试
+                  </button>
+                  <button class="btn btn-ghost btn-sm" type="button" @click="start(repo)">
+                    触发
+                  </button>
+                  <button class="btn btn-sm" type="button" @click="saveRepo(repo)">保存</button>
+                  <button class="btn btn-danger btn-sm" type="button" @click="removeRepo(repo)">
+                    删除
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="settingsQuery.isPending.value">
+              <td colspan="6" class="table-empty">正在加载评审配置…</td>
+            </tr>
+            <tr v-else-if="settingsQuery.isError.value">
+              <td colspan="6" class="table-empty">评审配置加载失败，请点击右上角「刷新」重试。</td>
+            </tr>
+            <tr v-else-if="repos.length === 0">
+              <td colspan="6" class="table-empty">
+                还没有评审仓库。点击右上角「添加仓库」填写地址与分支后保存。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">运行记录</div>
+          <div class="card-hint">最近 50 次评审；运行中的任务可取消，已完成的评论可标记解决。</div>
+        </div>
+        <div class="card-tools">
+          <span class="badge badge-plain">{{ runs.length }} 条</span>
+        </div>
+      </header>
+
+      <div class="table-wrap">
+        <table class="table runs-table">
+          <thead>
+            <tr>
+              <th class="run-id">#</th>
+              <th>仓库</th>
+              <th class="run-status">状态</th>
+              <th class="run-trigger">触发</th>
+              <th class="run-time">开始</th>
+              <th class="run-duration">耗时</th>
+              <th class="run-comments">评论</th>
+              <th class="run-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="run in runs" :key="run.id">
+              <td class="run-id mono-sm">{{ run.id }}</td>
+              <td class="run-repo" :title="run.repo ?? run.repoId">
+                {{ run.repo ?? run.repoId ?? '—' }}
+              </td>
+              <td class="run-status">
+                <span class="badge" :class="`badge-${runTone(run.status)}`">
+                  {{ run.statusLabel ?? run.status }}
+                </span>
+              </td>
+              <td class="run-trigger">{{ run.trigger ?? '—' }}</td>
+              <td class="run-time nowrap">{{ run.createdAt ? bjClock(run.createdAt) : '—' }}</td>
+              <td class="run-duration num">
+                {{ run.durationMs ? fmtDuration(run.durationMs) : '—' }}
+              </td>
+              <td class="run-comments num">{{ run.comments ?? run.pendingComments ?? 0 }}</td>
+              <td class="run-actions">
+                <div class="row-actions">
+                  <button
+                    v-if="isResolvable(run)"
+                    class="btn btn-ghost btn-sm"
+                    type="button"
+                    @click="resolve(run)"
+                  >
+                    标记已解决
+                  </button>
+                  <button
+                    v-if="isCancellable(run)"
+                    class="btn btn-ghost btn-sm"
+                    type="button"
+                    @click="cancel(run)"
+                  >
+                    取消
+                  </button>
+                  <button class="btn btn-ghost btn-sm" type="button" @click="notify(run)">
+                    通知
+                  </button>
+                  <button class="btn btn-danger btn-sm" type="button" @click="removeRun(run)">
+                    删除
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="runsQuery.isPending.value">
+              <td colspan="8" class="table-empty">正在加载运行记录…</td>
+            </tr>
+            <tr v-else-if="runsQuery.isError.value">
+              <td colspan="8" class="table-empty">运行记录加载失败，请点击右上角「刷新」重试。</td>
+            </tr>
+            <tr v-else-if="runs.length === 0">
+              <td colspan="8" class="table-empty">
+                暂无评审运行。可在上方仓库行点击「触发」发起一次评审。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <p v-if="message" class="notice" :class="noticeClass">{{ message }}</p>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -234,6 +328,13 @@ import { bjClock } from '@/utils/time'
 const queryClient = useQueryClient()
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
+const noticeClass = computed(() =>
+  messageTone.value === 'bad'
+    ? 'notice-bad'
+    : messageTone.value === 'warn'
+      ? 'notice-warn'
+      : 'notice-accent',
+)
 
 const settingsQuery = useQuery({ queryKey: ['review-settings'], queryFn: getReviewSettings })
 const runsQuery = useQuery({ queryKey: ['review-runs'], queryFn: () => getReviewRuns(50) })
@@ -417,39 +518,111 @@ async function removeRun(run: CodeReviewRun): Promise<void> {
 </script>
 
 <style scoped>
-.card-head {
+.rv-toggle {
+  align-self: end;
+  padding-bottom: 8px;
+}
+
+.repo-table {
+  min-width: 880px;
+  table-layout: fixed;
+}
+
+.repo-table th:nth-child(2) {
+  width: 240px;
+}
+
+.rp-name {
+  width: 160px;
+}
+
+.rp-branch {
+  width: 110px;
+}
+
+.rp-flag {
+  width: 76px;
+  text-align: center;
+}
+
+.rp-flag input {
+  accent-color: var(--accent);
+}
+
+.rp-actions {
+  width: 214px;
+  text-align: right;
+}
+
+.rp-cell {
+  width: 100%;
+  min-width: 0;
+}
+
+.runs-table {
+  min-width: 940px;
+  table-layout: fixed;
+}
+
+.runs-table th:nth-child(2) {
+  width: 170px;
+}
+
+.run-id {
+  width: 56px;
+}
+
+.run-status {
+  width: 132px;
+}
+
+.run-trigger {
+  width: 84px;
+}
+
+.run-time {
+  width: 152px;
+}
+
+.run-duration {
+  width: 80px;
+}
+
+.run-comments {
+  width: 64px;
+}
+
+.run-actions {
+  width: 216px;
+  text-align: right;
+}
+
+.run-repo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-actions {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
   flex-wrap: wrap;
-  align-items: flex-start;
+  gap: 4px;
+  justify-content: flex-end;
 }
-.card-head h2 {
-  margin: 2px 0 4px;
-  font-size: 22px;
-}
-.bullet {
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.bullet h3 {
-  margin: 0;
-  font-size: 14px;
-}
-.form-grid {
-  display: grid;
+
+.form-grid.three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
 }
-.check-line {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 13px;
-  color: var(--dim);
+
+@media (width < 1280px) {
+  .form-grid.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width < 1024px) {
+  .form-grid.three {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

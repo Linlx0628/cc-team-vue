@@ -2,7 +2,6 @@
   <div class="settings-page">
     <aside class="settings-side">
       <div class="settings-side-head">
-        <span class="brand-mark">CC Team</span>
         <h2>设置</h2>
         <p class="muted">方案、额度与通知</p>
       </div>
@@ -38,11 +37,14 @@
         </button>
       </div>
 
-      <div class="settings-group">
-        <h3>
-          默认方案组
-          <span class="muted">{{ protocol === 'responses' ? 'OpenAI' : 'Anthropic' }}</span>
-        </h3>
+      <details class="settings-group" :open="scheduleActive">
+        <summary>
+          <span>默认方案组</span>
+          <small class="muted"
+            >{{ protocol === 'responses' ? 'OpenAI' : 'Anthropic' }} ·
+            {{ groupDraft.length }} 个</small
+          >
+        </summary>
         <p class="muted small">顺序即故障转移优先级，第 1 个为默认入口。</p>
         <ol v-if="groupDraft.length">
           <li v-for="(name, index) in groupDraft" :key="name">
@@ -122,7 +124,7 @@
         <RouterLink :to="`/settings/schedule?protocol=${protocol}`" class="link"
           >编辑调度 →</RouterLink
         >
-      </div>
+      </details>
 
       <nav class="settings-nav">
         <div v-for="group in NAV_GROUPS" :key="group.title" class="nav-group">
@@ -526,12 +528,38 @@ watch(
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.settings-group h3 {
-  margin: 0 0 6px;
-  font-size: 12px;
+.settings-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--dim);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  list-style: none;
+}
+.settings-group > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-group > summary::before {
+  content: '▸';
+  margin-right: 6px;
+  color: var(--dim2);
+  font-size: 10px;
+}
+.settings-group[open] > summary::before {
+  content: '▾';
+}
+.settings-group > summary:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.settings-group[open] > summary {
+  margin-bottom: 6px;
+  color: var(--text);
 }
 .settings-group ol {
   margin: 0 0 8px;

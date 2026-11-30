@@ -6,6 +6,7 @@ import { getPointBudgets, getPointUsage, savePointBudget, savePointSettings } fr
 import type { BudgetPeriod, PointBudgetUser, PointSettings } from '@/api/types'
 import AppDialog from '@/components/ui/AppDialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import MetricCard from '@/components/ui/MetricCard.vue'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
 import { useUiStore } from '@/stores/ui'
 import { fmtNum, fmtPoints } from '@/utils/format'
@@ -54,6 +55,9 @@ const totalUsed = computed(() =>
   users.value.reduce((sum, user) => sum + (user.usage?.usedPoints ?? 0), 0),
 )
 const exhaustedUsers = computed(() => enabledUsers.value.filter((user) => user.exhausted))
+const todayUsed = computed(() =>
+  users.value.reduce((sum, user) => sum + (todayPoints(user) ?? 0), 0),
+)
 
 /**
  * Go 当前 `/api/point-budgets` 不下发 preferred；只有成员端 `/api/my-preferred-profile` 有。
@@ -217,158 +221,162 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack ws">
     <section class="metrics">
-      <article class="metric-card">
-        <div class="metric-label">启用预算成员</div>
-        <div class="metric-value">{{ enabledUsers.length }}</div>
-        <div class="metric-sub">
-          共 {{ users.length }} 位成员
-          <template v-if="exhaustedUsers.length">· {{ exhaustedUsers.length }} 人已用尽</template>
-        </div>
-      </article>
-      <article class="metric-card">
-        <div class="metric-label">合计剩余点数</div>
-        <div class="metric-value">{{ fmtPoints(totalRemaining) }}</div>
-        <div class="metric-sub">启用成员剩余点数之和</div>
-      </article>
-      <article class="metric-card">
-        <div class="metric-label">合计已用点数</div>
-        <div class="metric-value">{{ fmtPoints(totalUsed) }}</div>
-        <div class="metric-sub">
-          本期预算 {{ fmtPoints(totalBudget) }} 点 · 今日
-          {{ fmtPoints(users.reduce((sum, user) => sum + (todayPoints(user) ?? 0), 0)) }} 点
-        </div>
-      </article>
-      <article class="metric-card">
-        <div class="metric-label">全局点设置</div>
-        <div class="metric-value small-metric">
-          {{ periodLabel(settings?.defaultPeriod ?? 'month') }} · 缓存读
-          {{ settings?.cacheReadFactor ?? 0.1 }} / 写 {{ settings?.cacheWriteFactor ?? 0.01 }}
-        </div>
-        <div class="metric-sub">
-          1 点 = {{ fmtNum(unitTokens) }} 计费 Token
-          <button class="btn btn-xs" type="button" @click="openSettings">调整</button>
-        </div>
-      </article>
+      <MetricCard
+        label="启用预算成员"
+        :value="fmtNum(enabledUsers.length)"
+        :sub="`共 ${users.length} 位成员${exhaustedUsers.length ? ` · ${exhaustedUsers.length} 人已用尽` : ''}`"
+        :tone="exhaustedUsers.length ? 'warn' : 'default'"
+      />
+      <MetricCard
+        label="合计剩余点数"
+        :value="fmtPoints(totalRemaining)"
+        sub="启用成员剩余点数之和"
+      />
+      <MetricCard
+        label="合计已用点数"
+        :value="fmtPoints(totalUsed)"
+        :sub="`本期预算 ${fmtPoints(totalBudget)} 点 · 今日 ${fmtPoints(todayUsed)} 点`"
+      />
+      <MetricCard label="今日消耗" :value="fmtPoints(todayUsed)" sub="北京时间今日点数消耗" />
+      <MetricCard
+        label="全局点设置"
+        :value="periodLabel(settings?.defaultPeriod ?? 'month')"
+        :sub="`缓存读 ${settings?.cacheReadFactor ?? 0.1} / 写 ${settings?.cacheWriteFactor ?? 0.01} · 1 点 = ${fmtNum(unitTokens)} Token`"
+      />
+      <MetricCard
+        label="已用尽成员"
+        :value="fmtNum(exhaustedUsers.length)"
+        :tone="exhaustedUsers.length ? 'bad' : 'ok'"
+        sub="预算耗尽、请求将被拒绝"
+      />
     </section>
 
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>点数余额</h2>
-          <p class="card-sub">
-            点数预算按周期重置；「本期已用」优先使用后端精确值，未下发时按已用点数四舍五入两位展示。
+          <h2 class="card-title">点数余额</h2>
+          <p class="card-hint">
+            点数预算按周期重置；「本期已用」优先使用后端精确值，未下发时按已用点数四舍五入两位展示
           </p>
         </div>
-        <div class="row" style="gap: 8px">
+        <div class="card-tools">
           <span class="badge badge-ok">{{ enabledUsers.length }} 人启用</span>
           <span class="badge badge-plain">合计剩余 {{ fmtPoints(totalRemaining) }} 点</span>
           <span v-if="exhaustedUsers.length" class="badge badge-bad">
             {{ exhaustedUsers.length }} 人已用尽
           </span>
-          <input
-            v-model="keyword"
-            class="input"
-            placeholder="搜索用户名 / Key"
-            style="width: 200px"
-          />
+          <input v-model="keyword" class="input search-input" placeholder="搜索用户名 / Key" />
+          <button class="btn btn-sm" type="button" @click="openSettings">全局设置</button>
           <button class="btn btn-sm" type="button" @click="query.refetch()">刷新</button>
         </div>
       </header>
 
       <div v-if="query.isPending.value" class="skeleton" style="height: 160px" />
-      <div v-else-if="query.isError.value" class="notice notice-bad">点数数据加载失败</div>
-      <div v-else class="table-wrap">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>成员</th>
-              <th>虚拟 Key</th>
-              <th>状态</th>
-              <th class="num">周期</th>
-              <th class="num">预算点数</th>
-              <th class="num">本期已用</th>
-              <th class="num">剩余</th>
-              <th>使用率</th>
-              <th>本期</th>
-              <th v-if="hasPreferred">偏好方案</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="user in visible" :key="user.key">
-              <td>
-                <div class="row" style="gap: 6px">
-                  <strong>{{ user.username }}</strong>
-                  <span v-if="user.disabled" class="badge badge-plain">已禁用</span>
-                </div>
-                <span v-if="user.budget?.note" class="small muted">{{ user.budget.note }}</span>
-              </td>
-              <td>
-                <span class="mono-xs muted" :title="user.key">{{ maskKey(user.key) }}</span>
-              </td>
-              <td>
-                <span class="badge" :class="statusOf(user).badge">{{ statusOf(user).label }}</span>
-              </td>
-              <td class="num small">{{ periodLabel(user.budget?.period) }}</td>
-              <td class="num mono-sm">
-                <template v-if="user.budget?.enabled">
-                  {{ fmtPoints(user.budget.budgetPoints) }}
-                  <div v-if="(user.grantPoints ?? 0) > 0" class="mono-xs muted">
-                    发放 +{{ fmtPoints(user.grantPoints) }}
-                  </div>
-                  <div
-                    v-else-if="
-                      user.limitPoints != null && user.limitPoints !== user.budget.budgetPoints
-                    "
-                    class="mono-xs muted"
-                  >
-                    上限 {{ fmtPoints(user.limitPoints) }}
-                  </div>
-                </template>
-                <template v-else>
-                  <span class="muted">未启用</span>
-                  <div v-if="(user.grantPoints ?? 0) > 0" class="mono-xs muted">
-                    发放 +{{ fmtPoints(user.grantPoints) }}
-                  </div>
-                </template>
-              </td>
-              <td class="num mono-sm" :title="usedTitle(user)">{{ usedText(user) }}</td>
-              <td class="num mono-sm">{{ fmtPoints(user.remainingPoints ?? 0) }}</td>
-              <td style="min-width: 150px">
-                <QuotaBar :pct="user.pct ?? 0" :width="110" />
-              </td>
-              <td class="small muted" :title="windowNote(user)">
-                {{ user.periodStart ?? '—' }} ~ {{ user.periodEnd ?? '—' }}
-                <div v-if="todayPoints(user) != null" class="mono-xs">
-                  今日 {{ fmtPoints(todayPoints(user)) }} 点
-                </div>
-              </td>
-              <td v-if="hasPreferred" class="small">
-                <span class="badge badge-plain">{{ user.preferred?.anthropic ?? '—' }}</span>
-                <span class="badge badge-plain">{{ user.preferred?.responses ?? '—' }}</span>
-              </td>
-              <td class="row" style="gap: 4px">
-                <button class="btn btn-xs" type="button" @click="openEdit(user)">编辑</button>
-                <button class="btn btn-xs" type="button" @click="usageTarget = user">点用量</button>
-              </td>
-            </tr>
-            <tr v-if="visible.length === 0">
-              <td :colspan="hasPreferred ? 11 : 10" class="muted small">暂无匹配成员</td>
-            </tr>
-          </tbody>
-        </table>
+      <div v-else-if="query.isError.value" class="notice notice-bad">
+        点数数据加载失败，请稍后重试。
       </div>
-      <p v-if="!hasPreferred && users.length > 0" class="card-sub" style="padding: 8px 16px 0">
-        偏好方案：Go <code>/api/point-budgets</code> 未下发
-        <code>preferred</code> 字段；成员偏好仅在成员端
-        <code>/api/my-preferred-profile</code> 提供，管理面暂不可见，故不单独占列。
-      </p>
+      <template v-else-if="visible.length">
+        <div class="table-wrap">
+          <table class="table points-table">
+            <thead>
+              <tr>
+                <th>成员</th>
+                <th>虚拟 Key</th>
+                <th>状态</th>
+                <th>周期</th>
+                <th class="num">预算点数</th>
+                <th class="num">本期已用</th>
+                <th class="num">剩余</th>
+                <th>使用率</th>
+                <th>本期</th>
+                <th v-if="hasPreferred">偏好方案</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="user in visible" :key="user.key">
+                <td>
+                  <div class="member-cell">
+                    <strong>{{ user.username }}</strong>
+                    <span v-if="user.disabled" class="badge badge-plain">已禁用</span>
+                  </div>
+                  <span v-if="user.budget?.note" class="small muted">{{ user.budget.note }}</span>
+                </td>
+                <td>
+                  <span class="mono-xs muted" :title="user.key">{{ maskKey(user.key) }}</span>
+                </td>
+                <td>
+                  <span class="badge" :class="statusOf(user).badge">{{
+                    statusOf(user).label
+                  }}</span>
+                </td>
+                <td class="small">{{ periodLabel(user.budget?.period) }}</td>
+                <td class="num mono-sm">
+                  <template v-if="user.budget?.enabled">
+                    {{ fmtPoints(user.budget.budgetPoints) }}
+                    <div v-if="(user.grantPoints ?? 0) > 0" class="mono-xs muted">
+                      发放 +{{ fmtPoints(user.grantPoints) }}
+                    </div>
+                    <div
+                      v-else-if="
+                        user.limitPoints != null && user.limitPoints !== user.budget.budgetPoints
+                      "
+                      class="mono-xs muted"
+                    >
+                      上限 {{ fmtPoints(user.limitPoints) }}
+                    </div>
+                  </template>
+                  <template v-else>
+                    <span class="muted">未启用</span>
+                    <div v-if="(user.grantPoints ?? 0) > 0" class="mono-xs muted">
+                      发放 +{{ fmtPoints(user.grantPoints) }}
+                    </div>
+                  </template>
+                </td>
+                <td class="num mono-sm" :title="usedTitle(user)">{{ usedText(user) }}</td>
+                <td class="num mono-sm">{{ fmtPoints(user.remainingPoints ?? 0) }}</td>
+                <td class="usage-cell">
+                  <QuotaBar :pct="user.pct ?? 0" :width="110" />
+                </td>
+                <td class="small muted nowrap" :title="windowNote(user)">
+                  {{ user.periodStart ?? '—' }} ~ {{ user.periodEnd ?? '—' }}
+                  <div v-if="todayPoints(user) != null" class="mono-xs">
+                    今日 {{ fmtPoints(todayPoints(user)) }} 点
+                  </div>
+                </td>
+                <td v-if="hasPreferred" class="small">
+                  <span class="badge badge-plain">{{ user.preferred?.anthropic ?? '—' }}</span>
+                  <span class="badge badge-plain">{{ user.preferred?.responses ?? '—' }}</span>
+                </td>
+                <td>
+                  <div class="table-actions">
+                    <button class="btn btn-xs" type="button" @click="openEdit(user)">编辑</button>
+                    <button class="btn btn-xs" type="button" @click="usageTarget = user">
+                      点用量
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="!hasPreferred" class="small muted table-note">
+          偏好方案：Go <code>/api/point-budgets</code> 未下发
+          <code>preferred</code> 字段；成员偏好仅在成员端
+          <code>/api/my-preferred-profile</code> 提供，管理面暂不可见，故不单独占列。
+        </p>
+      </template>
       <EmptyState
-        v-if="!query.isPending.value && users.length === 0"
+        v-else-if="users.length === 0"
         text="暂无点数预算成员"
-        hint="在「设置 → 点数预算」中为成员开启点数预算。"
+        hint="在「设置 → 点数预算」中为成员开启点数预算后，这里会显示余额与使用率。"
+      />
+      <EmptyState
+        v-else
+        text="没有匹配的成员"
+        hint="清除搜索关键字，或先在「设置 → 点数预算」中启用成员预算。"
       />
     </section>
 
@@ -379,9 +387,9 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
         </p>
         <label class="field">
           <span>启用</span>
-          <label class="check"
-            ><input v-model="form.enabled" type="checkbox" /><span>启用点数预算</span></label
-          >
+          <label class="check-line">
+            <input v-model="form.enabled" type="checkbox" /><span>启用点数预算</span>
+          </label>
         </label>
         <div class="grid-2">
           <label class="field">
@@ -425,12 +433,12 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
       <template #footer>
         <div class="row-between">
           <span class="small muted">保存后立即生效，按周期自动重置。</span>
-          <span class="row" style="gap: 8px">
+          <div class="dialog-actions">
             <button class="btn btn-sm" type="button" @click="editing = null">取消</button>
             <button class="btn btn-sm btn-primary" type="button" :disabled="saving" @click="save">
               保存
             </button>
-          </span>
+          </div>
         </div>
       </template>
     </AppDialog>
@@ -450,11 +458,11 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
             <option value="month">每月</option>
           </select>
         </label>
-        <label class="check"
-          ><input v-model="settingsForm.allowSelfSelect" type="checkbox" /><span
+        <label class="check-line">
+          <input v-model="settingsForm.allowSelfSelect" type="checkbox" /><span
             >允许成员自选偏好方案</span
-          ></label
-        >
+          >
+        </label>
         <div class="grid-2">
           <label class="field">
             <span>缓存读系数</span>
@@ -487,7 +495,7 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
       <template #footer>
         <div class="row-between">
           <span />
-          <span class="row" style="gap: 8px">
+          <div class="dialog-actions">
             <button class="btn btn-sm" type="button" @click="settingsOpen = false">取消</button>
             <button
               class="btn btn-sm btn-primary"
@@ -497,7 +505,7 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
             >
               保存
             </button>
-          </span>
+          </div>
         </div>
       </template>
     </AppDialog>
@@ -515,7 +523,7 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
         </p>
         <div v-if="usageQuery.isPending.value" class="skeleton" style="height: 120px" />
         <div v-else-if="usageQuery.isError.value" class="notice notice-bad">点用量加载失败</div>
-        <div v-else class="table-wrap" style="max-height: 360px; overflow: auto">
+        <div v-else-if="usageRows.length" class="table-wrap table-scroll">
           <table class="table">
             <thead>
               <tr>
@@ -534,13 +542,94 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
                 <td class="num mono-sm">{{ fmtNum(row.billingWeightedTokens ?? 0) }}</td>
                 <td class="num mono-sm">{{ fmtNum(row.requests ?? 0) }}</td>
               </tr>
-              <tr v-if="usageRows.length === 0">
-                <td colspan="5" class="muted small">暂无点用量记录</td>
-              </tr>
             </tbody>
           </table>
         </div>
+        <EmptyState
+          v-else
+          text="暂无点用量记录"
+          hint="该成员在当前周期还没有计费请求，或周期起点尚未到达。"
+        />
       </div>
     </AppDialog>
   </div>
 </template>
+
+<style scoped>
+.ws {
+  gap: 16px;
+}
+
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
+  flex-wrap: wrap;
+}
+
+.search-input {
+  width: 200px;
+}
+
+.member-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mono-xs {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.points-table {
+  min-width: 1000px;
+}
+
+.points-table th,
+.points-table td {
+  padding-right: 6px;
+  padding-left: 6px;
+}
+
+.points-table th:first-child,
+.points-table td:first-child {
+  padding-left: 10px;
+}
+
+.points-table th:last-child,
+.points-table td:last-child {
+  padding-right: 10px;
+}
+
+.points-table td:nth-child(2),
+.points-table td:nth-child(9) {
+  white-space: nowrap;
+}
+
+.usage-cell {
+  min-width: 120px;
+}
+
+.table-actions {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.table-note {
+  margin: 10px 0 0;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 1024px) {
+  .search-input {
+    width: 100%;
+  }
+}
+</style>

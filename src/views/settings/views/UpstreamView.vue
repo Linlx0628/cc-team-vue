@@ -1,3 +1,445 @@
+<template>
+  <div class="page">
+    <header class="page-head">
+      <div>
+        <h1>上游额度</h1>
+        <p class="page-sub">
+          定时巡检上游平台与中转站的余额 / 套餐窗口，低于阈值时通过通知渠道告警。
+        </p>
+      </div>
+      <div class="card-tools">
+        <span class="badge" :class="form.enabled ? 'badge-ok' : 'badge-plain'">
+          {{ form.enabled ? `巡检中 · ${enabledCount} 个平台` : '巡检已关闭' }}
+        </span>
+        <button class="btn btn-sm" type="button" :disabled="refreshing" @click="refresh">
+          {{ refreshing ? '刷新中…' : '立即刷新' }}
+        </button>
+      </div>
+    </header>
+
+    <section v-if="configQuery.isPending.value" class="card">
+      <div class="uq-skeleton uq-skeleton-sm" />
+      <div class="uq-skeleton uq-skeleton-md" />
+      <div class="uq-skeleton uq-skeleton-lg" />
+    </section>
+
+    <section v-else-if="configQuery.isError.value" class="card">
+      <p class="notice notice-bad">配置加载失败：{{ errorText(configQuery.error.value) }}</p>
+      <div class="form-actions">
+        <button class="btn btn-sm" type="button" @click="configQuery.refetch()">重试</button>
+      </div>
+    </section>
+
+    <template v-else>
+      <p class="notice notice-warn">
+        <strong>本机控制台令牌登录未迁移。</strong>
+        依赖浏览器登录桥的 console-login 接口在 Go 服务端仍返回
+        501，相关按钮已禁用；需要控制台凭据的平台请到对应控制台手动查看，或在下方填写 API Key /
+        令牌。
+      </p>
+
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <div class="card-title">巡检与告警</div>
+            <div class="card-hint">
+              影响巡检频率、快照缓存与告警阈值；0 值有各自的含义，见字段说明。
+            </div>
+          </div>
+        </header>
+
+        <div class="form-grid two">
+          <label class="field">
+            <span>自动刷新间隔（分钟）</span>
+            <input
+              v-model.number="form.autoRefreshMinutes"
+              type="number"
+              class="input"
+              min="0"
+              max="1440"
+            />
+            <small class="uq-help">默认 5；0 表示不自动刷新。</small>
+          </label>
+          <label class="field">
+            <span>快照缓存（秒）</span>
+            <input v-model.number="form.cacheSeconds" type="number" class="input" min="0" />
+            <small class="uq-help">默认 60；0 表示每次请求都重新查询。</small>
+          </label>
+          <label class="field">
+            <span>单次查询超时（毫秒）</span>
+            <input v-model.number="form.timeoutMs" type="number" class="input" min="1000" />
+            <small class="uq-help">默认 10000。</small>
+          </label>
+          <label class="field">
+            <span>告警阈值（%）</span>
+            <input
+              v-model.number="form.alertPercent"
+              type="number"
+              class="input"
+              min="0"
+              max="100"
+            />
+            <small class="uq-help">用量达到该比例即告警；0 表示使用默认 20%。</small>
+          </label>
+          <label class="check uq-toggle">
+            <input v-model="form.enabled" type="checkbox" />
+            启用上游额度巡检
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <div class="card-title">站点</div>
+            <div class="card-hint">
+              Sub2API / NewAPI 中转站，每个站点一个配置面板（面板里按 kind=site 单独分区）。
+            </div>
+          </div>
+          <div class="card-tools">
+            <span class="badge badge-plain">{{ sites.length }} 个站点</span>
+            <button class="btn btn-ghost btn-sm" type="button" @click="addSite('sub2api')">
+              添加 Sub2API
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="addSite('newapi')">
+              添加 NewAPI
+            </button>
+          </div>
+        </header>
+
+        <div v-if="!sites.length" class="empty">
+          <div class="empty-title">还没有站点</div>
+          <p>站点型平台（Sub2API / NewAPI）只有在添加站点后才会出现在面板里。</p>
+        </div>
+
+        <div v-else class="uq-grid">
+          <article v-for="(site, index) in sites" :key="index" class="uq-panel uq-site">
+            <header class="uq-panel-head">
+              <span class="dot" :class="liveForSite(site)?.led ?? 'plain'" />
+              <div class="uq-panel-id">
+                <div class="uq-panel-title">
+                  {{ site.label || site.key || '未命名站点' }}
+                  <span class="badge badge-info">{{
+                    site.type === 'newapi' ? 'NewAPI' : 'Sub2API'
+                  }}</span>
+                </div>
+                <div class="uq-panel-sub mono">{{ site.key || '未设置 key' }}</div>
+              </div>
+              <label class="check">
+                <input v-model="site.enabled" type="checkbox" />
+                启用
+              </label>
+              <button
+                class="btn btn-danger btn-sm"
+                type="button"
+                :title="`删除站点 ${site.key}`"
+                @click="removeSite(index)"
+              >
+                删除
+              </button>
+            </header>
+
+            <div class="form-grid two uq-fields">
+              <label class="field">
+                <span>标识 key</span>
+                <input
+                  v-model="site.key"
+                  class="input input-sm mono"
+                  placeholder="唯一标识"
+                  aria-label="站点标识"
+                />
+              </label>
+              <label class="field">
+                <span>类型</span>
+                <select v-model="site.type" class="select select-sm">
+                  <option value="sub2api">Sub2API</option>
+                  <option value="newapi">NewAPI</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>显示名</span>
+                <input v-model="site.label" class="input input-sm" placeholder="留空则用 key" />
+              </label>
+              <label class="field">
+                <span>Key 来源</span>
+                <select v-model="site.keySource" class="select select-sm">
+                  <option v-for="item in KEY_SOURCES" :key="item.value" :value="item.value">
+                    {{ item.label }}
+                  </option>
+                </select>
+              </label>
+              <label v-if="site.keySource === 'inline'" class="field">
+                <span>站点令牌</span>
+                <input
+                  v-model="site.apiKey"
+                  class="input input-sm mono"
+                  placeholder="sk-...（留空=未配置）"
+                />
+              </label>
+              <label v-else-if="site.keySource === 'profile'" class="field">
+                <span>方案后缀</span>
+                <input
+                  v-model="site.profileSuffix"
+                  class="input input-sm mono"
+                  placeholder="方案名"
+                />
+              </label>
+              <label v-else-if="site.keySource === 'member'" class="field">
+                <span>成员 Key</span>
+                <input
+                  v-model="site.memberKey"
+                  class="input input-sm mono"
+                  placeholder="成员 Key"
+                />
+              </label>
+              <label class="field uq-wide">
+                <span>接入点覆盖（baseUrl）</span>
+                <input
+                  v-model="site.baseUrl"
+                  class="input input-sm mono"
+                  placeholder="https://your-site.example.com"
+                />
+                <small class="uq-help">
+                  NewAPI 站点必须填站点地址；Sub2API 留空时使用所选方案的接入点。
+                </small>
+              </label>
+            </div>
+
+            <details class="uq-more">
+              <summary>附加变量（extra）</summary>
+              <p class="uq-help">
+                NewAPI 常用 <code>userId</code>（数字用户
+                ID）、<code>quotaPerUnit</code>（额度单位换算）。
+              </p>
+              <div v-for="(row, rowIndex) in site.extra" :key="rowIndex" class="uq-extra-row">
+                <input v-model="row.k" class="input input-sm mono" placeholder="键" />
+                <input v-model="row.v" class="input input-sm mono" placeholder="值" />
+                <button
+                  class="btn btn-ghost btn-sm"
+                  type="button"
+                  title="删除该变量"
+                  @click="site.extra.splice(rowIndex, 1)"
+                >
+                  ✕
+                </button>
+              </div>
+              <button
+                class="btn btn-ghost btn-sm"
+                type="button"
+                @click="site.extra.push({ k: '', v: '' })"
+              >
+                添加变量
+              </button>
+            </details>
+
+            <div v-if="liveForSite(site)" class="uq-live">
+              <span class="dot" :class="liveForSite(site)!.led" />
+              <span class="uq-live-text">{{ liveForSite(site)!.text }}</span>
+              <span v-if="liveForSite(site)!.detail" class="uq-live-detail">
+                {{ liveForSite(site)!.detail }}
+              </span>
+              <span
+                v-if="liveForSite(site)!.error"
+                class="uq-live-error"
+                :title="liveForSite(site)!.error"
+              >
+                {{ liveForSite(site)!.error }}
+              </span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <div class="card-title">平台</div>
+            <div class="card-hint">
+              内置 {{ catalog.length }} 个平台目录；已启用 {{ enabledCount }} 个。凭据按 Key
+              来源解析。
+            </div>
+          </div>
+          <div class="card-tools">
+            <span class="badge badge-plain">{{ providers.length }} 个平台</span>
+          </div>
+        </header>
+
+        <div v-if="!hasCatalog" class="empty">
+          <div class="empty-title">平台目录为空</div>
+          <p>后端未下发 catalog。保存后重新打开本页可刷新目录。</p>
+        </div>
+
+        <div v-else class="uq-grid uq-grid-platforms">
+          <article
+            v-for="provider in providers"
+            :key="provider.id"
+            class="uq-panel uq-platform"
+            :class="{ 'is-off': !provider.enabled && !provider.manualOnly }"
+          >
+            <header class="uq-panel-head">
+              <span class="dot" :class="liveForProvider(provider)?.led ?? 'plain'" />
+              <div class="uq-panel-id">
+                <div class="uq-panel-title">{{ provider.display }}</div>
+                <div class="uq-panel-sub mono">{{ provider.id }}</div>
+              </div>
+              <label v-if="!provider.manualOnly" class="check">
+                <input v-model="provider.enabled" type="checkbox" />
+                启用
+              </label>
+              <span v-else class="badge badge-plain">仅控制台</span>
+            </header>
+
+            <div
+              v-if="
+                provider.bucket || provider.experimental || provider.siteType || provider.manualOnly
+              "
+              class="uq-tags"
+            >
+              <span v-if="provider.bucket === 'plan'" class="badge badge-info">套餐窗口</span>
+              <span v-else-if="provider.bucket === 'balance'" class="badge badge-info">余额</span>
+              <span v-if="provider.experimental" class="badge badge-plain">实验性</span>
+              <span v-if="provider.siteType" class="badge badge-info">站点型</span>
+              <span v-if="provider.manualOnly" class="badge badge-plain">无 API</span>
+            </div>
+
+            <p v-if="provider.note" class="uq-note">{{ provider.note }}</p>
+
+            <div v-if="provider.siteType" class="notice notice-accent uq-mini">
+              <span>站点型平台：额度按站点查询。</span>
+              <button
+                class="btn btn-ghost btn-sm"
+                type="button"
+                @click="addSite(provider.siteType)"
+              >
+                添加 {{ provider.display }} 站点
+              </button>
+            </div>
+
+            <template v-else-if="provider.manualOnly">
+              <div class="uq-row">
+                <button
+                  class="btn btn-sm"
+                  type="button"
+                  disabled
+                  title="本机控制台令牌登录未迁移（console-login 返回 501）"
+                >
+                  控制台登录（未迁移）
+                </button>
+                <a
+                  v-if="provider.consoleUrl"
+                  class="uq-link"
+                  :href="provider.consoleUrl"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  打开控制台 ↗
+                </a>
+              </div>
+            </template>
+
+            <template v-else>
+              <div class="uq-row">
+                <select v-model="provider.keySource" class="select select-sm uq-source">
+                  <option v-for="item in KEY_SOURCES" :key="item.value" :value="item.value">
+                    {{ item.label }}
+                  </option>
+                </select>
+                <input
+                  v-if="provider.keySource === 'inline'"
+                  v-model="provider.apiKey"
+                  class="input input-sm mono uq-cred"
+                  placeholder="API Key（留空=未配置）"
+                />
+                <input
+                  v-else-if="provider.keySource === 'profile'"
+                  v-model="provider.profileSuffix"
+                  class="input input-sm mono uq-cred"
+                  placeholder="方案后缀"
+                />
+                <input
+                  v-else-if="provider.keySource === 'member'"
+                  v-model="provider.memberKey"
+                  class="input input-sm mono uq-cred"
+                  placeholder="成员 Key"
+                />
+                <span v-else class="uq-help">按平台默认规则自动选择凭据</span>
+              </div>
+
+              <details class="uq-more">
+                <summary>高级（接入点 / 显示名 / extra）</summary>
+                <div class="uq-extra-row">
+                  <input
+                    v-model="provider.label"
+                    class="input input-sm"
+                    placeholder="显示名（留空用目录名）"
+                  />
+                  <span />
+                </div>
+                <div class="uq-extra-row">
+                  <input
+                    v-model="provider.baseUrl"
+                    class="input input-sm mono"
+                    placeholder="接入点覆盖 baseUrl（留空用默认）"
+                  />
+                  <span />
+                </div>
+                <div v-for="(row, rowIndex) in provider.extra" :key="rowIndex" class="uq-extra-row">
+                  <input v-model="row.k" class="input input-sm mono" placeholder="键" />
+                  <input v-model="row.v" class="input input-sm mono" placeholder="值" />
+                  <button
+                    class="btn btn-ghost btn-sm"
+                    type="button"
+                    title="删除该变量"
+                    @click="provider.extra.splice(rowIndex, 1)"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <button
+                  class="btn btn-ghost btn-sm"
+                  type="button"
+                  @click="provider.extra.push({ k: '', v: '' })"
+                >
+                  添加变量
+                </button>
+                <p class="uq-help">
+                  云厂商用 <code>accessKeyId</code> / <code>accessKeySecret</code>；控制台型平台用
+                  <code>sessionToken</code> / <code>consoleCookie</code>。
+                </p>
+              </details>
+            </template>
+
+            <div v-if="liveForProvider(provider)" class="uq-live">
+              <span class="dot" :class="liveForProvider(provider)!.led" />
+              <span class="uq-live-text">{{ liveForProvider(provider)!.text }}</span>
+              <span v-if="liveForProvider(provider)!.detail" class="uq-live-detail">
+                {{ liveForProvider(provider)!.detail }}
+              </span>
+              <span
+                v-if="liveForProvider(provider)!.error"
+                class="uq-live-error"
+                :title="liveForProvider(provider)!.error"
+              >
+                {{ liveForProvider(provider)!.error }}
+              </span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <p v-if="saveError" class="notice notice-bad">{{ saveError }}</p>
+
+      <div class="form-actions uq-actions">
+        <span class="uq-help uq-foot">
+          保存后 Go 服务端会立即失效快照缓存；凭据以掩码回显，未改动的掩码原样提交时会被还原。
+        </span>
+        <button class="btn btn-primary" type="button" :disabled="saving" @click="save">
+          {{ saving ? '保存中…' : '保存配置' }}
+        </button>
+      </div>
+    </template>
+  </div>
+</template>
 <script setup lang="ts">
 /**
  * 上游额度设置。
@@ -457,436 +899,42 @@ const enabledCount = computed(() => providers.filter((provider) => provider.enab
 const hasCatalog = computed(() => catalog.value.length > 0)
 </script>
 
-<template>
-  <section class="card">
-    <header class="card-head">
-      <div>
-        <p class="eyebrow">Upstream Quota</p>
-        <h2>上游额度</h2>
-        <p class="muted">定时巡检上游平台与中转站的余额 / 套餐窗口，低于阈值时通过通知渠道告警。</p>
-      </div>
-      <div class="card-tools">
-        <button class="btn btn-sm" type="button" :disabled="refreshing" @click="refresh">
-          {{ refreshing ? '刷新中…' : '立即刷新' }}
-        </button>
-        <button class="btn btn-accent btn-sm" type="button" :disabled="saving" @click="save">
-          {{ saving ? '保存中…' : '保存配置' }}
-        </button>
-      </div>
-    </header>
-
-    <div v-if="configQuery.isPending.value" class="stack-sm">
-      <div class="skeleton" style="height: 92px" />
-      <div class="skeleton" style="height: 160px" />
-      <div class="skeleton" style="height: 220px" />
-    </div>
-
-    <div v-else-if="configQuery.isError.value" class="notice notice-bad">
-      配置加载失败：{{ errorText(configQuery.error.value) }}
-      <button
-        class="btn btn-sm"
-        type="button"
-        style="margin-left: 8px"
-        @click="configQuery.refetch()"
-      >
-        重试
-      </button>
-    </div>
-
-    <template v-else>
-      <div class="notice notice-accent">
-        <strong>本机控制台令牌登录未迁移。</strong>
-        依赖浏览器登录桥的 console-login 接口在 Go 服务端仍返回
-        501，相关按钮已禁用；需要控制台凭据的平台请到对应控制台手动查看，或在下方填写 API Key /
-        令牌。
-      </div>
-
-      <div class="uq-section">
-        <div class="uq-section-head">
-          <h3>高级配置</h3>
-          <span class="small muted">影响巡检频率、缓存与告警阈值</span>
-        </div>
-        <div class="form-grid">
-          <label class="check-line uq-toggle">
-            <input v-model="form.enabled" type="checkbox" />
-            启用上游额度巡检
-          </label>
-          <label class="field">
-            <span>自动刷新间隔（分钟）</span>
-            <input
-              v-model.number="form.autoRefreshMinutes"
-              type="number"
-              class="input"
-              min="0"
-              max="1440"
-            />
-            <small class="muted">默认 5；0 表示不自动刷新。</small>
-          </label>
-          <label class="field">
-            <span>快照缓存（秒）</span>
-            <input v-model.number="form.cacheSeconds" type="number" class="input" min="0" />
-            <small class="muted">默认 60；0 表示每次请求都重新查询。</small>
-          </label>
-          <label class="field">
-            <span>单次查询超时（毫秒）</span>
-            <input v-model.number="form.timeoutMs" type="number" class="input" min="1000" />
-            <small class="muted">默认 10000。</small>
-          </label>
-          <label class="field">
-            <span>告警阈值（%）</span>
-            <input
-              v-model.number="form.alertPercent"
-              type="number"
-              class="input"
-              min="0"
-              max="100"
-            />
-            <small class="muted">用量达到该比例即告警；0 表示使用默认 20%。</small>
-          </label>
-        </div>
-      </div>
-
-      <div class="uq-section">
-        <div class="uq-section-head">
-          <h3>站点</h3>
-          <span class="small muted">
-            Sub2API / NewAPI 中转站，每个站点一张卡（面板里按 kind=site 单独分区）
-          </span>
-          <span class="badge badge-plain">{{ sites.length }}</span>
-          <span class="grow" />
-          <button class="btn btn-ghost btn-xs" type="button" @click="addSite('sub2api')">
-            + Sub2API 站点
-          </button>
-          <button class="btn btn-ghost btn-xs" type="button" @click="addSite('newapi')">
-            + NewAPI 站点
-          </button>
-        </div>
-
-        <div v-if="!sites.length" class="empty">
-          还没有站点。站点型平台（Sub2API / NewAPI）只有在添加站点后才会出现在面板里。
-        </div>
-
-        <div v-else class="uq-grid">
-          <article v-for="(site, index) in sites" :key="index" class="uq-site">
-            <header class="uq-card-head">
-              <span class="dot" :class="liveForSite(site)?.led ?? 'plain'" />
-              <div class="grow">
-                <div class="uq-title">
-                  {{ site.label || site.key || '未命名站点' }}
-                  <span class="badge badge-info">{{
-                    site.type === 'newapi' ? 'NewAPI' : 'Sub2API'
-                  }}</span>
-                </div>
-                <div class="uq-sub mono">{{ site.key || '未设置 key' }}</div>
-              </div>
-              <label class="check-line">
-                <input v-model="site.enabled" type="checkbox" />
-                启用
-              </label>
-              <button
-                class="btn btn-danger btn-xs"
-                type="button"
-                :title="`删除站点 ${site.key}`"
-                @click="removeSite(index)"
-              >
-                删除
-              </button>
-            </header>
-
-            <div class="form-grid">
-              <label class="field">
-                <span>标识 key</span>
-                <input v-model="site.key" class="input input-sm mono" placeholder="唯一标识" />
-              </label>
-              <label class="field">
-                <span>类型</span>
-                <select v-model="site.type" class="select">
-                  <option value="sub2api">Sub2API</option>
-                  <option value="newapi">NewAPI</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>显示名</span>
-                <input v-model="site.label" class="input input-sm" placeholder="留空则用 key" />
-              </label>
-              <label class="field">
-                <span>Key 来源</span>
-                <select v-model="site.keySource" class="select">
-                  <option v-for="item in KEY_SOURCES" :key="item.value" :value="item.value">
-                    {{ item.label }}
-                  </option>
-                </select>
-              </label>
-              <label v-if="site.keySource === 'inline'" class="field">
-                <span>站点令牌</span>
-                <input
-                  v-model="site.apiKey"
-                  class="input input-sm mono"
-                  placeholder="sk-...（留空=未配置）"
-                />
-              </label>
-              <label v-else-if="site.keySource === 'profile'" class="field">
-                <span>方案后缀</span>
-                <input
-                  v-model="site.profileSuffix"
-                  class="input input-sm mono"
-                  placeholder="方案名"
-                />
-              </label>
-              <label v-else-if="site.keySource === 'member'" class="field">
-                <span>成员 Key</span>
-                <input
-                  v-model="site.memberKey"
-                  class="input input-sm mono"
-                  placeholder="成员 Key"
-                />
-              </label>
-              <label class="field uq-wide">
-                <span>接入点覆盖（baseUrl）</span>
-                <input
-                  v-model="site.baseUrl"
-                  class="input input-sm mono"
-                  placeholder="https://your-site.example.com"
-                />
-                <small class="muted">
-                  NewAPI 站点必须填站点地址；Sub2API 留空时使用所选方案的接入点。
-                </small>
-              </label>
-            </div>
-
-            <details class="uq-more">
-              <summary>附加变量（extra）</summary>
-              <p class="small muted">
-                NewAPI 常用 <code>userId</code>（数字用户
-                ID）、<code>quotaPerUnit</code>（额度单位换算）。
-              </p>
-              <div v-for="(row, rowIndex) in site.extra" :key="rowIndex" class="uq-extra-row">
-                <input v-model="row.k" class="input input-sm mono" placeholder="键" />
-                <input v-model="row.v" class="input input-sm mono" placeholder="值" />
-                <button
-                  class="btn btn-ghost btn-xs"
-                  type="button"
-                  title="删除该变量"
-                  @click="site.extra.splice(rowIndex, 1)"
-                >
-                  ✕
-                </button>
-              </div>
-              <button
-                class="btn btn-ghost btn-xs"
-                type="button"
-                @click="site.extra.push({ k: '', v: '' })"
-              >
-                + 添加变量
-              </button>
-            </details>
-
-            <div v-if="liveForSite(site)" class="uq-live">
-              <span class="dot" :class="liveForSite(site)!.led" />
-              <span class="uq-live-text">{{ liveForSite(site)!.text }}</span>
-              <span v-if="liveForSite(site)!.detail" class="u-meta">{{
-                liveForSite(site)!.detail
-              }}</span>
-              <span
-                v-if="liveForSite(site)!.error"
-                class="uq-live-error"
-                :title="liveForSite(site)!.error"
-              >
-                {{ liveForSite(site)!.error }}
-              </span>
-            </div>
-          </article>
-        </div>
-      </div>
-
-      <div class="uq-section">
-        <div class="uq-section-head">
-          <h3>平台</h3>
-          <span class="small muted">
-            内置 {{ catalog.length }} 个平台目录；已启用 {{ enabledCount }} 个
-          </span>
-        </div>
-
-        <div v-if="!hasCatalog" class="empty">
-          平台目录为空（后端未下发 catalog）。保存后重新打开本页可刷新目录。
-        </div>
-
-        <div v-else class="uq-grid">
-          <article
-            v-for="provider in providers"
-            :key="provider.id"
-            class="uq-platform"
-            :class="{ 'is-off': !provider.enabled && !provider.manualOnly }"
-          >
-            <header class="uq-card-head">
-              <span class="dot" :class="liveForProvider(provider)?.led ?? 'plain'" />
-              <div class="grow" style="min-width: 0">
-                <div class="uq-title">{{ provider.display }}</div>
-                <div class="uq-sub mono">{{ provider.id }}</div>
-              </div>
-              <label v-if="!provider.manualOnly" class="check-line">
-                <input v-model="provider.enabled" type="checkbox" />
-                启用
-              </label>
-              <span v-else class="badge badge-plain">仅控制台</span>
-            </header>
-
-            <div class="uq-tags">
-              <span v-if="provider.bucket === 'plan'" class="badge badge-info">套餐窗口</span>
-              <span v-else-if="provider.bucket === 'balance'" class="badge badge-info">余额</span>
-              <span v-if="provider.experimental" class="badge badge-plain">实验性</span>
-              <span v-if="provider.siteType" class="badge badge-info">站点型</span>
-              <span v-if="provider.manualOnly" class="badge badge-plain">无 API</span>
-            </div>
-
-            <p v-if="provider.note" class="small muted uq-note">{{ provider.note }}</p>
-
-            <div v-if="provider.siteType" class="notice notice-accent uq-mini">
-              站点型平台：额度按站点查询。
-              <button
-                class="btn btn-ghost btn-xs"
-                type="button"
-                @click="addSite(provider.siteType)"
-              >
-                + 添加 {{ provider.display }} 站点
-              </button>
-            </div>
-
-            <template v-else-if="provider.manualOnly">
-              <div class="uq-row">
-                <button
-                  class="btn btn-sm"
-                  type="button"
-                  disabled
-                  title="本机控制台令牌登录未迁移（console-login 返回 501）"
-                >
-                  控制台登录（未迁移）
-                </button>
-                <a
-                  v-if="provider.consoleUrl"
-                  :href="provider.consoleUrl"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  打开控制台 ↗
-                </a>
-              </div>
-            </template>
-
-            <template v-else>
-              <div class="uq-row">
-                <select v-model="provider.keySource" class="select sm">
-                  <option v-for="item in KEY_SOURCES" :key="item.value" :value="item.value">
-                    {{ item.label }}
-                  </option>
-                </select>
-                <input
-                  v-if="provider.keySource === 'inline'"
-                  v-model="provider.apiKey"
-                  class="input input-sm mono grow"
-                  placeholder="API Key（留空=未配置）"
-                />
-                <input
-                  v-else-if="provider.keySource === 'profile'"
-                  v-model="provider.profileSuffix"
-                  class="input input-sm mono grow"
-                  placeholder="方案后缀"
-                />
-                <input
-                  v-else-if="provider.keySource === 'member'"
-                  v-model="provider.memberKey"
-                  class="input input-sm mono grow"
-                  placeholder="成员 Key"
-                />
-                <span v-else class="small muted">按平台默认规则自动选择凭据</span>
-              </div>
-
-              <details class="uq-more">
-                <summary>高级（接入点 / 显示名 / extra）</summary>
-                <div class="uq-extra-row">
-                  <input
-                    v-model="provider.label"
-                    class="input input-sm"
-                    placeholder="显示名（留空用目录名）"
-                  />
-                </div>
-                <div class="uq-extra-row">
-                  <input
-                    v-model="provider.baseUrl"
-                    class="input input-sm mono"
-                    placeholder="接入点覆盖 baseUrl（留空用默认）"
-                  />
-                </div>
-                <div v-for="(row, rowIndex) in provider.extra" :key="rowIndex" class="uq-extra-row">
-                  <input v-model="row.k" class="input input-sm mono" placeholder="键" />
-                  <input v-model="row.v" class="input input-sm mono" placeholder="值" />
-                  <button
-                    class="btn btn-ghost btn-xs"
-                    type="button"
-                    title="删除该变量"
-                    @click="provider.extra.splice(rowIndex, 1)"
-                  >
-                    ✕
-                  </button>
-                </div>
-                <button
-                  class="btn btn-ghost btn-xs"
-                  type="button"
-                  @click="provider.extra.push({ k: '', v: '' })"
-                >
-                  + 添加变量
-                </button>
-                <p class="small muted">
-                  云厂商用 <code>accessKeyId</code> / <code>accessKeySecret</code>； 控制台型平台用
-                  <code>sessionToken</code> / <code>consoleCookie</code>。
-                </p>
-              </details>
-            </template>
-
-            <div v-if="liveForProvider(provider)" class="uq-live">
-              <span class="dot" :class="liveForProvider(provider)!.led" />
-              <span class="uq-live-text">{{ liveForProvider(provider)!.text }}</span>
-              <span v-if="liveForProvider(provider)!.detail" class="u-meta">
-                {{ liveForProvider(provider)!.detail }}
-              </span>
-              <span
-                v-if="liveForProvider(provider)!.error"
-                class="uq-live-error"
-                :title="liveForProvider(provider)!.error"
-              >
-                {{ liveForProvider(provider)!.error }}
-              </span>
-            </div>
-          </article>
-        </div>
-      </div>
-
-      <p v-if="saveError" class="notice notice-bad">{{ saveError }}</p>
-      <p class="small muted uq-foot">
-        保存后 Go 服务端会立即失效快照缓存；凭据以掩码回显，未改动的掩码原样提交时会被还原。
-      </p>
-    </template>
-  </section>
-</template>
-
 <style scoped>
-.uq-section {
-  margin-top: 18px;
+.uq-skeleton {
+  border-radius: var(--radius);
+  background: linear-gradient(
+    90deg,
+    var(--surface-subtle) 25%,
+    var(--canvas) 37%,
+    var(--surface-subtle) 63%
+  );
+  background-size: 400% 100%;
+  animation: uq-shimmer 1.4s ease infinite;
 }
 
-.uq-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--border);
+.uq-skeleton + .uq-skeleton {
+  margin-top: 10px;
 }
 
-.uq-section-head h3 {
-  margin: 0;
-  font-size: 13.5px;
+.uq-skeleton-sm {
+  height: 72px;
+}
+
+.uq-skeleton-md {
+  height: 140px;
+}
+
+.uq-skeleton-lg {
+  height: 200px;
+}
+
+@keyframes uq-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
 }
 
 .uq-toggle {
@@ -894,46 +942,60 @@ const hasCatalog = computed(() => catalog.value.length > 0)
   padding-bottom: 8px;
 }
 
-.uq-grid {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+.uq-help {
+  font-size: 11.5px;
+  color: var(--dim2);
+  line-height: 1.5;
 }
 
-.uq-site,
-.uq-platform {
+.uq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 12px;
+}
+
+.uq-panel {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface-subtle);
 }
 
 .uq-platform.is-off {
   opacity: 0.72;
 }
 
-.uq-card-head {
+.uq-panel-head {
   display: flex;
   align-items: flex-start;
   gap: 8px;
 }
 
-.uq-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 13.5px;
-  font-weight: 650;
+.uq-panel-id {
+  flex: 1;
+  min-width: 0;
 }
 
-.uq-sub {
+.uq-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uq-panel-sub {
   color: var(--dim2);
-  font-size: 10.5px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .uq-tags {
@@ -943,28 +1005,45 @@ const hasCatalog = computed(() => catalog.value.length > 0)
 }
 
 .uq-note {
-  display: -webkit-box;
   margin: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  font-size: 12px;
+  color: var(--dim);
+  line-height: 1.5;
+}
+
+.uq-mini {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 11.5px;
 }
 
 .uq-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
-.uq-row a {
-  color: var(--accent);
+.uq-source {
+  flex: 0 0 104px;
+}
+
+.uq-cred {
+  flex: 1;
+  min-width: 0;
+}
+
+.uq-link {
   font-size: 12px;
-  text-decoration: none;
+  color: var(--accent-ink);
   white-space: nowrap;
 }
 
-.uq-row a:hover {
-  text-decoration: underline;
+.uq-fields {
+  gap: 8px 10px;
 }
 
 .uq-wide {
@@ -973,31 +1052,34 @@ const hasCatalog = computed(() => catalog.value.length > 0)
 
 .uq-more {
   border-top: 1px dashed var(--border);
-  padding-top: 6px;
+  padding-top: 8px;
 }
 
 .uq-more summary {
-  color: var(--dim);
-  font-size: 11.5px;
   cursor: pointer;
+  font-size: 12px;
+  color: var(--dim);
+  user-select: none;
 }
 
-.uq-more > * + * {
-  margin-top: 6px;
+.uq-more summary:hover {
+  color: var(--text);
+}
+
+.uq-more[open] summary {
+  margin-bottom: 8px;
 }
 
 .uq-extra-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr 30px;
   gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
 }
 
-.uq-mini {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 9px;
-  font-size: 11.5px;
+.uq-extra-row:last-of-type {
+  margin-bottom: 8px;
 }
 
 .uq-live {
@@ -1005,8 +1087,8 @@ const hasCatalog = computed(() => catalog.value.length > 0)
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
   font-size: 11.5px;
 }
 
@@ -1014,23 +1096,59 @@ const hasCatalog = computed(() => catalog.value.length > 0)
   font-weight: 600;
 }
 
-.uq-live-error {
-  display: -webkit-box;
-  width: 100%;
+.uq-live-detail {
+  color: var(--dim2);
+  min-width: 0;
   overflow: hidden;
-  color: var(--red);
-  font-size: 11px;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.u-meta {
-  color: var(--dim2);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+.uq-live-error {
+  flex: 1 1 100%;
+  min-width: 0;
+  color: var(--red);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uq-actions {
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .uq-foot {
-  margin: 14px 0 0;
+  max-width: 720px;
+}
+
+@media (width >= 1280px) {
+  .uq-grid-platforms {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width < 1024px) {
+  .form-grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .uq-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .uq-row {
+    flex-wrap: wrap;
+  }
+
+  .uq-source {
+    flex: 1 1 100%;
+  }
+
+  .uq-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
 </style>

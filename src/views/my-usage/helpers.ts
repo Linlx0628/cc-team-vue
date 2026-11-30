@@ -5,6 +5,8 @@
  * 也兼容旧入口 /my-usage?key=xxx 与 /usage/:vk（由路由转成 ?key=）。
  */
 
+import { fmtBJ } from '@/utils/time'
+
 export type MemberSection =
   | 'overview'
   | 'points'
@@ -99,7 +101,26 @@ export function statusTone(status?: string): string {
 export function leaderboardUnit(dimension: string): string {
   if (dimension === 'cacheRate') return '%'
   if (dimension === 'requests') return '次'
-  return 'token'
+  return 'Token'
+}
+
+/** Token 统一展示：不足 100 万用千分位，随后 M / B。 */
+export function fmtTokens(value: number | null | undefined): string {
+  const n = Number(value ?? 0)
+  if (!Number.isFinite(n)) return '—'
+  const abs = Math.abs(n)
+  if (abs >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`
+  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (abs < 10) {
+    return n.toLocaleString('en-US', { maximumFractionDigits: 1 })
+  }
+  return n.toLocaleString('en-US', { maximumFractionDigits: 0 })
+}
+
+/** 完整北京时间（到分钟），用于表格时间列。 */
+export function fmtStamp(value: string | number | Date | null | undefined): string {
+  const text = fmtBJ(value)
+  return text === '-' ? '—' : text.slice(0, 16)
 }
 
 /** 缓存命中率维度展示为百分比。 */

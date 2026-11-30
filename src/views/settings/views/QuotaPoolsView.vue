@@ -1,37 +1,56 @@
 <template>
-  <section class="card">
-    <header class="card-head">
+  <div class="page">
+    <header class="page-head">
       <div>
-        <p class="eyebrow">Quota Pools</p>
-        <h2>额度池</h2>
-        <p class="muted">每日加权 Token 上限；0 表示不限。成员可在签到中获得当日额外额度。</p>
+        <h1>额度池</h1>
+        <p class="page-sub">
+          每日加权 Token 上限；0
+          表示不限。成员可在签到中获得当日额外额度；改完限额请点对应池的「保存」。
+        </p>
       </div>
-      <button class="btn primary sm" @click="createPool">＋ 新建额度池</button>
+      <div class="card-tools">
+        <span class="badge badge-plain">{{ pools.length }} 个额度池</span>
+        <button class="btn btn-sm btn-primary" @click="createPool">＋ 新建额度池</button>
+      </div>
     </header>
 
-    <div v-for="pool in pools" :key="pool.name" class="pool-card">
-      <div class="pool-head">
-        <div>
-          <h3>{{ pool.name }}</h3>
-          <p class="muted">{{ pool.label || '—' }} · {{ pool.profiles?.length ?? 0 }} 个方案引用</p>
-        </div>
-        <div class="toolbar">
-          <button class="btn accent sm" @click="savePool(pool)">保存</button>
-          <button class="btn danger sm" @click="removePool(pool)">删除</button>
-        </div>
-      </div>
+    <p v-if="message" class="notice notice-bad">{{ message }}</p>
 
-      <div class="form-grid">
+    <section v-for="pool in pools" :key="pool.name" class="card pool-card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">
+            {{ pool.name }}
+            <span class="badge" :class="hasFiniteLimit(pool) ? 'badge-ok' : 'badge-plain'">
+              {{
+                hasFiniteLimit(pool)
+                  ? `限额 ${formatTokens(pool.dailyTokenLimit ?? 0)} / 日`
+                  : '不限量'
+              }}
+            </span>
+          </div>
+          <div class="card-hint">
+            {{ pool.label || '未设置显示名' }} · {{ pool.profiles?.length ?? 0 }} 个方案引用 ·
+            {{ poolMemberRows(pool.name).length }} 名成员
+          </div>
+        </div>
+        <div class="card-tools">
+          <button class="btn btn-sm btn-ghost" @click="removePool(pool)">删除</button>
+          <button class="btn btn-sm btn-primary" @click="savePool(pool)">保存</button>
+        </div>
+      </header>
+
+      <div class="form-grid two">
         <label class="field">
-          <span>显示名</span>
+          <span class="label">显示名</span>
           <input v-model="pool.label" class="input" placeholder="额度池名称" />
         </label>
         <label class="field">
-          <span>全池每日限额</span>
+          <span class="label">全池每日限额</span>
           <input
             v-model.number="pool.dailyTokenLimit"
             type="number"
-            class="input"
+            class="input num"
             min="0"
             step="10000"
             placeholder="0 = 不限"
@@ -39,55 +58,82 @@
         </label>
       </div>
 
-      <table class="table">
-        <thead>
-          <tr>
-            <th>成员</th>
-            <th>每日限额</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(member, index) in poolMemberRows(pool.name)" :key="member.userKey">
-            <td>
-              {{ member.username }} <span class="muted">{{ member.userKey }}</span>
-            </td>
-            <td>
-              <input
-                v-model.number="member.limit"
-                type="number"
-                class="input sm"
-                min="0"
-                step="1000"
-                placeholder="0 = 继承全池"
-                @change="setMemberLimit(pool.name, member.userKey, member.limit)"
-              />
-            </td>
-            <td>
-              <button class="btn ghost xs" @click="removeMember(pool.name, member.userKey, index)">
-                移出
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="row-inline">
-        <select v-model="addMemberUser[pool.name]" class="select sm">
-          <option value="">选择成员</option>
-          <option v-for="user in users" :key="user.key" :value="user.key">
-            {{ user.username }} · {{ user.key }}
-          </option>
-        </select>
-        <button class="btn ghost sm" @click="addMember(pool.name)">＋ 加入成员</button>
+      <div class="sub-block">
+        <div class="sub-head">
+          <div>
+            <div class="sub-title">成员限额</div>
+            <div class="card-hint">成员限额 0 表示继承全池限额；移出成员需保存后才生效。</div>
+          </div>
+          <div class="card-tools add-member">
+            <select v-model="addMemberUser[pool.name]" class="select input-sm">
+              <option value="">选择成员</option>
+              <option v-for="user in users" :key="user.key" :value="user.key">
+                {{ user.username }} · {{ user.key }}
+              </option>
+            </select>
+            <button
+              class="btn btn-sm btn-ghost"
+              :disabled="!addMemberUser[pool.name]"
+              @click="addMember(pool.name)"
+            >
+              ＋ 加入成员
+            </button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>成员</th>
+                <th class="col-limit num">每日限额</th>
+                <th class="col-actions" />
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(member, index) in poolMemberRows(pool.name)" :key="member.userKey">
+                <td class="member-cell">
+                  <span class="member-name">{{ member.username }}</span>
+                  <span class="mono-sm member-key">{{ member.userKey }}</span>
+                </td>
+                <td class="num">
+                  <input
+                    v-model.number="member.limit"
+                    type="number"
+                    class="input input-sm num"
+                    min="0"
+                    step="1000"
+                    placeholder="0 = 继承全池"
+                    @change="setMemberLimit(pool.name, member.userKey, member.limit)"
+                  />
+                </td>
+                <td class="col-actions">
+                  <div class="row-actions">
+                    <button
+                      class="btn btn-xs btn-ghost"
+                      @click="removeMember(pool.name, member.userKey, index)"
+                    >
+                      移出
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!poolMemberRows(pool.name).length">
+                <td colspan="3" class="table-empty">该池还没有成员，从上方选择成员加入。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      <div class="daily-op">
-        <div class="daily-op-head">
-          <h4>今日临时额度</h4>
-          <span class="small muted">加量按当日覆盖（不累加）；重置把当前用量记为新的起点</span>
+      <div class="sub-block ops">
+        <div class="sub-head">
+          <div>
+            <div class="sub-title">今日临时额度</div>
+            <div class="card-hint">加量按当日覆盖（不累加）；重置把当前用量记为新的起点。</div>
+          </div>
         </div>
-        <div class="row-inline">
-          <select v-model="opUser[pool.name]" class="select sm">
+        <div class="row-inline ops-row">
+          <select v-model="opUser[pool.name]" class="select input-sm op-user">
             <option value="">选择成员</option>
             <option
               v-for="member in poolMemberRows(pool.name)"
@@ -100,34 +146,44 @@
           <input
             v-model.number="opAmount[pool.name]"
             type="number"
-            class="input sm"
+            class="input input-sm op-amount num"
             min="0"
             step="1000"
             placeholder="额外 token"
           />
           <button
-            class="btn accent sm"
-            :disabled="opBusy[pool.name] || !hasFiniteLimit(pool)"
+            class="btn btn-sm btn-accent"
+            :disabled="opBusy[pool.name] || !hasFiniteLimit(pool) || !opUser[pool.name]"
             @click="applyBonus(pool)"
           >
             今日加量
           </button>
-          <button class="btn ghost sm" :disabled="opBusy[pool.name]" @click="resetToday(pool)">
+          <button
+            class="btn btn-sm btn-ghost"
+            :disabled="opBusy[pool.name] || !opUser[pool.name]"
+            @click="resetToday(pool)"
+          >
             重置今日用量
           </button>
         </div>
-        <p v-if="!hasFiniteLimit(pool)" class="small muted">
+        <p v-if="!hasFiniteLimit(pool)" class="hint-line badge-warn-hint">
           该池当前不限量，无法加量；请先保存一个大于 0 的全池每日限额。
         </p>
-        <p v-if="opFeedback[pool.name]" class="small" :class="`op-${opTone[pool.name]}`">
+        <p v-if="opFeedback[pool.name]" class="hint-line" :class="`op-${opTone[pool.name]}`">
           {{ opFeedback[pool.name] }}
         </p>
       </div>
-    </div>
+    </section>
 
-    <p v-if="pools.length === 0" class="muted">暂无额度池，点击右上角新建。</p>
-    <p v-if="message" class="notice warn">{{ message }}</p>
-  </section>
+    <section v-if="pools.length === 0" class="card">
+      <div class="empty">
+        暂无额度池。额度池用于给一组方案设置共享的每日 Token 上限。
+        <div class="empty-actions">
+          <button class="btn btn-sm btn-primary" @click="createPool">＋ 新建额度池</button>
+        </div>
+      </div>
+    </section>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -318,70 +374,135 @@ async function resetToday(pool: SettingsQuotaPool): Promise<void> {
 
 <style scoped>
 .pool-card {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px;
-  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sub-block {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: var(--surface-subtle);
-}
-.pool-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-.pool-head h3 {
-  margin: 0 0 2px;
-  font-size: 15px;
-}
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.card-head h2 {
-  margin: 2px 0 4px;
-  font-size: 22px;
-}
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.row-inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.daily-op {
+  padding-top: 12px;
   border-top: 1px dashed var(--border);
-  padding-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
-.daily-op-head {
+
+.sub-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sub-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  margin-bottom: 2px;
+}
+
+.add-member .select {
+  width: 220px;
+}
+
+.table-wrap .table {
+  table-layout: fixed;
+}
+
+.table .input,
+.table .select {
+  width: 100%;
+}
+
+.member-cell {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  min-width: 0;
+}
+
+.member-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-key {
+  color: var(--dim2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col-limit {
+  width: 150px;
+}
+
+.col-actions {
+  width: 76px;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.row-inline {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
-.daily-op-head h4 {
+
+.ops-row .op-user {
+  width: 220px;
+}
+
+.ops-row .op-amount {
+  width: 140px;
+}
+
+.hint-line {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
+  color: var(--dim2);
 }
+
+.badge-warn-hint {
+  color: var(--yellow);
+}
+
 .op-ok {
-  color: var(--green);
+  color: var(--accent);
 }
+
 .op-warn {
   color: var(--yellow);
 }
+
 .op-bad {
   color: var(--red);
+}
+
+.empty-actions {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+}
+
+@media (width < 1024px) {
+  .form-grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .add-member .select,
+  .ops-row .op-user {
+    width: 100%;
+  }
 }
 </style>

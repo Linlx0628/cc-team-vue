@@ -3,60 +3,68 @@
     <article class="card">
       <header class="card-head">
         <div>
-          <h2>我的代码评审</h2>
-          <p class="muted">评审由管理员配置的仓库自动触发，也可在管理后台手动发起</p>
+          <h2 class="card-title">评审记录</h2>
+          <p class="card-hint">评审由管理员配置的仓库自动触发，也可在管理后台手动发起</p>
         </div>
-        <span v-if="data?.pending" class="badge warn">待处理 {{ data.pending }}</span>
+        <span v-if="data?.pending" class="badge badge-warn">待处理 {{ data.pending }}</span>
       </header>
 
-      <p v-if="data?.emailGate" class="notice accent">
+      <p v-if="data?.emailGate" class="notice notice-accent">
         需要先在「通知」页填写邮箱后才能接收代码评审通知。
         <RouterLink class="link" to="/my-usage/notify">去填写 →</RouterLink>
       </p>
-      <p v-if="query.isError.value" class="notice bad">
+      <p v-if="query.isError.value" class="notice notice-bad">
         {{ (query.error.value as Error)?.message }}
       </p>
 
-      <table class="table">
-        <thead>
-          <tr>
-            <th>时间</th>
-            <th>仓库</th>
-            <th>分支</th>
-            <th>状态</th>
-            <th>意见</th>
-            <th>已解决</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="run in runs" :key="run.id">
-            <td class="mono">{{ run.createdAt ? bjClock(run.createdAt) : '—' }}</td>
-            <td>{{ run.repoName ?? run.repo ?? '—' }}</td>
-            <td class="mono">{{ run.branch ?? '—' }}</td>
-            <td>
-              <span class="badge" :class="statusTone(run.status)">{{
-                run.statusLabel ?? run.status
-              }}</span>
-            </td>
-            <td>{{ run.commentsCount ?? run.comments ?? 0 }}</td>
-            <td>
-              <span class="badge" :class="run.resolved ? 'ok' : 'plain'">{{
-                run.resolved ? '已解决' : '未解决'
-              }}</span>
-            </td>
-            <td>
-              <button class="btn ghost xs" @click="openRun(run)">查看意见</button>
-              <button class="btn ghost xs" :disabled="resolvingRun" @click="toggleRunResolved(run)">
-                {{ run.resolved ? '撤销已解决' : '标记已解决' }}
-              </button>
-            </td>
-          </tr>
-          <tr v-if="runs.length === 0">
-            <td colspan="7" class="muted">暂无评审记录</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-wrap table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>仓库</th>
+              <th>分支</th>
+              <th>状态</th>
+              <th class="num">意见</th>
+              <th>已解决</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="run in runs" :key="run.id">
+              <td class="mono">{{ fmtStamp(run.createdAt) }}</td>
+              <td>{{ run.repoName ?? run.repo ?? '—' }}</td>
+              <td class="mono">{{ run.branch ?? '—' }}</td>
+              <td>
+                <span class="badge" :class="`badge-${statusTone(run.status)}`">{{
+                  run.statusLabel ?? run.status
+                }}</span>
+              </td>
+              <td class="num">{{ run.commentsCount ?? run.comments ?? 0 }}</td>
+              <td>
+                <span class="badge" :class="run.resolved ? 'badge-ok' : 'badge-plain'">{{
+                  run.resolved ? '已解决' : '未解决'
+                }}</span>
+              </td>
+              <td>
+                <div class="row-actions">
+                  <button class="btn btn-ghost btn-xs" @click="openRun(run)">查看意见</button>
+                  <button
+                    class="btn btn-ghost btn-xs"
+                    :disabled="resolvingRun"
+                    @click="toggleRunResolved(run)"
+                  >
+                    {{ run.resolved ? '撤销已解决' : '标记已解决' }}
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="runs.length === 0">
+              <td colspan="7" class="table-empty">暂无评审记录</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </article>
 
     <AppDialog
@@ -80,8 +88,8 @@
       <template #tools>
         <button
           v-if="currentRun"
-          class="btn sm"
-          :class="currentRun.resolved ? 'ghost' : 'primary'"
+          class="btn btn-sm"
+          :class="currentRun.resolved ? 'btn-ghost' : 'btn-primary'"
           :disabled="resolvingRun"
           @click="toggleRunResolved(currentRun)"
         >
@@ -107,8 +115,8 @@
                 ></template
               >
             </span>
-            <span v-if="comment.dismissed" class="badge plain">已标记不用处理</span>
-            <span v-else class="badge info">待处理</span>
+            <span v-if="comment.dismissed" class="badge badge-plain">已标记不用处理</span>
+            <span v-else class="badge badge-info">待处理</span>
           </div>
           <p class="comment-body">{{ comment.content ?? comment.message ?? '' }}</p>
           <pre v-if="comment.existingCode" class="code-snippet">{{ comment.existingCode }}</pre>
@@ -122,14 +130,14 @@
           <div class="comment-actions">
             <button
               v-if="!comment.dismissed"
-              class="btn ghost xs"
+              class="btn btn-ghost btn-xs"
               @click="openDismissDialog(comment)"
             >
               不用处理
             </button>
             <button
               v-else
-              class="btn ghost xs"
+              class="btn btn-ghost btn-xs"
               :disabled="busyComment"
               @click="restoreComment(comment)"
             >
@@ -158,11 +166,13 @@
           placeholder="例如：该写法是项目既有风格，按团队约定无需修改。"
         />
       </label>
-      <p v-if="dismissMessage" class="notice bad">{{ dismissMessage }}</p>
+      <p v-if="dismissMessage" class="notice notice-bad">{{ dismissMessage }}</p>
       <template #footer>
-        <button class="btn ghost sm" type="button" @click="dismissOpen = false">取消</button>
+        <button class="btn btn-ghost btn-sm" type="button" @click="dismissOpen = false">
+          取消
+        </button>
         <button
-          class="btn primary sm"
+          class="btn btn-primary btn-sm"
           type="button"
           :disabled="!dismissReason.trim() || busyComment"
           @click="submitDismiss"
@@ -186,7 +196,7 @@ import {
   markMyReviewSeen,
   resolveMyReview,
 } from '@/api/endpoints'
-import { bjClock } from '@/utils/time'
+import { fmtStamp } from '../helpers'
 import AppDialog from '@/components/ui/AppDialog.vue'
 import { statusTone } from '../helpers'
 
@@ -342,5 +352,13 @@ async function restoreComment(comment: MyReviewComment): Promise<void> {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.table-wrap.table-scroll {
+  margin-bottom: 4px;
 }
 </style>

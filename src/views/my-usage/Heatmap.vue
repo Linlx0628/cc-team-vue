@@ -2,12 +2,12 @@
   <div class="heatmap">
     <div class="heatmap-months" aria-hidden="true">
       <span
-        v-for="(label, index) in monthLabels"
+        v-for="(month, index) in monthSpans"
         :key="index"
         class="heatmap-month"
-        :class="{ spacer: !label }"
+        :style="{ width: `${month.span * 14 - 3}px` }"
       >
-        {{ label }}
+        {{ month.span >= 2 ? month.label : '' }}
       </span>
     </div>
     <div class="heatmap-body">
@@ -36,7 +36,7 @@
     <div class="heatmap-foot">
       <span class="muted">
         近 371 天 · 活跃 {{ summary.activeDays }} 天 · 最长连续 {{ summary.longestStreak }} 天 ·
-        今日 {{ fmtCompact(todayTotal) }} token
+        今日 {{ fmtTokens(todayTotal) }} Token
       </span>
       <span class="heat-legend">
         少
@@ -49,8 +49,8 @@
         多
       </span>
     </div>
-    <p v-if="summary.maxDay" class="muted">
-      峰值 {{ summary.maxDay.date }}：{{ fmtCompact(summary.maxDay.total) }} token
+    <p v-if="summary.maxDay" class="card-hint">
+      峰值 {{ summary.maxDay.date }}：{{ fmtTokens(summary.maxDay.total) }} Token
       <span v-if="heatmap.summary && heatmap.summary.longestStreak === 0" class="heatmap-note">
         （后端未返回连续天数，当前由前端按活跃日推算）
       </span>
@@ -62,10 +62,10 @@
 import { computed } from 'vue'
 
 import type { HeatmapData } from '@/api/types'
-import { fmtCompact } from '@/utils/format'
+
 import { addDays, todayBJ } from '@/utils/time'
 
-import { HEAT_TONES, heatThresholds, heatTone } from './helpers'
+import { HEAT_TONES, fmtTokens, heatThresholds, heatTone } from './helpers'
 
 interface Cell {
   date: string
@@ -140,21 +140,22 @@ function fillWeek(days: Cell[]): Cell[] {
   return filled
 }
 
-/** 每周列上方的月份标签：该列包含某月第一天时显示月份。 */
-const monthLabels = computed(() => {
-  const labels: string[] = []
+/** 月份标签按周合并，span 用于让标签与下方周列对齐。 */
+const monthSpans = computed(() => {
+  const groups: { label: string; span: number }[] = []
   let lastMonth = ''
   for (const week of weeks.value) {
     const firstDated = week.find((cell) => cell.date)
     const month = firstDated?.date.slice(0, 7) ?? ''
-    if (month && month !== lastMonth) {
-      labels.push(`${Number(month.slice(5, 7))}月`)
+    if (!month) continue
+    if (month !== lastMonth) {
+      groups.push({ label: `${Number(month.slice(5, 7))}月`, span: 1 })
       lastMonth = month
     } else {
-      labels.push('')
+      groups[groups.length - 1].span += 1
     }
   }
-  return labels
+  return groups
 })
 
 const summary = computed(() => {
@@ -184,8 +185,8 @@ const summary = computed(() => {
 const todayTotal = computed(() => byDate.value.get(today)?.total ?? 0)
 
 function cellTitle(cell: Cell): string {
-  const parts = [`${cell.date}`, `${fmtCompact(cell.total)} token`, `${cell.requests} 次请求`]
-  if (cell.weighted !== undefined) parts.push(`计权 ${fmtCompact(cell.weighted)}`)
+  const parts = [`${cell.date}`, `${fmtTokens(cell.total)} Token`, `${cell.requests} 次请求`]
+  if (cell.weighted !== undefined) parts.push(`计权 ${fmtTokens(cell.weighted)}`)
   return parts.join(' · ')
 }
 </script>
@@ -205,15 +206,12 @@ function cellTitle(cell: Cell): string {
   min-width: max-content;
 }
 .heatmap-month {
-  width: 11px;
+  flex: none;
   font-size: 10px;
+  line-height: 12px;
   color: var(--dim2);
   white-space: nowrap;
   overflow: visible;
-  text-overflow: clip;
-}
-.heatmap-month.spacer {
-  width: 11px;
 }
 .heatmap-body {
   display: flex;
@@ -245,6 +243,7 @@ function cellTitle(cell: Cell): string {
 .heatmap-cell {
   width: 11px;
   height: 11px;
+  flex: none;
   border-radius: 2px;
   background: #e9e9e3;
   display: inline-block;

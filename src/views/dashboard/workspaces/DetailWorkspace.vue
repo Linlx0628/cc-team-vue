@@ -7,6 +7,7 @@ import type { StatsPayload } from '@/api/types'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
 import AppDialog from '@/components/ui/AppDialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import MetricCard from '@/components/ui/MetricCard.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import { fmtCompact, fmtNum } from '@/utils/format'
 import { HALF_HOUR_LABELS } from '@/utils/time'
@@ -29,6 +30,11 @@ const sorted = computed(() => {
 const pageRows = computed(() =>
   sorted.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
 )
+
+const totalRequests = computed(() => rows.value.reduce((sum, row) => sum + row.usage.requests, 0))
+const totalTokenCount = computed(() => rows.value.reduce((sum, row) => sum + row.total, 0))
+const userCount = computed(() => new Set(rows.value.map((row) => row.userKey)).size)
+const dayCount = computed(() => new Set(rows.value.map((row) => row.date)).size)
 
 const selected = ref<{ userKey: string; date: string } | null>(null)
 const drillOpen = computed({
@@ -58,7 +64,7 @@ const drillChart = computed(() => {
         {
           label: '请求数',
           data: HALF_HOUR_LABELS.map((label) => hours[label]?.requests ?? 0),
-          backgroundColor: 'rgba(47,110,80,.35)',
+          backgroundColor: 'rgba(30,92,67,.25)',
           borderColor: '#2f6e50',
           borderWidth: 1,
           borderRadius: 2,
@@ -112,25 +118,33 @@ function onPage(next: number): void {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack ws">
+    <section class="metrics">
+      <MetricCard label="明细记录" :value="fmtNum(rows.length)" sub="日期 × 用户" />
+      <MetricCard label="覆盖用户" :value="fmtNum(userCount)" sub="当前筛选口径" />
+      <MetricCard label="覆盖天数" :value="fmtNum(dayCount)" sub="有请求的日期数" />
+      <MetricCard label="总请求" :value="fmtNum(totalRequests)" sub="所选时间范围" />
+      <MetricCard label="总 Token" :value="fmtCompact(totalTokenCount)" sub="输入 + 输出 + 缓存" />
+    </section>
+
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>明细记录</h2>
-          <p class="card-sub">
+          <h2 class="card-title">明细记录</h2>
+          <p class="card-hint">
             按「日期 · 用户」汇总，点击行可下钻查看当日半小时分布（保留近 7 天小时数据）
           </p>
         </div>
-        <div class="row" style="gap: 8px">
-          <select v-model="sort" class="select">
+        <div class="card-tools">
+          <select v-model="sort" class="select" aria-label="明细排序">
             <option value="time">按时间</option>
             <option value="total">按用量</option>
           </select>
-          <span class="badge plain">{{ rows.length }} 条</span>
+          <span class="badge badge-plain">{{ rows.length }} 条</span>
         </div>
       </header>
 
-      <div class="table-wrap">
+      <div v-if="pageRows.length" class="table-wrap">
         <table class="table">
           <thead>
             <tr>
@@ -152,22 +166,26 @@ function onPage(next: number): void {
               class="clickable"
               @click="openDrill(row)"
             >
-              <td class="mono-sm">{{ row.date }}</td>
+              <td class="mono-sm nowrap">{{ row.date }}</td>
               <td>{{ row.user }}</td>
               <td class="num mono-sm">{{ fmtNum(row.usage.requests) }}</td>
               <td class="num mono-sm">{{ fmtCompact(row.usage.inputTokens) }}</td>
               <td class="num mono-sm">{{ fmtCompact(row.usage.outputTokens) }}</td>
               <td class="num mono-sm">{{ fmtCompact(row.usage.cacheCreationTokens ?? 0) }}</td>
               <td class="num mono-sm">{{ fmtCompact(row.usage.cacheReadTokens ?? 0) }}</td>
-              <td class="num mono-sm">{{ fmtCompact(row.total) }}</td>
-              <td class="small"><span class="link">下钻</span></td>
-            </tr>
-            <tr v-if="pageRows.length === 0">
-              <td colspan="9" class="muted small">当前筛选暂无明细记录</td>
+              <td class="num mono-sm">
+                <strong>{{ fmtCompact(row.total) }}</strong>
+              </td>
+              <td class="small nowrap"><span class="link">下钻</span></td>
             </tr>
           </tbody>
         </table>
       </div>
+      <EmptyState
+        v-else
+        text="当前筛选暂无明细记录"
+        hint="放宽开始 / 结束日期，或清除用户筛选后重试。"
+      />
       <Pagination :page="page" :page-size="PAGE_SIZE" :total="rows.length" @change="onPage" />
     </section>
 
@@ -178,40 +196,42 @@ function onPage(next: number): void {
       @close="selected = null"
     >
       <div class="stack">
-        <div v-if="hoursQuery.isPending.value" class="skeleton" style="height: 240px" />
-        <div v-else-if="hoursQuery.isError.value" class="notice bad">小时数据加载失败</div>
+        <div v-if="hoursQuery.isPending.value" class="skeleton" style="height: 320px" />
+        <div v-else-if="hoursQuery.isError.value" class="notice notice-bad">
+          小时数据加载失败，请稍后重试。
+        </div>
         <template v-else>
           <ChartCanvas
             type="bar"
             :data="drillChart.data"
             :options="drillChart.options"
-            height="tall"
+            height="320px"
             aria-label="当日半小时用量"
           />
           <div class="grid-2">
-            <div>
-              <h3 class="small">按模型（Top 8）</h3>
-              <ul class="list compact-list">
-                <li v-for="model in drillModels.slice(0, 8)" :key="model.model" class="row-between">
+            <section class="drill-block">
+              <h3 class="drill-title">按模型（Top 8）</h3>
+              <ul v-if="drillModels.length" class="compact-list">
+                <li v-for="model in drillModels.slice(0, 8)" :key="model.model">
                   <span class="mono-sm">{{ model.model }}</span>
-                  <span class="mono-sm muted"
-                    >{{ fmtNum(model.requests) }} 请求 ·
-                    {{ fmtCompact(model.inputTokens + model.outputTokens) }}</span
-                  >
+                  <span class="mono-sm muted">
+                    {{ fmtNum(model.requests) }} 请求 ·
+                    {{ fmtCompact(model.inputTokens + model.outputTokens) }}
+                  </span>
                 </li>
               </ul>
-              <EmptyState v-if="drillModels.length === 0" text="当日无模型数据" />
-            </div>
-            <div>
-              <h3 class="small">按方案</h3>
-              <ul class="list compact-list">
-                <li v-for="profile in drillProfiles" :key="profile.name" class="row-between">
+              <EmptyState v-else text="当日无模型数据" hint="该用户当日可能只有缓存或后台请求。" />
+            </section>
+            <section class="drill-block">
+              <h3 class="drill-title">按方案</h3>
+              <ul v-if="drillProfiles.length" class="compact-list">
+                <li v-for="profile in drillProfiles" :key="profile.name">
                   <span>{{ profile.name }}</span>
                   <span class="mono-sm muted">{{ fmtNum(profile.requests) }} 请求</span>
                 </li>
               </ul>
-              <EmptyState v-if="drillProfiles.length === 0" text="当日无方案数据" />
-            </div>
+              <EmptyState v-else text="当日无方案数据" hint="该用户当日没有可归因到方案的请求。" />
+            </section>
           </div>
           <p v-if="hoursQuery.data.value?.retentionStart" class="small muted">
             小时数据保留自 {{ hoursQuery.data.value.retentionStart }} 起。
@@ -221,3 +241,64 @@ function onPage(next: number): void {
     </AppDialog>
   </div>
 </template>
+
+<style scoped>
+.ws {
+  gap: 16px;
+}
+
+.card-tools .select {
+  flex: 0 0 150px;
+  width: 150px;
+}
+
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
+  flex-wrap: wrap;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover td {
+  background: var(--surface-subtle);
+}
+
+.drill-block {
+  min-width: 0;
+}
+
+.drill-title {
+  margin: 0 0 6px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compact-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 12.5px;
+}
+
+.compact-list li:last-child {
+  border-bottom: 0;
+}
+</style>

@@ -1,152 +1,249 @@
 <template>
-  <section class="card">
-    <header class="card-head">
+  <div class="page">
+    <header class="page-head">
       <div>
-        <p class="eyebrow">Data</p>
-        <h2>数据管理</h2>
-        <p class="muted">导入导出、统计清理与危险操作；所有写操作需要管理员身份。</p>
+        <h1>数据管理</h1>
+        <p class="page-sub">导入导出、统计清理与危险操作；所有写操作需要管理员身份。</p>
       </div>
-      <a class="btn ghost sm" :href="exportDataUrl()" target="_blank" rel="noreferrer"
-        >导出全部数据</a
-      >
+      <div class="card-tools">
+        <a class="btn btn-sm" :href="exportDataUrl()" target="_blank" rel="noreferrer">
+          导出全部数据
+        </a>
+      </div>
     </header>
 
-    <div class="bullet">
-      <h3>数据导入</h3>
-      <textarea
-        v-model="importText"
-        class="textarea"
-        rows="6"
-        placeholder="粘贴导出的 JSON 数据"
-        @input="resetPreview"
-      />
-      <div class="toolbar">
-        <button class="btn ghost sm" @click="preview">预览导入</button>
-        <select v-model="mode" class="select sm">
-          <option value="merge">合并</option>
-          <option value="replace">覆盖</option>
-        </select>
-        <input
-          v-if="mode === 'replace'"
-          v-model="password"
-          type="password"
-          class="input sm"
-          placeholder="确认口令"
-        />
-        <button class="btn accent sm" :disabled="!canApply" @click="apply">应用导入</button>
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">数据导入</div>
+          <div class="card-hint">
+            先预览校验 JSON 与来源方案映射，再选择合并或覆盖应用；覆盖模式需要管理口令。
+          </div>
+        </div>
+      </header>
+
+      <div class="form-grid two">
+        <label class="field import-field">
+          <span>导入数据（JSON）</span>
+          <textarea
+            v-model="importText"
+            class="textarea import-textarea"
+            rows="6"
+            placeholder="粘贴导出的 JSON 数据"
+            @input="resetPreview"
+          />
+        </label>
+        <label class="field">
+          <span>导入方式</span>
+          <select v-model="mode" class="select">
+            <option value="merge">合并（保留现有数据）</option>
+            <option value="replace">覆盖（替换同名对象）</option>
+          </select>
+        </label>
+        <label v-if="mode === 'replace'" class="field">
+          <span>确认口令</span>
+          <input
+            v-model="password"
+            type="password"
+            class="input"
+            placeholder="输入管理口令"
+            autocomplete="off"
+          />
+        </label>
       </div>
-      <div v-if="previewResult" class="notice">
-        <p>数据指纹：{{ sourceHash }}</p>
-        <p v-for="(value, key) in previewResult.summary" :key="key">
-          {{ key }}：{{ JSON.stringify(value) }}
-        </p>
-        <p v-for="warning in previewResult.warnings" :key="warning" class="warn-text">
+
+      <div class="form-actions">
+        <button class="btn btn-sm" type="button" @click="preview">预览导入</button>
+        <button class="btn btn-primary" type="button" :disabled="!canApply" @click="apply">
+          应用导入
+        </button>
+      </div>
+
+      <div v-if="previewResult" class="preview">
+        <div class="preview-head">
+          <span class="card-title">预览结果</span>
+          <span class="mono-sm preview-hash">指纹 {{ sourceHash }}</span>
+        </div>
+        <div class="preview-grid">
+          <div v-for="(value, key) in previewResult.summary" :key="key" class="preview-item">
+            <span class="preview-key">{{ key }}</span>
+            <span class="preview-value">{{ displayValue(value) }}</span>
+          </div>
+        </div>
+        <p v-for="warning in previewResult.warnings" :key="warning" class="preview-warn">
           ⚠ {{ warning }}
         </p>
       </div>
+
       <div v-if="mappingRows.length" class="mapping">
-        <h4>来源方案 → 目标方案</h4>
-        <p class="small muted">
+        <div class="mapping-head">
+          <span class="card-title">来源方案 → 目标方案</span>
+          <span class="card-hint">{{ mappingRows.length }} 个来源待映射</span>
+        </div>
+        <p class="card-hint">
           导入的用量按来源方案归属到目标方案；未自动匹配的来源必须手动选择，或选择「跳过」不导入。
         </p>
-        <table class="table">
+        <div class="table-wrap">
+          <table class="table mapping-table">
+            <thead>
+              <tr>
+                <th>来源方案</th>
+                <th class="map-target">目标方案</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in mappingRows" :key="row.source">
+                <td class="mono-sm">{{ row.source }}</td>
+                <td class="map-target">
+                  <select v-model="row.target" class="select select-sm map-cell">
+                    <option value="">请选择目标方案</option>
+                    <option
+                      v-for="profile in targetProfiles"
+                      :key="profile.suffix"
+                      :value="profile.suffix"
+                    >
+                      {{ profile.name }} /{{ profile.suffix }}
+                    </option>
+                    <option value="skip">跳过（不导入该来源）</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="mappingError" class="preview-warn">⚠ {{ mappingError }}</p>
+        <p v-else-if="mappingWarning" class="preview-warn">⚠ {{ mappingWarning }}</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">统计清理</div>
+          <div class="card-hint">按用户或模型删除历史统计，操作不可撤销。</div>
+        </div>
+        <div class="card-tools">
+          <span class="badge badge-plain">{{ cleanupItems.length }} 项</span>
+        </div>
+      </header>
+
+      <div class="table-wrap">
+        <table class="table cleanup-table">
           <thead>
             <tr>
-              <th>来源方案</th>
-              <th>目标方案</th>
+              <th>用户 / 模型</th>
+              <th class="num clean-rows">行数</th>
+              <th class="num clean-tokens">Token</th>
+              <th class="clean-time">最早</th>
+              <th class="clean-time">最新</th>
+              <th class="clean-actions">操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in mappingRows" :key="row.source">
-              <td>{{ row.source }}</td>
-              <td>
-                <select v-model="row.target" class="select sm">
-                  <option value="">请选择目标方案</option>
-                  <option
-                    v-for="profile in targetProfiles"
-                    :key="profile.suffix"
-                    :value="profile.suffix"
+            <tr v-for="item in cleanupItems" :key="`${item.user ?? ''}-${item.model ?? ''}`">
+              <td>{{ item.user_name ?? item.user ?? item.model ?? '—' }}</td>
+              <td class="num">{{ item.rows ?? '—' }}</td>
+              <td class="num">{{ item.tokens !== undefined ? item.tokens : '—' }}</td>
+              <td class="clean-time nowrap">{{ item.oldest ? fmtBJ(item.oldest) : '—' }}</td>
+              <td class="clean-time nowrap">{{ item.newest ? fmtBJ(item.newest) : '—' }}</td>
+              <td class="clean-actions">
+                <div class="row-actions">
+                  <button
+                    v-if="item.user"
+                    class="btn btn-danger btn-sm"
+                    type="button"
+                    @click="removeUser(item.user)"
                   >
-                    {{ profile.name }} /{{ profile.suffix }}
-                  </option>
-                  <option value="skip">跳过（不导入该来源）</option>
-                </select>
+                    删除用户统计
+                  </button>
+                  <button
+                    v-else-if="item.model"
+                    class="btn btn-danger btn-sm"
+                    type="button"
+                    @click="removeModel(item.model)"
+                  >
+                    删除模型统计
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="cleanupQuery.isPending.value">
+              <td colspan="6" class="table-empty">正在加载统计明细…</td>
+            </tr>
+            <tr v-else-if="cleanupQuery.isError.value">
+              <td colspan="6" class="table-empty">
+                统计明细加载失败，请稍后重试或执行一次新请求后刷新。
+              </td>
+            </tr>
+            <tr v-else-if="cleanupItems.length === 0">
+              <td colspan="6" class="table-empty">
+                暂无待清理数据。统计随请求产生，导入数据后可在本表按用户或模型删除历史统计。
               </td>
             </tr>
           </tbody>
         </table>
-        <p v-if="mappingError" class="warn-text">⚠ {{ mappingError }}</p>
-        <p v-else-if="mappingWarning" class="warn-text">⚠ {{ mappingWarning }}</p>
       </div>
-    </div>
+    </section>
 
-    <div class="bullet">
-      <h3>统计清理</h3>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>用户 / 模型</th>
-            <th>行数</th>
-            <th>最早</th>
-            <th>最新</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in cleanupItems" :key="`${item.user ?? ''}-${item.model ?? ''}`">
-            <td>{{ item.user_name ?? item.user ?? item.model ?? '—' }}</td>
-            <td>{{ item.rows ?? '—' }}</td>
-            <td>{{ item.tokens !== undefined ? item.tokens + ' token' : (item.oldest ?? '—') }}</td>
-            <td>{{ item.newest ?? '—' }}</td>
-            <td>
-              <button v-if="item.user" class="btn danger xs" @click="removeUser(item.user)">
-                删除用户统计
-              </button>
-              <button v-else-if="item.model" class="btn danger xs" @click="removeModel(item.model)">
-                删除模型统计
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-if="cleanupItems.length === 0" class="muted">暂无待清理数据。</p>
-    </div>
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">缓存与限流</div>
+          <div class="card-hint">
+            清理后对应状态立即失效：会话粘滞、限流计数、图片桥缓存、熔断器。
+          </div>
+        </div>
+      </header>
 
-    <div class="bullet">
-      <h3>缓存与限流</h3>
-      <div class="toolbar">
-        <button class="btn ghost sm" @click="run('sticky')">清理会话粘滞</button>
-        <button class="btn ghost sm" @click="run('rate')">清理限流计数</button>
-        <button class="btn ghost sm" @click="run('image')">清理图片桥缓存</button>
-        <button class="btn ghost sm" @click="run('breaker')">重置熔断器</button>
+      <div class="form-actions">
+        <button class="btn btn-ghost btn-sm" type="button" @click="run('sticky')">
+          清理会话粘滞
+        </button>
+        <button class="btn btn-ghost btn-sm" type="button" @click="run('rate')">
+          清理限流计数
+        </button>
+        <button class="btn btn-ghost btn-sm" type="button" @click="run('image')">
+          清理图片桥缓存
+        </button>
+        <button class="btn btn-ghost btn-sm" type="button" @click="run('breaker')">
+          重置熔断器
+        </button>
       </div>
-    </div>
+    </section>
 
-    <div class="bullet danger-zone">
-      <h3>清空数据</h3>
-      <p class="muted">
-        会删除全部请求与用量统计，并清空所有方案、成员、额度池、调度与评审等业务配置；只保留服务、数据库、登录口令等基础设施设置。操作前会自动备份，但页面内无法撤销。
-      </p>
-      <div class="row-inline">
+    <section class="card danger-card">
+      <header class="card-head">
+        <div>
+          <div class="card-title danger-title">清空数据</div>
+          <div class="card-hint">
+            删除全部请求与用量统计，并清空所有方案、成员、额度池、调度与评审等业务配置；只保留服务、数据库、登录口令等基础设施设置。
+          </div>
+        </div>
+      </header>
+
+      <p class="danger-note">操作前会自动备份（backupState: data-clear），但页面内无法撤销。</p>
+
+      <div class="form-actions">
         <input
           v-model="clearPassword"
           type="password"
-          class="input sm"
+          class="input danger-password"
           placeholder="输入管理口令确认"
+          autocomplete="off"
         />
-        <button class="btn danger sm" :disabled="clearing" @click="clearAll">
+        <button class="btn btn-danger" type="button" :disabled="clearing" @click="clearAll">
           {{ clearing ? '清空中…' : '清空数据' }}
         </button>
       </div>
-      <p class="small muted">服务端会在清空前写入一次备份（backupState: data-clear）。</p>
-    </div>
+    </section>
 
-    <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
-  </section>
+    <p v-if="message" class="notice" :class="noticeClass">{{ message }}</p>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { fmtBJ } from '@/utils/time'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import {
@@ -176,6 +273,21 @@ const previewResult = ref<DataImportPreview | null>(null)
 const importData = ref<unknown>(null)
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
+const noticeClass = computed(() =>
+  messageTone.value === 'bad'
+    ? 'notice-bad'
+    : messageTone.value === 'warn'
+      ? 'notice-warn'
+      : 'notice-accent',
+)
+function displayValue(value: unknown): string {
+  if (value === null || value === undefined) return '—'
+  if (typeof value === 'object') {
+    const text = JSON.stringify(value)
+    return text.length > 80 ? `${text.slice(0, 80)}…` : text
+  }
+  return String(value)
+}
 const mappingRows = ref<{ source: string; target: string }[]>([])
 
 /** 目标方案列表（与设置页共用同一份 ['settings'] 缓存）。 */
@@ -221,22 +333,7 @@ const canApply = computed(
 )
 
 const cleanupQuery = useQuery({ queryKey: ['stats-cleanup'], queryFn: getStatsCleanup })
-const cleanupItems = ref<
-  {
-    user?: string
-    user_name?: string
-    model?: string
-    rows?: number
-    tokens?: number
-    oldest?: string
-    newest?: string
-  }[]
->([])
-void cleanupQuery
-import { watchEffect } from 'vue'
-watchEffect(() => {
-  cleanupItems.value = cleanupQuery.data.value?.items ?? []
-})
+const cleanupItems = computed(() => cleanupQuery.data.value?.items ?? [])
 
 function resetPreview(): void {
   previewResult.value = null
@@ -366,51 +463,176 @@ async function clearAll(): Promise<void> {
 </script>
 
 <style scoped>
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  align-items: flex-start;
+.form-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.card-head h2 {
-  margin: 2px 0 4px;
-  font-size: 22px;
+
+.import-field {
+  grid-column: 1 / -1;
 }
-.bullet {
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-  margin-top: 16px;
+
+.import-textarea {
+  width: 100%;
+  min-height: 132px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.preview {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--canvas);
 }
-.bullet h3 {
-  margin: 0;
-  font-size: 14px;
-}
-.row-inline {
+
+.preview-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
-.warn-text {
+
+.preview-hash {
+  color: var(--dim2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+}
+
+.preview-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.preview-key {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dim2);
+}
+
+.preview-value {
+  font-size: 12.5px;
+  word-break: break-word;
+}
+
+.preview-warn {
+  margin: 0;
   color: var(--yellow);
+  font-size: 12px;
 }
+
 .mapping {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
 }
-.mapping h4 {
-  margin: 0;
-  font-size: 13px;
+
+.mapping-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
-.danger-zone {
+
+.mapping-table {
+  table-layout: fixed;
+}
+
+.map-target {
+  width: 320px;
+}
+
+.map-cell {
+  width: 100%;
+}
+
+.cleanup-table {
+  table-layout: fixed;
+}
+
+.clean-rows {
+  width: 88px;
+}
+
+.clean-tokens {
+  width: 110px;
+}
+
+.clean-time {
+  width: 160px;
+}
+
+.clean-actions {
+  width: 150px;
+  text-align: right;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.danger-card {
   border-color: var(--red);
+}
+
+.danger-title {
+  color: var(--red);
+}
+
+.danger-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.danger-password {
+  width: 240px;
+}
+
+@media (width < 1024px) {
+  .form-grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .map-target {
+    width: 240px;
+  }
+
+  .danger-password {
+    width: 100%;
+  }
+}
+
+/* 操作行内控件统一高度，避免主/次按钮与输入框高低不齐 */
+.form-actions .btn,
+.form-actions .btn-sm,
+.form-actions .input,
+.form-actions .select {
+  height: 34px;
+  padding-block: 0;
+}
+
+.form-actions .input,
+.form-actions .select {
+  min-height: 34px;
 }
 </style>

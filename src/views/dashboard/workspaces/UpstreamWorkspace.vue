@@ -14,8 +14,9 @@ import { getUpstreamQuota, refreshUpstreamQuota } from '@/api/endpoints'
 import type { UpstreamQuotaItem, UpstreamSite } from '@/api/types'
 import { usePageVisible } from '@/app/usePageVisible'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import MetricCard from '@/components/ui/MetricCard.vue'
 import { useUiStore } from '@/stores/ui'
-import { fmtCompact } from '@/utils/format'
+import { fmtCompact, fmtNum } from '@/utils/format'
 import { ago, bjClock, bjDateStr } from '@/utils/time'
 
 defineProps<{ refreshTick: number }>()
@@ -516,94 +517,81 @@ async function refreshOne(key: string): Promise<void> {
 </script>
 
 <template>
-  <section class="card">
-    <header class="card-head">
-      <div>
-        <p class="eyebrow">Upstream Quota</p>
-        <h2>上游额度</h2>
-        <p class="muted">
-          各上游平台与中转站的余额 / 套餐窗口巡检结果
-          <template v-if="updatedAt">
-            · 更新于 {{ bjClock(updatedAt) }}（{{ ago(updatedAt) }}）
-          </template>
-          <template v-if="alertPercent > 0"> · 告警阈值 {{ alertPercent }}%</template>
+  <div class="stack ws">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <h2 class="card-title">上游额度</h2>
+          <p class="card-hint">
+            各上游平台与中转站的余额 / 套餐窗口巡检结果
+            <template v-if="updatedAt">
+              · 更新于 {{ bjClock(updatedAt) }}（{{ ago(updatedAt) }}）
+            </template>
+            <template v-if="alertPercent > 0"> · 告警阈值 {{ alertPercent }}%</template>
+          </p>
+        </div>
+        <div class="card-tools">
+          <router-link class="btn btn-ghost btn-sm" to="/settings/upstream">高级配置</router-link>
+          <button class="btn btn-sm" type="button" :disabled="refreshing" @click="refreshAll">
+            {{ refreshing ? '刷新中…' : '刷新全部' }}
+          </button>
+        </div>
+      </header>
+
+      <div v-if="query.isPending.value" class="metrics">
+        <div v-for="index in 5" :key="index" class="skeleton" style="height: 86px" />
+      </div>
+
+      <div v-else-if="query.isError.value" class="notice notice-bad">
+        上游额度加载失败：{{ errorText(query.error.value) }}
+        <button class="btn btn-sm retry-btn" type="button" @click="query.refetch()">重试</button>
+      </div>
+
+      <template v-else>
+        <div v-if="!enabled" class="notice notice-warn">
+          上游额度巡检已在设置中关闭，下面是上次的静态目录。
+          <router-link to="/settings/upstream">去开启 →</router-link>
+        </div>
+
+        <section class="metrics">
+          <MetricCard
+            label="已配置"
+            :value="fmtNum(summary.configured)"
+            :sub="`共 ${summary.total} 个平台 / 站点`"
+          />
+          <MetricCard label="正常" :value="fmtNum(summary.ok)" tone="ok" sub="本次查询成功" />
+          <MetricCard
+            label="异常"
+            :value="fmtNum(summary.failed)"
+            :tone="summary.failed > 0 ? 'bad' : 'default'"
+            sub="查询失败或未响应"
+          />
+          <MetricCard
+            label="告警"
+            :value="fmtNum(summary.alerts)"
+            :tone="summary.alerts > 0 ? 'warn' : 'default'"
+            :sub="`阈值 ${alertPercent}% · 余额不足 / 用量超限`"
+          />
+          <MetricCard
+            label="未配置"
+            :value="fmtNum(summary.unconfigured)"
+            :sub="summary.unconfigured > 0 ? '前往「设置 → 上游额度」完成配置' : '全部平台均已配置'"
+          />
+        </section>
+
+        <p v-if="cacheSeconds > 0" class="small muted u-hint">
+          服务端缓存 {{ cacheSeconds }} 秒；页面可见时每 60 秒自动拉取一次快照。
         </p>
-      </div>
-      <div class="card-tools">
-        <router-link class="btn btn-ghost btn-sm" to="/settings/upstream">高级配置</router-link>
-        <button class="btn btn-sm" type="button" :disabled="refreshing" @click="refreshAll">
-          {{ refreshing ? '刷新中…' : '刷新全部' }}
-        </button>
-      </div>
-    </header>
+      </template>
+    </section>
 
-    <div v-if="query.isPending.value" class="stack-sm">
-      <div class="metrics">
-        <div v-for="index in 5" :key="index" class="skeleton" style="height: 74px" />
-      </div>
-      <div class="grid-3">
-        <div v-for="index in 3" :key="index" class="skeleton" style="height: 150px" />
-      </div>
-    </div>
-
-    <div v-else-if="query.isError.value" class="notice notice-bad">
-      上游额度加载失败：{{ errorText(query.error.value) }}
-      <button class="btn btn-sm" type="button" style="margin-left: 8px" @click="query.refetch()">
-        重试
-      </button>
-    </div>
-
-    <template v-else>
-      <div v-if="!enabled" class="notice notice-warn">
-        上游额度巡检已在设置中关闭，下面是上次的静态目录。
-        <router-link to="/settings/upstream">去开启 →</router-link>
-      </div>
-
-      <div class="metrics u-kpi">
-        <div class="metric-card">
-          <div class="metric-label">已配置</div>
-          <div class="metric-value">{{ summary.configured }}</div>
-          <div class="metric-sub">共 {{ summary.total }} 个平台 / 站点</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">正常</div>
-          <div class="metric-value">{{ summary.ok }}</div>
-          <div class="metric-sub">本次查询成功</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">异常</div>
-          <div class="metric-value" :class="{ 'u-bad-text': summary.failed > 0 }">
-            {{ summary.failed }}
+    <template v-if="!query.isPending.value && !query.isError.value">
+      <section v-for="section in sections" :key="section.key" class="u-section">
+        <div class="section-head">
+          <div>
+            <h3 class="section-title">{{ section.title }}</h3>
+            <p class="card-hint">{{ section.hint }}</p>
           </div>
-          <div class="metric-sub">查询失败或未响应</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">告警</div>
-          <div class="metric-value" :class="{ 'u-bad-text': summary.alerts > 0 }">
-            {{ summary.alerts }}
-          </div>
-          <div class="metric-sub">阈值 {{ alertPercent }}% · 余额不足 / 用量超限</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">未配置</div>
-          <div class="metric-value">{{ summary.unconfigured }}</div>
-          <div class="metric-sub">
-            <router-link v-if="summary.unconfigured > 0" to="/settings/upstream"
-              >去配置 →</router-link
-            >
-            <span v-else>全部已配置</span>
-          </div>
-        </div>
-      </div>
-
-      <p v-if="cacheSeconds > 0" class="u-hint">
-        服务端缓存 {{ cacheSeconds }} 秒；页面可见时每 60 秒自动拉取一次快照。
-      </p>
-
-      <div v-for="section in sections" :key="section.key" class="u-section">
-        <div class="u-section-head">
-          <h3>{{ section.title }}</h3>
-          <span class="small muted">{{ section.hint }}</span>
           <span class="badge badge-plain">{{ section.cards.length }}</span>
         </div>
 
@@ -611,7 +599,7 @@ async function refreshOne(key: string): Promise<void> {
           <article v-for="card in section.cards" :key="card.key" class="u-card">
             <header class="u-card-head">
               <span class="dot" :class="card.led" />
-              <div class="grow" style="min-width: 0">
+              <div class="u-card-heading">
                 <div class="u-card-title">{{ card.label }}</div>
                 <div class="u-card-sub">{{ card.subtitle }}</div>
               </div>
@@ -622,7 +610,7 @@ async function refreshOne(key: string): Promise<void> {
                 :title="`刷新 ${card.label}`"
                 @click="refreshOne(card.key)"
               >
-                {{ busy[card.key] ? '…' : '↻' }}
+                {{ busy[card.key] ? '…' : '刷新' }}
               </button>
             </header>
 
@@ -715,12 +703,12 @@ async function refreshOne(key: string): Promise<void> {
             </footer>
           </article>
         </div>
-      </div>
+      </section>
 
       <EmptyState
         v-if="!hasAnyCard && !inactiveViews.length && !manualViews.length"
         text="暂无上游站点"
-        hint="前往「设置 → 上游额度」启用平台并配置凭据。"
+        hint="前往「设置 → 上游额度」启用平台并配置凭据后，这里会显示余额与配额快照。"
       />
 
       <section v-if="inactiveViews.length" class="u-fold">
@@ -730,7 +718,7 @@ async function refreshOne(key: string): Promise<void> {
           :aria-expanded="fold.inactive"
           @click="toggleFold('inactive')"
         >
-          <span>{{ fold.inactive ? '▾' : '▸' }} 未配置 / 已关闭</span>
+          <span>{{ fold.inactive ? '收起' : '展开' }} · 未配置 / 已关闭</span>
           <span class="badge badge-plain">{{ inactiveViews.length }}</span>
         </button>
         <div v-if="fold.inactive" class="u-fold-body">
@@ -762,7 +750,7 @@ async function refreshOne(key: string): Promise<void> {
           :aria-expanded="fold.manual"
           @click="toggleFold('manual')"
         >
-          <span>{{ fold.manual ? '▾' : '▸' }} 仅控制台</span>
+          <span>{{ fold.manual ? '收起' : '展开' }} · 仅控制台</span>
           <span class="badge badge-plain">{{ manualViews.length }}</span>
         </button>
         <div v-if="fold.manual" class="u-fold-body">
@@ -787,10 +775,55 @@ async function refreshOne(key: string): Promise<void> {
 
       <p v-if="data?.note" class="small muted u-note">{{ data.note }}</p>
     </template>
-  </section>
+  </div>
 </template>
 
 <style scoped>
+.ws {
+  gap: 16px;
+}
+
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
+  flex-wrap: wrap;
+}
+
+.retry-btn {
+  margin-left: 8px;
+}
+
+.u-hint {
+  margin: 12px 0 0;
+}
+
+.section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.section-head .card-hint {
+  margin: 2px 0 0;
+}
+
+.u-card-heading {
+  flex: 1;
+  min-width: 0;
+}
+
 .u-kpi {
   margin-bottom: 10px;
 }
@@ -830,7 +863,7 @@ async function refreshOne(key: string): Promise<void> {
 .u-grid {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 }
 
 .u-card {
@@ -895,14 +928,14 @@ async function refreshOne(key: string): Promise<void> {
 
 .u-voucher {
   padding: 7px 9px;
-  border: 1px dashed #d9c58f;
+  border: 1px dashed var(--amber);
   border-radius: var(--radius-sm);
-  background: #fdf8e9;
+  background: var(--amber-soft);
 }
 
 .u-plan-block {
   padding: 8px 10px;
-  border: 1px solid #cfe0d4;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
 }
@@ -964,7 +997,7 @@ async function refreshOne(key: string): Promise<void> {
 
 .u-warning {
   margin: 0;
-  color: var(--orange);
+  color: var(--amber);
   font-size: 11.5px;
 }
 
@@ -1045,5 +1078,20 @@ async function refreshOne(key: string): Promise<void> {
 
 .u-note {
   margin: 12px 0 0;
+}
+
+@media (max-width: 1024px) {
+  .u-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .u-row {
+    flex-wrap: wrap;
+  }
+
+  .u-row-note {
+    flex-basis: 100%;
+    white-space: normal;
+  }
 }
 </style>

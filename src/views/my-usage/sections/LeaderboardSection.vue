@@ -3,8 +3,8 @@
     <article class="card">
       <header class="card-head">
         <div>
-          <h2>排行榜</h2>
-          <p class="muted">
+          <h2 class="card-title">成员对比</h2>
+          <p class="card-hint">
             {{ data?.hint || '按维度与时间窗口对比团队成员用量，仅统计达到样本门槛的成员' }}
           </p>
         </div>
@@ -12,8 +12,7 @@
           <button
             v-for="window in LEADERBOARD_WINDOWS"
             :key="window.key"
-            class="seg-btn"
-            :class="{ 'is-active': currentWindow === window.key }"
+            :class="{ on: currentWindow === window.key }"
             @click="currentWindow = window.key"
           >
             {{ window.label }}
@@ -25,8 +24,7 @@
         <button
           v-for="dimension in dimensions"
           :key="dimension.key"
-          class="tab"
-          :class="{ 'is-active': currentDimension === dimension.key }"
+          :class="{ on: currentDimension === dimension.key }"
           :disabled="dimension.available === false"
           :title="dimension.available === false ? '当前版本暂未提供该维度' : ''"
           @click="currentDimension = dimension.key"
@@ -42,7 +40,7 @@
         >
       </p>
 
-      <p v-if="query.isError.value" class="notice bad">
+      <p v-if="query.isError.value" class="notice notice-bad">
         {{ (query.error.value as Error)?.message }}
       </p>
 
@@ -59,45 +57,48 @@
         </article>
       </div>
 
-      <table class="table">
-        <thead>
-          <tr>
-            <th>排名</th>
-            <th>成员</th>
-            <th>{{ data?.dimensionLabel || '数值' }}</th>
-            <th>占比</th>
-            <th>明细</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.rank" :class="{ 'is-me': row.isMe }">
-            <td>{{ row.rank }}</td>
-            <td>
-              {{ row.name
-              }}<span v-if="row.isMe" class="badge info" style="margin-left: 6px">我</span>
-            </td>
-            <td>{{ displayValue(row) }}</td>
-            <td>
-              <span class="share"
-                ><span class="share-fill" :style="{ width: `${percent(row.value)}%` }"
-              /></span>
-              {{ fmtPercent(percent(row.value)) }}
-            </td>
-            <td class="muted small">{{ detailText(row) }}</td>
-          </tr>
-          <tr v-if="rows.length === 0">
-            <td colspan="5" class="muted">
-              {{ data?.note || '当前窗口暂无达到样本门槛的成员；继续使用并产生更多请求后再来看。' }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-if="data?.note && rows.length > 0" class="muted">{{ data.note }}</p>
-      <p v-if="data?.me" class="muted">
-        我的排名：第 {{ data.me.rank }} 名 · {{ fmtCompact(data.me.value) }} {{ unit }}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>排名</th>
+              <th>成员</th>
+              <th>{{ data?.dimensionLabel || '数值' }}</th>
+              <th>占比</th>
+              <th>明细</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.rank" :class="{ 'is-me': row.isMe }">
+              <td class="num">{{ row.rank }}</td>
+              <td>
+                {{ row.name }}<span v-if="row.isMe" class="badge badge-info me-badge">我</span>
+              </td>
+              <td class="num">{{ displayValue(row) }}</td>
+              <td>
+                <span class="share"
+                  ><span class="share-fill" :style="{ width: `${percent(row.value)}%` }"
+                /></span>
+                {{ fmtPercent(percent(row.value), 1) }}
+              </td>
+              <td class="muted small">{{ detailText(row) }}</td>
+            </tr>
+            <tr v-if="rows.length === 0">
+              <td colspan="5" class="table-empty">
+                {{
+                  data?.note || '当前窗口暂无达到样本门槛的成员；继续使用并产生更多请求后再来看。'
+                }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="data?.note && rows.length > 0" class="card-hint">{{ data.note }}</p>
+      <p v-if="data?.me" class="card-hint">
+        我的排名：第 {{ data.me.rank }} 名 · {{ formatNumber(data.me.value) }} {{ unit }}
         <template v-if="!meListed">（未进入当前展示的榜单）</template>
       </p>
-      <p v-else-if="!query.isLoading.value" class="muted">
+      <p v-else-if="!query.isLoading.value" class="card-hint">
         我暂未进入榜单：样本不足或本窗口暂无数据。
       </p>
     </article>
@@ -111,8 +112,8 @@ import { useQuery } from '@tanstack/vue-query'
 import { LEADERBOARD_DIMENSIONS, LEADERBOARD_WINDOWS } from '@/api/types'
 import type { LeaderboardRow } from '@/api/types'
 import { getLeaderboard } from '@/api/endpoints'
-import { fmtCompact, fmtNum, fmtPercent } from '@/utils/format'
-import { leaderboardUnit } from '../helpers'
+import { fmtNum, fmtPercent } from '@/utils/format'
+import { fmtTokens, leaderboardUnit } from '../helpers'
 
 const currentDimension = ref<string>(LEADERBOARD_DIMENSIONS[0].key)
 const currentWindow = ref<string>(LEADERBOARD_WINDOWS[1].key)
@@ -145,11 +146,15 @@ function percent(value: number): number {
   return Math.max(0, Math.min(100, (value / maxValue.value) * 100))
 }
 
+function formatNumber(value: number): string {
+  return currentDimension.value === 'requests' ? fmtNum(value) : fmtTokens(value)
+}
+
 function displayValue(row: LeaderboardRow): string {
   if (currentDimension.value === 'cacheRate') {
     return `${fmtPercent(row.value, 1)}${row.sampleOk === false ? '（样本不足）' : ''}`
   }
-  return `${fmtCompact(row.value)} ${row.unit ?? unit.value}`
+  return `${formatNumber(row.value)} ${row.unit ?? unit.value}`
 }
 
 function detailText(row: LeaderboardRow): string {
@@ -158,16 +163,16 @@ function detailText(row: LeaderboardRow): string {
   if (currentDimension.value === 'cacheRate') {
     if (detail.requests !== undefined) parts.push(`${fmtNum(detail.requests)} 次请求`)
     if (detail.activeDays !== undefined) parts.push(`${fmtNum(detail.activeDays)} 活跃天`)
-    if (detail.tokens !== undefined) parts.push(`${fmtCompact(detail.tokens)} token`)
+    if (detail.tokens !== undefined) parts.push(`${fmtTokens(detail.tokens)} Token`)
   } else if (currentDimension.value === 'tokens') {
     if (detail.requests !== undefined) parts.push(`${fmtNum(detail.requests)} 次请求`)
-    if (detail.cacheRead !== undefined) parts.push(`缓存读 ${fmtCompact(detail.cacheRead)}`)
+    if (detail.cacheRead !== undefined) parts.push(`缓存读 ${fmtTokens(detail.cacheRead)}`)
     if (detail.activeDays !== undefined) parts.push(`${fmtNum(detail.activeDays)} 活跃天`)
   } else if (currentDimension.value === 'output') {
     if (detail.requests !== undefined) parts.push(`${fmtNum(detail.requests)} 次请求`)
-    if (detail.tokens !== undefined) parts.push(`合计 ${fmtCompact(detail.tokens)}`)
+    if (detail.tokens !== undefined) parts.push(`合计 ${fmtTokens(detail.tokens)}`)
   } else {
-    if (detail.tokens !== undefined) parts.push(`${fmtCompact(detail.tokens)} token`)
+    if (detail.tokens !== undefined) parts.push(`${fmtTokens(detail.tokens)} Token`)
     if (detail.activeDays !== undefined) parts.push(`${fmtNum(detail.activeDays)} 活跃天`)
   }
   if (row.lowSample || row.sampleOk === false) parts.push('样本不足')
@@ -179,6 +184,9 @@ function detailText(row: LeaderboardRow): string {
 .cohort {
   font-size: 12px;
   margin: 4px 0 8px;
+}
+.me-badge {
+  margin-left: 6px;
 }
 .podium {
   display: grid;
@@ -209,7 +217,7 @@ function detailText(row: LeaderboardRow): string {
 }
 .share {
   display: inline-block;
-  width: 80px;
+  width: 90px;
   height: 6px;
   border-radius: 3px;
   background: var(--surface-subtle);
@@ -221,5 +229,13 @@ function detailText(row: LeaderboardRow): string {
   display: block;
   height: 100%;
   background: var(--accent);
+}
+@media (max-width: 760px) {
+  .podium {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .share {
+    width: 56px;
+  }
 }
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import type { ChartData, TooltipItem } from 'chart.js'
+import type { ChartData, ChartOptions, TooltipItem } from 'chart.js'
 import { computed, ref } from 'vue'
 
 import { getStats } from '@/api/endpoints'
@@ -42,8 +42,28 @@ const modelDim = ref<ModelDim>('model')
 const pieDim = ref<'user' | 'client'>('user')
 
 const cards = computed(() => summaryCards(props.stats, props.filters))
-const trend = computed(() => trendChart(props.stats, props.filters))
-const profiles = computed(() => profileSeries(props.stats, props.filters))
+/** 时间轴标签在窄屏会挤成一团：最多 10 个刻度、水平排布。 */
+function withReadableXAxis(options: ChartOptions): ChartOptions {
+  const scales = (options.scales ?? {}) as Record<string, Record<string, unknown>>
+  const x = (scales.x ?? {}) as Record<string, unknown>
+  const ticks = (x.ticks ?? {}) as Record<string, unknown>
+  return {
+    ...options,
+    scales: {
+      ...scales,
+      x: { ...x, ticks: { ...ticks, autoSkip: true, maxTicksLimit: 10, maxRotation: 0 } },
+    },
+  } as ChartOptions
+}
+
+const trend = computed(() => {
+  const chart = trendChart(props.stats, props.filters)
+  return { ...chart, options: withReadableXAxis(chart.options) }
+})
+const profiles = computed(() => {
+  const chart = profileSeries(props.stats, props.filters)
+  return { ...chart, options: withReadableXAxis(chart.options) }
+})
 const pieItems = computed(() =>
   pieDim.value === 'client'
     ? clientDistribution(props.stats, props.filters)
@@ -303,11 +323,8 @@ const modelCardSub = computed(() => {
   return `窗口内累加 · 口径：${modelBasis.value} · 按用量降序`
 })
 
-const modelHeight = computed(() => {
-  const rows = Math.max(modelBars.value.length, 1)
-  const rowHeight = modelDim.value === 'modelProfile' ? 36 : 26
-  return `${Math.max(240, rows * rowHeight + 90)}px`
-})
+// 图表卡固定高度，避免与同排的分布卡高度不齐；行数超出时 Chart.js 会压缩条形。
+const modelHeight = computed(() => '320px')
 
 const modelChart = computed(() =>
   barChart(modelBars.value, modelUnit.value, {
@@ -439,20 +456,11 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
 </script>
 
 <template>
-  <div class="stack">
-    <header class="row-between">
-      <div>
-        <h2>数据总览</h2>
-        <p class="card-sub">真实统计口径 · 缓存与非缓存分别标注</p>
-      </div>
-    </header>
-
-    <div class="row small muted" style="gap: 10px; flex-wrap: wrap; margin-top: -4px">
-      <span>方案：{{ metaProfile }} · {{ metaProtocol }}</span>
-      <span>|</span>
-      <span>更新时间：{{ metaUpdatedAt }}（北京时间）</span>
-      <span>|</span>
-      <span>每 30 秒刷新</span>
+  <div class="stack ws">
+    <div class="overview-meta">
+      <span class="badge badge-plain">方案：{{ metaProfile }} · {{ metaProtocol }}</span>
+      <span class="badge badge-plain">更新时间：{{ metaUpdatedAt }}（北京时间）</span>
+      <span class="badge badge-plain">每 30 秒刷新</span>
     </div>
 
     <section class="metrics">
@@ -471,7 +479,7 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
       <MetricCard
         label="总用量"
         :value="`${fmtCompact(cards.totalUsage)} Token`"
-        :sub="`${fmtNum(cards.totalRequests)} 次请求 · 总 Token（含缓存）`"
+        :sub="`${fmtNum(cards.totalRequests)} 次请求`"
         title="当前筛选窗口累计；Token 含缓存写入与缓存命中"
       />
       <MetricCard
@@ -496,8 +504,8 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>Token 用量趋势</h2>
-          <p class="card-sub">最近 30 个桶 · 口径：{{ trendBasis }} · 堆叠视图</p>
+          <h2 class="card-title">Token 用量趋势</h2>
+          <p class="card-hint">最近 30 个桶 · 口径：{{ trendBasis }} · 堆叠视图</p>
         </div>
         <span class="badge">{{ filters.metric === 'requests' ? '请求数' : '含缓存' }}</span>
       </header>
@@ -505,7 +513,7 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
         type="bar"
         :data="trend.data"
         :options="trend.options"
-        height="tall"
+        height="320px"
         aria-label="Token 用量趋势"
       />
     </section>
@@ -514,10 +522,10 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
       <article class="card">
         <header class="card-head">
           <div>
-            <h2>{{ pieTitle }}</h2>
-            <p class="card-sub">窗口内累加 · 口径：{{ pieBasis }}</p>
+            <h2 class="card-title">{{ pieTitle }}</h2>
+            <p class="card-hint">窗口内累加 · 口径：{{ pieBasis }}</p>
           </div>
-          <div class="row" style="gap: 8px">
+          <div class="card-tools">
             <div class="seg" aria-label="用户分布维度">
               <button type="button" :class="{ on: pieDim === 'user' }" @click="pieDim = 'user'">
                 按用户
@@ -534,22 +542,27 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
           type="bar"
           :data="pieChart.data"
           :options="pieChart.options"
-          height="tall"
+          height="320px"
           :aria-label="pieTitle"
         />
         <EmptyState
           v-else
           :text="pieDim === 'client' ? '当前筛选暂无客户端数据' : '当前筛选暂无用户数据'"
+          :hint="
+            pieDim === 'client'
+              ? '客户端标识来自请求头；确认客户端已上报标识，或放宽时间范围。'
+              : '当前筛选窗口没有请求记录；调整日期或用户筛选后重试。'
+          "
         />
       </article>
 
       <article class="card">
         <header class="card-head">
           <div>
-            <h2>模型请求分布</h2>
-            <p class="card-sub">{{ modelCardSub }}</p>
+            <h2 class="card-title">模型请求分布</h2>
+            <p class="card-hint">{{ modelCardSub }}</p>
           </div>
-          <div class="row" style="gap: 8px; flex-shrink: 0">
+          <div class="card-tools">
             <div class="seg" aria-label="模型分布维度">
               <button
                 type="button"
@@ -581,14 +594,9 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
           class="skeleton"
           :style="{ height: modelHeight }"
         />
-        <div v-else-if="modelDim !== 'model' && profileQuery.error.value" class="notice bad">
+        <div v-else-if="modelDim !== 'model' && profileQuery.error.value" class="notice notice-bad">
           按方案数据加载失败：{{ profileQuery.error.value.message }}
-          <button
-            class="btn btn-sm"
-            type="button"
-            style="margin-left: 8px"
-            @click="profileQuery.refetch()"
-          >
+          <button class="btn btn-sm retry-btn" type="button" @click="profileQuery.refetch()">
             重试
           </button>
         </div>
@@ -600,7 +608,11 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
           :height="modelHeight"
           aria-label="模型请求分布"
         />
-        <EmptyState v-else text="当前筛选暂无模型数据" />
+        <EmptyState
+          v-else
+          text="当前筛选暂无模型数据"
+          hint="窗口内没有可用模型记录；放宽筛选范围，或开启采集后等待首个请求。"
+        />
       </article>
     </section>
 
@@ -608,8 +620,8 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
       <article class="card">
         <header class="card-head">
           <div>
-            <h2>24h 趋势</h2>
-            <p class="card-sub">
+            <h2 class="card-title">24h 趋势</h2>
+            <p class="card-hint">
               {{
                 singleDay
                   ? `单日 ${singleDay} · 左轴请求数，右轴总 Token（含缓存）`
@@ -624,11 +636,15 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
             type="line"
             :data="hourChart.data"
             :options="hourChart.options"
-            height="tall"
+            height="320px"
             aria-label="24 小时趋势"
           />
-          <EmptyState v-else text="该日暂无小时数据" />
-          <p v-if="hasHourData" class="small muted" style="margin: 6px 0 0">
+          <EmptyState
+            v-else
+            text="该日暂无小时数据"
+            hint="该日没有写入小时聚合；换一天查看，或确认采集任务仍在运行。"
+          />
+          <p v-if="hasHourData" class="small muted chart-note">
             仅统计所选单日的小时槽位；Token 含缓存写入与缓存命中。
           </p>
         </template>
@@ -638,8 +654,8 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
       <article class="card">
         <header class="card-head">
           <div>
-            <h2>24h 模型使用</h2>
-            <p class="card-sub">
+            <h2 class="card-title">24h 模型使用</h2>
+            <p class="card-hint">
               {{
                 singleDay
                   ? filters.metric === 'requests'
@@ -656,10 +672,14 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
             type="line"
             :data="hourModels.data"
             :options="hourModels.options"
-            height="tall"
+            height="320px"
             aria-label="24 小时模型使用"
           />
-          <EmptyState v-else text="该日暂无模型小时数据" />
+          <EmptyState
+            v-else
+            text="该日暂无模型小时数据"
+            hint="该日没有模型维度的小时聚合；换一天查看，或确认采集任务仍在运行。"
+          />
         </template>
         <div v-else class="notice">{{ hourEmptyReason }}</div>
       </article>
@@ -669,8 +689,8 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
       <article class="card">
         <header class="card-head">
           <div>
-            <h2>方案请求情况</h2>
-            <p class="card-sub">
+            <h2 class="card-title">方案请求情况</h2>
+            <p class="card-hint">
               最近 30 个桶 · 口径：{{ profileBasis }} · 堆叠视图，{{
                 dominantProfile ? `当前领先：${dominantProfile.label}` : '暂无数据'
               }}
@@ -682,79 +702,64 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
           type="bar"
           :data="profiles.data"
           :options="profiles.options"
-          height="tall"
+          height="320px"
           aria-label="方案请求情况"
         />
-        <EmptyState v-else text="当前筛选暂无方案数据" />
+        <EmptyState
+          v-else
+          text="当前筛选暂无方案数据"
+          hint="窗口内没有方案归属记录；确认请求已匹配到方案，或放宽筛选范围。"
+        />
       </article>
 
       <article class="card">
         <header class="card-head">
           <div>
-            <h2>客户端与用量速览</h2>
-            <p class="card-sub">按当前指标排序 · 客户端日表 Token 仅输入+输出（不含缓存）</p>
+            <h2 class="card-title">客户端与用量速览</h2>
+            <p class="card-hint">按当前指标排序 · 客户端日表 Token 仅输入+输出（不含缓存）</p>
           </div>
         </header>
-        <div class="grid-2" style="gap: 16px">
+        <div class="overview-lists">
           <div>
             <h3 class="small muted">客户端分布</h3>
-            <ul v-if="clients.length" class="list compact-list">
-              <li v-for="client in clients" :key="client.key" class="stack-sm" style="gap: 3px">
+            <ul v-if="clients.length" class="overview-list">
+              <li v-for="client in clients" :key="client.key" class="bar-item">
                 <div class="row-between small">
                   <span>{{ client.label }}</span>
                   <span class="mono-sm">{{ fmtCompact(client.value) }}</span>
                 </div>
-                <div
-                  aria-hidden="true"
-                  style="
-                    height: 4px;
-                    overflow: hidden;
-                    border-radius: 2px;
-                    background: var(--surface-subtle);
-                  "
-                >
+                <div aria-hidden="true" class="bar-track">
                   <span
-                    :style="{
-                      display: 'block',
-                      height: '100%',
-                      background: 'var(--accent)',
-                      width: percent(client.value, maxClientValue),
-                    }"
+                    class="bar-fill"
+                    :style="{ width: percent(client.value, maxClientValue) }"
                   />
                 </div>
               </li>
             </ul>
-            <EmptyState v-else text="当前筛选暂无客户端数据" />
+            <EmptyState
+              v-else
+              text="当前筛选暂无客户端数据"
+              hint="客户端标识来自请求头；确认客户端已上报标识。"
+            />
           </div>
           <div>
             <h3 class="small muted">今日用户排行</h3>
-            <ul v-if="todayTop.length" class="list compact-list">
-              <li v-for="user in todayTop" :key="user.key" class="stack-sm" style="gap: 3px">
+            <ul v-if="todayTop.length" class="overview-list">
+              <li v-for="user in todayTop" :key="user.key" class="bar-item">
                 <div class="row-between small">
                   <span>{{ user.name }}</span>
                   <span class="mono-sm">{{ fmtCompact(user.requests) }} 请求</span>
                 </div>
-                <div
-                  aria-hidden="true"
-                  style="
-                    height: 4px;
-                    overflow: hidden;
-                    border-radius: 2px;
-                    background: var(--surface-subtle);
-                  "
-                >
-                  <span
-                    :style="{
-                      display: 'block',
-                      height: '100%',
-                      background: 'var(--accent)',
-                      width: percent(user.requests, topUserMax),
-                    }"
-                  />
+                <div aria-hidden="true" class="bar-track">
+                  <span class="bar-fill" :style="{ width: percent(user.requests, topUserMax) }" />
                 </div>
               </li>
             </ul>
-            <EmptyState v-else text="暂无用户数据" />
+            <EmptyState
+              v-else
+              text="今日暂无用户请求"
+              hint="今日还没有用户请求；切换到更长周期查看历史。"
+            />
           </div>
         </div>
         <div class="divider" />
@@ -778,7 +783,78 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
 </template>
 
 <style scoped>
-.seg button {
+.ws {
+  gap: 16px;
+}
+
+.overview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -4px;
+}
+
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
+  flex-wrap: wrap;
+}
+
+.card-tools {
+  flex-shrink: 0;
+}
+
+.card-tools .seg button {
   white-space: nowrap;
+}
+
+.retry-btn {
+  margin-left: 8px;
+}
+
+.chart-note {
+  margin: 6px 0 0;
+}
+
+.overview-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.overview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bar-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-subtle);
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+@media (max-width: 1024px) {
+  .overview-lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

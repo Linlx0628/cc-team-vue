@@ -1,185 +1,267 @@
 <template>
-  <section class="card">
-    <header class="card-head">
+  <div class="page">
+    <header class="page-head">
       <div>
-        <p class="eyebrow">Schedule</p>
-        <h2>方案组调度</h2>
-        <p class="muted">按时间窗口把成员路由到方案组；未命中规则时回落基础组，手动覆盖优先。</p>
+        <h1>方案组调度</h1>
+        <p class="page-sub">按时间窗口把成员路由到方案组；未命中规则时回落基础组，手动覆盖优先。</p>
       </div>
-      <div class="seg">
-        <button
-          class="seg-item"
-          :class="{ 'is-active': localProtocol === 'anthropic' }"
-          @click="localProtocol = 'anthropic'"
-        >
-          Anthropic
-        </button>
-        <button
-          class="seg-item"
-          :class="{ 'is-active': localProtocol === 'responses' }"
-          @click="localProtocol = 'responses'"
-        >
-          OpenAI
-        </button>
+      <div class="card-tools">
+        <div class="seg">
+          <button
+            type="button"
+            :class="{ on: localProtocol === 'anthropic' }"
+            @click="localProtocol = 'anthropic'"
+          >
+            Anthropic
+          </button>
+          <button
+            type="button"
+            :class="{ on: localProtocol === 'responses' }"
+            @click="localProtocol = 'responses'"
+          >
+            OpenAI
+          </button>
+        </div>
+        <span class="badge" :class="overrideGroup ? 'badge-warn' : 'badge-ok'">
+          生效：{{ activeGroup || '基础组' }}
+        </span>
       </div>
     </header>
 
-    <div v-if="activeGroup || overrideGroup" class="notice">
-      当前生效：{{ activeGroup || '基础组' }}
-      <span v-if="overrideGroup"> · 手动覆盖 {{ overrideGroup }}</span>
-    </div>
+    <p v-if="overrideGroup" class="notice notice-warn">
+      已手动覆盖到方案组「{{ overrideGroup }}」，时间规则暂不生效；可在「手动覆盖」中取消。
+    </p>
 
-    <div class="bullet">
-      <h3>方案组</h3>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>组名</th>
-            <th>成员方案（顺序即 failover）</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(group, name) in groups" :key="name">
-            <td>{{ name }}</td>
-            <td>
-              <ol class="member-list">
-                <li
-                  v-for="(member, index) in group.members"
-                  :key="member"
-                  class="member-row"
-                  draggable="true"
-                  @dragstart="startDrag(name, index)"
-                  @dragover.prevent
-                  @drop="dropMember(name, index)"
-                  @dragend="endDrag"
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">方案组</div>
+          <div class="card-hint">
+            顺序即 failover 优先级：排第一的方案优先承载流量，失败后按顺序切换。
+          </div>
+        </div>
+        <div class="card-tools">
+          <span class="badge badge-plain">{{ groupCount }} 个组</span>
+          <button class="btn btn-sm" type="button" @click="saveGroups">保存方案组</button>
+        </div>
+      </header>
+
+      <div class="table-wrap">
+        <table class="table schedule-groups">
+          <thead>
+            <tr>
+              <th class="sg-name">组名</th>
+              <th>成员方案</th>
+              <th class="sg-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(group, name) in groups" :key="name">
+              <td class="sg-name">
+                <span class="sg-group-name">{{ name }}</span>
+                <span class="mono-sm sg-count">{{ group.members.length }} 个成员</span>
+              </td>
+              <td>
+                <ol v-if="group.members.length" class="member-list">
+                  <li
+                    v-for="(member, index) in group.members"
+                    :key="member"
+                    class="member-row"
+                    draggable="true"
+                    @dragstart="startDrag(name, index)"
+                    @dragover.prevent
+                    @drop="dropMember(name, index)"
+                    @dragend="endDrag"
+                  >
+                    <span class="drag-handle" title="拖拽调整顺序">⋮⋮</span>
+                    <span class="member-rank" :class="{ 'is-head': index === 0 }">
+                      {{ index + 1 }}
+                    </span>
+                    <span class="member-name">{{ member }}</span>
+                    <span v-if="index === 0" class="head-tag">首选</span>
+                    <span class="member-actions">
+                      <button
+                        class="btn btn-ghost btn-xs"
+                        type="button"
+                        title="上移（提高优先级）"
+                        :disabled="index === 0"
+                        @click="moveMember(name, index, -1)"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        class="btn btn-ghost btn-xs"
+                        type="button"
+                        title="下移（降低优先级）"
+                        :disabled="index === group.members.length - 1"
+                        @click="moveMember(name, index, 1)"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        class="btn btn-ghost btn-xs"
+                        type="button"
+                        title="移出方案组"
+                        @click="removeMember(name, member)"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  </li>
+                </ol>
+                <p v-else class="sg-empty">尚未加入方案，先从下方选择添加。</p>
+                <select
+                  class="select select-sm sg-add"
+                  @change="addMember(name, ($event.target as HTMLSelectElement).value)"
                 >
-                  <span class="drag-handle" title="拖拽调整顺序">⋮⋮</span>
-                  <span class="member-rank" :class="{ 'is-head': index === 0 }">
-                    {{ index + 1 }}
-                  </span>
-                  <span class="member-name">{{ member }}</span>
-                  <span v-if="index === 0" class="head-tag">首选</span>
-                  <span class="member-actions">
-                    <button
-                      class="btn ghost xs"
-                      title="上移（提高优先级）"
-                      :disabled="index === 0"
-                      @click="moveMember(name, index, -1)"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      class="btn ghost xs"
-                      title="下移（降低优先级）"
-                      :disabled="index === group.members.length - 1"
-                      @click="moveMember(name, index, 1)"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      class="btn ghost xs"
-                      title="移出方案组"
-                      @click="removeMember(name, member)"
-                    >
-                      ×
-                    </button>
-                  </span>
-                </li>
-              </ol>
-              <p class="small muted">
-                顺序即 failover 优先级：排第一的方案优先承载流量，失败后按顺序切换。
-              </p>
-              <select
-                class="select sm"
-                @change="addMember(name, ($event.target as HTMLSelectElement).value)"
-              >
-                <option value="">＋ 加入方案</option>
-                <option
-                  v-for="profile in protocolProfiles"
-                  :key="profile.name"
-                  :value="profile.name"
-                >
-                  {{ profile.name }}
-                </option>
-              </select>
-            </td>
-            <td>
-              <div class="toolbar">
-                <button class="btn ghost xs" @click="renameGroup(name)">重命名</button>
-                <button class="btn danger xs" @click="removeGroup(name)">删除</button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="row-inline">
-        <input v-model="newGroupName" class="input sm" placeholder="新方案组名称" />
-        <button class="btn accent sm" @click="addGroup">＋ 新建方案组</button>
-        <button class="btn ghost sm" @click="saveGroups">保存方案组</button>
+                  <option value="">＋ 加入方案</option>
+                  <option
+                    v-for="profile in protocolProfiles"
+                    :key="profile.name"
+                    :value="profile.name"
+                  >
+                    {{ profile.name }}
+                  </option>
+                </select>
+              </td>
+              <td class="sg-actions">
+                <div class="row-actions">
+                  <button class="btn btn-ghost btn-sm" type="button" @click="renameGroup(name)">
+                    重命名
+                  </button>
+                  <button class="btn btn-danger btn-sm" type="button" @click="removeGroup(name)">
+                    删除
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="groupCount === 0">
+              <td colspan="3" class="table-empty">
+                当前协议还没有方案组。在下方输入组名并点击「新建方案组」创建第一个组。
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-    </div>
 
-    <div class="bullet">
-      <h3>时间规则</h3>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>星期</th>
-            <th>开始</th>
-            <th>结束</th>
-            <th>方案组</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(rule, index) in rules" :key="index">
-            <td>
-              <div class="days">
-                <label v-for="(label, dayIndex) in DAY_LABELS" :key="dayIndex" class="day">
-                  <input v-model="rule.days" type="checkbox" :value="dayIndex + 1" />
-                  {{ label }}
-                </label>
-              </div>
-              <p v-if="rule.days.length === 0" class="small muted">未勾选 = 每天生效</p>
-            </td>
-            <td><input v-model="rule.start" class="input sm" placeholder="09:00" /></td>
-            <td><input v-model="rule.end" class="input sm" placeholder="13:00" /></td>
-            <td>
-              <select v-model="rule.group" class="select sm">
-                <option value="">选择组</option>
-                <option v-for="(_, name) in groups" :key="name" :value="name">{{ name }}</option>
-              </select>
-            </td>
-            <td><button class="btn ghost xs" @click="rules.splice(index, 1)">删除</button></td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="small muted">
-        开始/结束都留空表示全天；只填一个会保存失败。规则按顺序匹配，可用「删除」停用一条规则。
-      </p>
-      <div class="toolbar">
-        <button class="btn ghost sm" @click="addRule">＋ 添加规则</button>
-        <button class="btn accent sm" @click="saveRules">保存规则</button>
+      <div class="form-actions sg-create">
+        <input v-model="newGroupName" class="input sg-create-input" placeholder="新方案组名称" />
+        <button class="btn btn-primary btn-sm" type="button" @click="addGroup">新建方案组</button>
       </div>
-    </div>
+    </section>
 
-    <div class="bullet">
-      <h3>手动覆盖</h3>
-      <div class="row-inline">
-        <select v-model="overrideSelect" class="select sm">
-          <option value="">选择方案组</option>
-          <option v-for="(_, name) in groups" :key="name" :value="name">{{ name }}</option>
-        </select>
-        <button class="btn accent sm" :disabled="!overrideSelect" @click="setOverride">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">时间规则</div>
+          <div class="card-hint">按顺序匹配；开始/结束都留空表示全天，只填一个会保存失败。</div>
+        </div>
+        <div class="card-tools">
+          <button class="btn btn-ghost btn-sm" type="button" @click="addRule">添加规则</button>
+          <button class="btn btn-sm" type="button" @click="saveRules">保存规则</button>
+        </div>
+      </header>
+
+      <div class="table-wrap">
+        <table class="table rules-table">
+          <thead>
+            <tr>
+              <th>星期</th>
+              <th class="rule-clock">开始</th>
+              <th class="rule-clock">结束</th>
+              <th class="rule-group">方案组</th>
+              <th class="rule-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(rule, index) in rules" :key="index">
+              <td>
+                <div class="days">
+                  <label v-for="(label, dayIndex) in DAY_LABELS" :key="dayIndex" class="day">
+                    <input v-model="rule.days" type="checkbox" :value="dayIndex + 1" />
+                    {{ label }}
+                  </label>
+                </div>
+                <p v-if="rule.days.length === 0" class="rule-hint">未勾选 = 每天生效</p>
+              </td>
+              <td class="rule-clock">
+                <input
+                  v-model="rule.start"
+                  class="input input-sm rule-cell"
+                  placeholder="09:00"
+                  aria-label="开始时间"
+                />
+              </td>
+              <td class="rule-clock">
+                <input
+                  v-model="rule.end"
+                  class="input input-sm rule-cell"
+                  placeholder="13:00"
+                  aria-label="结束时间"
+                />
+              </td>
+              <td class="rule-group">
+                <select v-model="rule.group" class="select select-sm rule-cell">
+                  <option value="">选择组</option>
+                  <option v-for="(_, name) in groups" :key="name" :value="name">{{ name }}</option>
+                </select>
+              </td>
+              <td class="rule-actions">
+                <button class="btn btn-ghost btn-sm" type="button" @click="rules.splice(index, 1)">
+                  删除
+                </button>
+              </td>
+            </tr>
+            <tr v-if="rules.length === 0">
+              <td colspan="5" class="table-empty">
+                还没有时间规则，当前所有流量都走基础组。点击右上角「添加规则」创建。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">手动覆盖</div>
+          <div class="card-hint">强制让该协议的全部流量使用指定方案组，直到取消覆盖。</div>
+        </div>
+      </header>
+
+      <div class="form-grid two">
+        <label class="field">
+          <span>目标方案组</span>
+          <select v-model="overrideSelect" class="select">
+            <option value="">选择方案组</option>
+            <option v-for="(_, name) in groups" :key="name" :value="name">{{ name }}</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="form-actions">
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          :disabled="!overrideGroup"
+          @click="clearOverride"
+        >
+          取消覆盖
+        </button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="!overrideSelect"
+          @click="setOverride"
+        >
           强制使用该组
         </button>
-        <button class="btn ghost sm" @click="clearOverride">取消覆盖</button>
       </div>
-    </div>
+    </section>
 
-    <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
-  </section>
+    <p v-if="message" class="notice" :class="noticeClass">{{ message }}</p>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -210,6 +292,14 @@ const newGroupName = ref('')
 const overrideSelect = ref('')
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
+const noticeClass = computed(() =>
+  messageTone.value === 'bad'
+    ? 'notice-bad'
+    : messageTone.value === 'warn'
+      ? 'notice-warn'
+      : 'notice-accent',
+)
+const groupCount = computed(() => Object.keys(groups.value).length)
 
 const scheduleQuery = useQuery({ queryKey: ['schedule'], queryFn: getSchedule })
 const activeGroup = computed(() => readProtocolState()?.activeGroup as string | undefined)
@@ -441,106 +531,197 @@ async function invalidate(): Promise<void> {
 </script>
 
 <style scoped>
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  align-items: flex-start;
+.schedule-groups {
+  table-layout: fixed;
 }
-.card-head h2 {
-  margin: 2px 0 4px;
-  font-size: 22px;
-}
-.bullet {
-  border-top: 1px solid var(--border);
+
+.sg-name {
+  width: 180px;
+  vertical-align: top;
   padding-top: 14px;
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
-.bullet h3 {
-  margin: 0;
-  font-size: 14px;
+
+.sg-group-name {
+  display: block;
+  font-weight: 600;
 }
-.member-list {
-  list-style: none;
+
+.sg-count {
+  color: var(--dim2);
+}
+
+.sg-actions {
+  width: 132px;
+  vertical-align: top;
+  padding-top: 12px;
+}
+
+.sg-empty {
   margin: 0 0 6px;
-  padding: 0;
+  font-size: 12px;
+  color: var(--dim2);
+}
+
+.sg-add {
+  width: 160px;
+}
+
+.sg-create {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.sg-create-input {
+  width: 220px;
+}
+
+.member-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 320px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
 }
+
 .member-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 6px;
+  padding: 4px 6px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: 7px;
+  background: var(--surface-subtle);
   cursor: grab;
 }
+
 .member-row:active {
   cursor: grabbing;
 }
+
 .drag-handle {
-  color: var(--dim);
+  color: var(--dim2);
   font-size: 11px;
   letter-spacing: -2px;
   user-select: none;
 }
+
 .member-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 18px;
   height: 18px;
   border-radius: 5px;
   background: var(--accent-soft);
   color: var(--dim);
   font-size: 11px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
+
 .member-rank.is-head {
   background: var(--accent);
   color: #fff;
 }
+
 .member-name {
   flex: 1;
-  font-size: 12.5px;
   overflow: hidden;
+  font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .head-tag {
   padding: 0 6px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: 11px;
 }
+
 .member-actions {
   display: inline-flex;
   gap: 2px;
 }
+
+.member-actions .btn:disabled {
+  opacity: 0.35;
+}
+
+.rules-table {
+  table-layout: fixed;
+}
+
+.rule-clock {
+  width: 104px;
+}
+
+.rule-group {
+  width: 180px;
+}
+
+.rule-actions {
+  width: 76px;
+  text-align: right;
+}
+
+.rule-cell {
+  width: 100%;
+}
+
+.rule-hint {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--dim2);
+}
+
 .days {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 4px 8px;
 }
+
 .day {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  font-size: 11px;
+  gap: 3px;
+  font-size: 11.5px;
   color: var(--dim);
 }
-.row-inline {
+
+.day input {
+  accent-color: var(--accent);
+}
+
+.row-actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+@media (width < 1024px) {
+  .form-grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sg-create-input,
+  .sg-add {
+    width: 100%;
+  }
+}
+
+/* 操作行内控件统一高度，避免主/次按钮与输入框高低不齐 */
+.form-actions .btn,
+.form-actions .btn-sm,
+.form-actions .input,
+.form-actions .select {
+  height: 34px;
+  padding-block: 0;
+}
+
+.form-actions .input,
+.form-actions .select {
+  min-height: 34px;
 }
 </style>

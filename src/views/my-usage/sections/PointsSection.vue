@@ -1,6 +1,6 @@
 <template>
   <section class="section">
-    <div v-if="!usage" class="card"><span class="skeleton" style="height: 120px" /></div>
+    <div v-if="!usage" class="card"><span class="skeleton skeleton-block" /></div>
     <template v-else>
       <div class="metrics">
         <MetricCard label="本期已用点数" :value="fmtPoints(points?.usedPoints ?? 0)" />
@@ -12,26 +12,26 @@
         />
         <MetricCard
           label="兑换比例"
-          :value="`1 点 = ${fmtNum(points?.unitTokens ?? 10000)} token`"
-          sub="按计费 token 折算"
+          :value="fmtNum(points?.unitTokens ?? 10000)"
+          sub="Token / 点 · 按计费 Token 折算"
         />
       </div>
 
       <div v-if="points?.enabled" class="card">
         <header class="card-head">
           <div>
-            <h2>点数周期</h2>
-            <p class="muted">
+            <h2 class="card-title">点数周期</h2>
+            <p class="card-hint">
               {{ points.periodStart }} ~ {{ points.periodEnd }} · 缓存读系数
               {{ points.cacheReadFactor }} / 写系数 {{ points.cacheWriteFactor }}
             </p>
           </div>
-          <span class="badge" :class="points.exhausted ? 'bad' : 'ok'">{{
+          <span class="badge" :class="points.exhausted ? 'badge-bad' : 'badge-ok'">{{
             points.exhausted ? '已耗尽' : '可用'
           }}</span>
         </header>
         <QuotaBar :pct="pointsPct" :width="320" />
-        <p class="muted">
+        <p class="card-hint">
           点数 = round((新鲜输入 + 缓存读×{{ points.cacheReadFactor }} + 缓存写×{{
             points.cacheWriteFactor
           }}
@@ -43,65 +43,77 @@
       </div>
 
       <div class="grid-2">
-        <article class="card">
+        <article class="card chart-card">
           <header class="card-head">
             <div>
-              <h2>今日点数消耗</h2>
-              <p class="muted">半小时粒度</p>
+              <h2 class="card-title">今日点数消耗</h2>
+              <p class="card-hint">半小时粒度</p>
             </div>
+            <span class="badge badge-plain">今日</span>
           </header>
           <ChartCanvas
             v-if="hourlyData"
             type="bar"
             :data="hourlyData"
             :options="chartOptions"
-            height="200px"
+            height="240px"
             aria-label="今日点数消耗"
           />
-          <EmptyState v-else title="暂无点数消耗" hint="今天还没有产生点数的请求" />
+          <EmptyState v-else text="暂无点数消耗" hint="今天还没有产生点数的请求" />
+          <div v-if="hourlyData" class="chart-legend">
+            <span><i class="legend-dot legend-points" />点数</span>
+          </div>
         </article>
         <article class="card">
           <header class="card-head">
             <div>
-              <h2>按模型 / 方案分布</h2>
-              <p class="muted">按点数统计</p>
+              <h2 class="card-title">按模型 / 方案分布</h2>
+              <p class="card-hint">按点数统计，最多各 8 项</p>
             </div>
           </header>
-          <div class="grid-2">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>模型</th>
-                  <th>点数</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="[model, value] in pointStats.byModel" :key="model">
-                  <td class="mono">{{ model }}</td>
-                  <td>{{ fmtPoints(value) }}</td>
-                </tr>
-                <tr v-if="pointStats.byModel.length === 0">
-                  <td colspan="2" class="muted">暂无</td>
-                </tr>
-              </tbody>
-            </table>
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>方案</th>
-                  <th>点数</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="[profile, value] in pointStats.byProfile" :key="profile">
-                  <td>{{ profile }}</td>
-                  <td>{{ fmtPoints(value) }}</td>
-                </tr>
-                <tr v-if="pointStats.byProfile.length === 0">
-                  <td colspan="2" class="muted">暂无</td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="table-block">
+            <h3 class="small">模型</h3>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>模型</th>
+                    <th class="num">点数</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="[model, value] in pointStats.byModel" :key="model">
+                    <td class="mono">{{ model }}</td>
+                    <td class="num">{{ fmtPoints(value) }}</td>
+                  </tr>
+                  <tr v-if="pointStats.byModel.length === 0">
+                    <td colspan="2" class="table-empty">暂无</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="table-block">
+            <h3 class="small">方案</h3>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>方案</th>
+                    <th class="num">点数</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="[profile, value] in pointStats.byProfile" :key="profile">
+                    <td>{{ profile }}</td>
+                    <td class="num">{{ fmtPoints(value) }}</td>
+                  </tr>
+                  <tr v-if="pointStats.byProfile.length === 0">
+                    <td colspan="2" class="table-empty">暂无</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </article>
       </div>
@@ -110,57 +122,61 @@
         <article class="card">
           <header class="card-head">
             <div>
-              <h2>{{ checkinPointsMode ? '点数签到' : '额度签到' }}</h2>
-              <p class="muted">
+              <h2 class="card-title">{{ checkinPointsMode ? '点数签到' : '额度签到' }}</h2>
+              <p class="card-hint">
                 {{
                   checkinPointsMode ? '签到获得的点数计入本期预算' : '签到获得的额度计入当日额度'
                 }}
               </p>
             </div>
-            <span v-if="checkin?.checkedInToday" class="badge ok">今日已签到</span>
+            <span v-if="checkin?.checkedInToday" class="badge badge-ok">今日已签到</span>
           </header>
           <template v-if="checkin">
-            <div class="metrics small-metrics">
-              <MetricCard label="连续签到" :value="`${checkin.streak} 天`" />
-              <MetricCard label="累计签到" :value="`${checkin.totalCheckIns} 次`" />
-              <MetricCard
-                label="累计获得"
-                :value="
+            <div class="checkin-stats">
+              <div>
+                <span>连续签到</span><strong>{{ checkin.streak }} 天</strong>
+              </div>
+              <div>
+                <span>累计签到</span><strong>{{ checkin.totalCheckIns }} 次</strong>
+              </div>
+              <div>
+                <span>累计获得</span>
+                <strong>{{
                   checkinPointsMode
                     ? `${fmtPoints(checkin.totalPoints ?? 0)} 点`
-                    : fmtCompact(checkin.totalTokens)
-                "
-              />
+                    : `${fmtTokens(checkin.totalTokens)} Token`
+                }}</strong>
+              </div>
             </div>
-            <p class="muted">
+            <p class="card-hint">
               <template v-if="checkinPointsMode">
                 每次随机 {{ fmtPoints(checkin.minPoints ?? 0) }} ~
                 {{ fmtPoints(checkin.maxPoints ?? 0) }} 点，1 点 =
-                {{ fmtNum(points?.unitTokens ?? 10000) }} token。
+                {{ fmtNum(points?.unitTokens ?? 10000) }} Token。
               </template>
               <template v-else>
-                每次随机 {{ fmtCompact(checkin.minTokens) }} ~
-                {{ fmtCompact(checkin.maxTokens) }} token，直接计入当日额度。
+                每次随机 {{ fmtTokens(checkin.minTokens) }} ~
+                {{ fmtTokens(checkin.maxTokens) }} Token，直接计入当日额度。
               </template>
             </p>
             <button
-              class="btn accent"
+              class="btn btn-primary"
               :disabled="!checkin.available || checkin.checkedInToday || busy"
               @click="doCheckin"
             >
               {{ checkin.checkedInToday ? '今日已签到' : '立即签到' }}
             </button>
           </template>
-          <p v-else class="muted">签到功能未开启或当前 Key 暂无可签到方案。</p>
+          <EmptyState v-else text="暂未开启签到" hint="签到功能未开启或当前 Key 暂无可签到方案" />
         </article>
 
         <article class="card">
           <header class="card-head">
             <div>
-              <h2>申请加量</h2>
-              <p class="muted">管理员审批后生效</p>
+              <h2 class="card-title">申请加量</h2>
+              <p class="card-hint">管理员审批后生效</p>
             </div>
-            <span class="badge plain"
+            <span class="badge badge-plain"
               >今日已提交 {{ quotaRequest?.todaySubmitted ? '1' : '0' }} / 每天 1 次</span
             >
           </header>
@@ -184,30 +200,34 @@
               />
             </label>
             <button
-              class="btn primary"
+              class="btn btn-primary"
               :disabled="busy || quotaRequest.todaySubmitted"
               @click="submitRequest"
             >
               提交申请
             </button>
-            <p v-if="quotaRequest.myRecent?.length" class="muted">
+            <p v-if="quotaRequest.myRecent?.length" class="card-hint">
               最近申请：
               <span v-for="(item, index) in quotaRequest.myRecent.slice(0, 3)" :key="index">
-                {{ statusText(item.status) }}（{{ bjClock(item.createdAt) }}）{{
+                {{ statusText(item.status) }}（{{ fmtStamp(item.createdAt) }}）{{
                   index < 2 ? ' · ' : ''
                 }}
               </span>
             </p>
           </template>
-          <p v-else class="muted">当前为点数模式，无需申请额度。</p>
+          <EmptyState v-else text="无需申请额度" hint="当前为点数模式，点数不足时请联系管理员" />
         </article>
       </div>
+
+      <p v-if="message" class="notice" :class="messageTone === 'ok' ? '' : `notice-${messageTone}`">
+        {{ message }}
+      </p>
 
       <article v-if="preferred?.selfSelect" class="card">
         <header class="card-head">
           <div>
-            <h2>偏好方案</h2>
-            <p class="muted">请求未指定 suffix 时优先使用偏好方案</p>
+            <h2 class="card-title">偏好方案</h2>
+            <p class="card-hint">请求未指定 suffix 时优先使用偏好方案</p>
           </div>
         </header>
         <div class="grid-2">
@@ -226,13 +246,12 @@
                   {{ plan.name }}（{{ plan.suffix }}）
                 </option>
               </select>
-              <button class="btn ghost sm" :disabled="busy" @click="savePreferred(protocol)">
+              <button class="btn btn-sm" :disabled="busy" @click.prevent="savePreferred(protocol)">
                 保存
               </button>
             </div>
           </label>
         </div>
-        <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
       </article>
     </template>
   </section>
@@ -244,13 +263,13 @@ import { useQueryClient } from '@tanstack/vue-query'
 
 import type { MyUsageResponse } from '@/api/types'
 import { checkIn, setMyPreferredProfile, submitQuotaRequest } from '@/api/endpoints'
-import { fmtCompact, fmtNum, fmtPoints } from '@/utils/format'
-import { HALF_HOUR_LABELS, bjClock } from '@/utils/time'
+import { fmtNum, fmtPoints } from '@/utils/format'
+import { HALF_HOUR_LABELS } from '@/utils/time'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
-import { quotaPct } from '../helpers'
+import { fmtStamp, fmtTokens, quotaPct } from '../helpers'
 
 const props = defineProps<{ usage?: MyUsageResponse }>()
 const emit = defineEmits<{ refresh: [] }>()
@@ -302,7 +321,10 @@ const chartOptions = {
   plugins: { legend: { display: false } },
   scales: {
     x: { grid: { display: false }, ticks: { maxTicksLimit: 12 } },
-    y: { beginAtZero: true },
+    y: {
+      beginAtZero: true,
+      ticks: { callback: (value: string | number) => fmtPoints(Number(value)) },
+    },
   },
 }
 
@@ -332,9 +354,9 @@ async function doCheckin(): Promise<void> {
   try {
     const result = await checkIn()
     if (result.mode === 'points' || checkinPointsMode.value) {
-      message.value = `签到成功！获得 ${fmtPoints(result.amount)} 点，已计入本期预算。`
+      message.value = `签到成功，获得 ${fmtPoints(result.amount)} 点，已计入本期预算。`
     } else {
-      message.value = `签到成功！获得 ${fmtCompact(result.amount)} token，已计入当日额度。`
+      message.value = `签到成功，获得 ${fmtTokens(result.amount)} Token，已计入当日额度。`
     }
     messageTone.value = 'ok'
     await refresh()
@@ -389,15 +411,90 @@ async function savePreferred(protocol: 'anthropic' | 'responses'): Promise<void>
 </script>
 
 <style scoped>
-.small-metrics {
+.card :deep(.quota) {
+  max-width: 100%;
+  min-width: 0;
+}
+.card :deep(.quota-track) {
+  max-width: calc(100% - 46px);
+}
+.chart-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.chart-card .chart-box {
+  flex: 1;
+}
+.chart-legend {
+  display: flex;
+  gap: 14px;
+  padding-top: 10px;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #4a6fa5;
+}
+.table-block + .table-block {
+  margin-top: 14px;
+}
+.table-block .small {
+  margin-bottom: 6px;
+}
+.checkin-stats {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 10px 0;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+.checkin-stats > div {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+.checkin-stats span {
+  display: block;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+.checkin-stats strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 16px;
+  font-weight: 650;
 }
 .pref-row {
   display: flex;
   gap: 8px;
+  align-items: center;
 }
 .pref-row .select {
   flex: 1;
+  min-width: 0;
+}
+.skeleton-block {
+  display: block;
+  height: 120px;
+}
+@media (max-width: 760px) {
+  .checkin-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pref-row {
+    flex-wrap: wrap;
+  }
+  .pref-row .select {
+    flex: 1 1 100%;
+  }
 }
 </style>

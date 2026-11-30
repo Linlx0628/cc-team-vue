@@ -263,74 +263,93 @@ const topPeaks = computed(() =>
 </script>
 
 <template>
-  <section class="stack">
-    <header class="row-between">
-      <div>
-        <h2>并发监控</h2>
-        <p class="card-sub">按聚合窗口统计 · 超过 900 点分块合并，不丢弃峰值 · 每 30 秒刷新</p>
-      </div>
-      <div class="row" style="gap: 8px">
-        <div v-if="AVAILABLE_GRANULARITIES.length > 1" class="seg" aria-label="聚合粒度">
-          <button
-            v-for="option in AVAILABLE_GRANULARITIES"
-            :key="option.value"
-            type="button"
-            :class="{ on: granularity === option.value }"
-            @click="granularity = option.value"
-          >
-            {{ option.label }}
-          </button>
+  <div class="stack ws">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <h2 class="card-title">并发监控</h2>
+          <p class="card-hint">
+            按聚合窗口统计在途请求 · 超过 900 点分块合并且不丢弃峰值 · 分钟级每 30 秒刷新
+          </p>
         </div>
-        <span v-else class="badge" title="秒级桶后端尚未接入，当前仅提供分钟级">
-          {{ currentGranularity.label }}
-        </span>
-        <select v-model="window" class="input" aria-label="时间窗口">
-          <option v-for="option in windowOptions" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
+        <div class="card-tools">
+          <div v-if="AVAILABLE_GRANULARITIES.length > 1" class="seg" aria-label="聚合粒度">
+            <button
+              v-for="option in AVAILABLE_GRANULARITIES"
+              :key="option.value"
+              type="button"
+              :class="{ on: granularity === option.value }"
+              @click="granularity = option.value"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+          <span v-else class="badge badge-plain" title="秒级桶后端尚未接入，当前仅提供分钟级">
+            {{ currentGranularity.label }}
+          </span>
+          <select v-model="window" class="select window-select" aria-label="时间窗口">
+            <option v-for="option in windowOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+          <button class="btn btn-sm" type="button" @click="query.refetch()">刷新</button>
+        </div>
+      </header>
+      <div class="toolbar">
+        <span class="small muted">{{ summaryRange || '等待首个聚合窗口…' }}</span>
+        <span class="grow" />
+        <span class="badge badge-plain">{{ aggregationNote }}</span>
       </div>
-    </header>
+    </section>
 
-    <div v-if="query.isPending.value" class="skeleton" style="height: 360px" />
-    <div v-else-if="query.error.value" class="notice bad">
+    <div v-if="query.isPending.value" class="card">
+      <div class="skeleton" style="height: 320px" />
+    </div>
+    <div v-else-if="query.error.value" class="notice notice-bad">
       并发数据加载失败：{{ query.error.value.message }}
-      <button class="btn btn-sm" type="button" style="margin-left: 8px" @click="query.refetch()">
-        重试
-      </button>
+      <button class="btn btn-sm retry-btn" type="button" @click="query.refetch()">重试</button>
     </div>
     <template v-else>
-      <section class="metrics" id="concCards">
+      <section class="metrics">
         <MetricCard
           label="当前并发"
           :value="fmtNum(data?.current ?? 0)"
+          sub="最新聚合桶的峰值"
           title="最新聚合桶的峰值（接口 current 字段）"
         />
         <MetricCard
           label="平均并发"
           :value="averageText"
+          sub="在途时长 ÷ 窗口时长"
           title="窗口内所有在途请求的持续时长 ÷ 窗口时长"
         />
         <MetricCard
           label="峰值并发"
           :value="fmtNum(summary?.peak ?? 0)"
+          sub="同一时刻最大在途数"
           title="同一时刻的最大在途请求数"
         />
         <MetricCard
           label="窗口请求"
           :value="fmtNum(summary?.requests ?? 0)"
+          sub="窗口内开始的请求数"
           title="窗口内开始的请求数"
+        />
+        <MetricCard
+          label="图表数据点"
+          :value="fmtNum(chartPoints.length)"
+          :sub="`原始 ${fmtNum(points.length)} 点 · 每桶 ${effectiveBucketSeconds}s`"
         />
       </section>
 
       <section class="card">
-        <header>
-          <h2>在途并发曲线</h2>
-          <p class="card-sub">平均并发填充线 · 峰值并发为 #c2604f 虚线（[4,3]）</p>
+        <header class="card-head">
+          <div>
+            <h2 class="card-title">在途并发曲线</h2>
+            <p class="card-hint">平均并发填充线 · 峰值并发为红色虚线</p>
+          </div>
+          <span class="badge badge-plain">{{ currentGranularity.label }}聚合</span>
         </header>
-        <p v-if="summaryRange" id="concSummary" class="small muted" style="margin: 0 0 8px">
-          {{ summaryRange }}
-        </p>
         <ChartCanvas
           v-if="hasData"
           type="line"
@@ -339,23 +358,29 @@ const topPeaks = computed(() =>
           height="320px"
           aria-label="并发监控曲线"
         />
-        <EmptyState v-else text="该窗口无并发数据" />
-        <p id="concNote" class="small muted" style="margin: 8px 0 0">
-          {{ aggregationNote }}
-        </p>
-        <p class="small muted" style="margin: 2px 0 0">
-          请求数 = 窗口内开始的请求数；聚合窗口 =
-          平均并发计算所用的时间分母；秒级桶后端未接入，故不提供秒级选项。
-        </p>
+        <EmptyState
+          v-else
+          text="该窗口无并发数据"
+          hint="窗口内没有在途请求记录；切换到更长窗口（今日 / 近 7 天），或确认请求已进入代理。"
+        />
+        <div class="chart-notes">
+          <p class="small muted">
+            请求数 = 窗口内开始的请求数；聚合窗口 =
+            平均并发计算所用的时间分母；秒级桶后端未接入，故不提供秒级选项。
+          </p>
+        </div>
       </section>
 
       <section class="card">
-        <header>
-          <h2>峰值 Top 8</h2>
-          <p class="card-sub">按峰值降序，峰值相同再按平均并发降序</p>
+        <header class="card-head">
+          <div>
+            <h2 class="card-title">峰值 Top 8</h2>
+            <p class="card-hint">按峰值降序，峰值相同再按平均并发降序</p>
+          </div>
+          <span class="badge badge-plain">Top {{ topPeaks.length }}</span>
         </header>
-        <div class="table-wrap">
-          <table id="concTopTable" class="table">
+        <div v-if="topPeaks.length" class="table-wrap">
+          <table class="table">
             <thead>
               <tr>
                 <th>时间</th>
@@ -371,13 +396,48 @@ const topPeaks = computed(() =>
                 <td class="num mono-sm">{{ (Number(point.avg) || 0).toFixed(2) }}</td>
                 <td class="num mono-sm">{{ fmtNum(point.requests) }}</td>
               </tr>
-              <tr v-if="topPeaks.length === 0">
-                <td colspan="4" class="small muted">该窗口无并发数据</td>
-              </tr>
             </tbody>
           </table>
         </div>
+        <EmptyState
+          v-else
+          text="该窗口无峰值记录"
+          hint="窗口内还没有完成聚合的并发桶；稍后刷新或切换到更长窗口。"
+        />
       </section>
     </template>
-  </section>
+  </div>
 </template>
+
+<style scoped>
+.ws {
+  gap: 16px;
+}
+
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
+  flex-wrap: wrap;
+}
+
+.window-select {
+  width: 130px;
+}
+
+.retry-btn {
+  margin-left: 8px;
+}
+
+.chart-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.chart-notes p {
+  margin: 0;
+}
+</style>

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import type { NotificationItem } from '@/api/types'
-import { bjClock } from '@/utils/time'
+import { fmtStamp } from './helpers'
 
 const props = defineProps<{ unread: number; items: NotificationItem[] }>()
 const emit = defineEmits<{ readAll: []; openNotify: []; openItem: [item: NotificationItem] }>()
@@ -29,7 +29,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 <template>
   <div ref="root" class="bell">
     <button
-      class="btn ghost sm bell-btn"
+      class="btn btn-ghost btn-sm bell-btn"
       type="button"
       :aria-label="unread > 0 ? `通知，${unread} 条未读` : '通知'"
       :aria-expanded="open"
@@ -48,20 +48,20 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
           <button class="link bell-title" type="button" @click="emit('openItem', item)">
             {{ item.title }}
           </button>
-          <span class="muted mono">{{ item.createdAt ? bjClock(item.createdAt) : '' }}</span>
+          <span class="muted mono">{{ fmtStamp(item.createdAt) }}</span>
         </li>
         <li v-if="recent.length === 0" class="muted bell-empty">暂无通知</li>
       </ul>
       <footer class="bell-pop-foot">
         <button
-          class="btn ghost xs"
+          class="btn btn-ghost btn-xs"
           type="button"
           :disabled="unread === 0"
           @click="emit('readAll')"
         >
           全部已读
         </button>
-        <button class="btn ghost xs" type="button" @click="emit('openNotify')">
+        <button class="btn btn-ghost btn-xs" type="button" @click="emit('openNotify')">
           查看全部通知 →
         </button>
       </footer>
@@ -97,6 +97,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
   top: calc(100% + 8px);
   z-index: 30;
   width: 320px;
+  max-width: calc(100vw - 32px);
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -144,5 +145,15 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
   justify-content: space-between;
   padding: 8px 10px;
   border-top: 1px solid var(--border);
+}
+@media (max-width: 760px) {
+  .bell-pop {
+    position: fixed;
+    top: 62px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+  }
 }
 </style>

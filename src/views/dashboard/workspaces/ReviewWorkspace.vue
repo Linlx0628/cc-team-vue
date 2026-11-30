@@ -479,7 +479,7 @@ async function doExport(): Promise<void> {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack ws">
     <section class="metrics">
       <MetricCard
         label="评审状态"
@@ -505,18 +505,23 @@ async function doExport(): Promise<void> {
         sub="产生过意见且未整体标记已解决"
         :tone="unresolvedRuns > 0 ? 'warn' : 'ok'"
       />
+      <MetricCard
+        label="已配置仓库"
+        :value="fmtNum(status?.repos ?? repos.length)"
+        sub="可在「设置 → 代码评审」维护"
+      />
     </section>
 
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>代码评审</h2>
-          <p class="card-sub">
+          <h2 class="card-title">发起代码评审</h2>
+          <p class="card-hint">
             选择仓库与分支执行评审；支持按提交范围补评，运行详情含覆盖率与未评文件清单
           </p>
         </div>
-        <div class="row" style="gap: 8px; flex-wrap: wrap; justify-content: flex-end">
-          <select v-model="selectedRepo" class="select" aria-label="仓库">
+        <div class="card-tools">
+          <select v-model="selectedRepo" class="select repo-select" aria-label="仓库">
             <option value="">选择仓库…</option>
             <option v-for="repo in repos" :key="repo.id" :value="repo.id">
               {{ repo.name || repo.id }}{{ repo.branch ? ` · ${repo.branch}` : '' }}
@@ -524,7 +529,7 @@ async function doExport(): Promise<void> {
           </select>
           <select
             v-model="selectedBranch"
-            class="select"
+            class="select branch-select"
             aria-label="分支"
             :disabled="!selectedRepo || branchUnavailable"
           >
@@ -561,52 +566,72 @@ async function doExport(): Promise<void> {
           <span class="label">起始提交</span>
           <input
             v-model="fromSha"
-            class="input input-sm mono-sm"
+            class="input mono-sm"
             placeholder="如 1a2b3c4d（7~40 位 SHA）"
             spellcheck="false"
           />
         </label>
-        <span class="muted">→</span>
+        <span class="muted range-arrow">→</span>
         <label class="field range-field">
           <span class="label">结束提交</span>
           <input
             v-model="toSha"
-            class="input input-sm mono-sm"
+            class="input mono-sm"
             placeholder="如 9f8e7d6c（7~40 位 SHA）"
             spellcheck="false"
           />
         </label>
-        <span class="small muted">
+        <span class="small muted range-note">
           补评只检查 from→to 之间的提交，不推进增量游标；两侧都填 Git 提交 SHA。
         </span>
       </div>
 
-      <div v-if="!status?.enabled" class="notice notice-warn">
-        代码评审未启用：请先在「设置 → 代码评审」中开启并配置仓库。
+      <div class="review-notices">
+        <div v-if="!status?.enabled" class="notice notice-warn">
+          代码评审未启用：请先在「设置 → 代码评审」中开启并配置仓库。
+        </div>
+        <div v-if="selectedRepo && branchUnavailable" class="notice notice-warn">
+          分支列表不可用{{
+            branchError ? `：${branchError}` : '（接口无返回）'
+          }}。已禁用手动触发，请检查仓库地址、git 凭据或服务器 git 环境。
+        </div>
+        <div
+          v-if="startHint && status?.enabled && selectedRepo && !branchUnavailable"
+          class="notice"
+        >
+          {{ startHint }}
+        </div>
+        <div v-if="status?.probe && status.probe.gitOk === false" class="notice notice-warn">
+          服务器 git 探测未通过{{
+            status.probe.gitVersion ? `（${status.probe.gitVersion}）` : ''
+          }}，分支读取和评审可能失败。
+        </div>
+        <div v-if="status?.budgetExhausted" class="notice notice-bad">
+          今日评审 token 预算已用尽（{{ todayBudgetText }}），新的评审任务可能被拒绝。
+        </div>
       </div>
-      <div v-if="selectedRepo && branchUnavailable" class="notice notice-warn">
-        分支列表不可用{{
-          branchError ? `：${branchError}` : '（接口无返回）'
-        }}。已禁用手动触发，请检查仓库地址、git 凭据或服务器 git 环境。
-      </div>
-      <div v-if="startHint && status?.enabled && selectedRepo && !branchUnavailable" class="notice">
-        {{ startHint }}
-      </div>
-      <div v-if="status?.probe && status.probe.gitOk === false" class="notice notice-warn">
-        服务器 git 探测未通过{{
-          status.probe.gitVersion ? `（${status.probe.gitVersion}）` : ''
-        }}，分支读取和评审可能失败。
-      </div>
-      <div v-if="status?.budgetExhausted" class="notice notice-bad">
-        今日评审 token 预算已用尽（{{ todayBudgetText }}），新的评审任务可能被拒绝。
-      </div>
+    </section>
 
-      <div class="row-between runs-toolbar">
-        <div class="row" style="gap: 8px">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <h2 class="card-title">评审记录</h2>
+          <p class="card-hint">
+            {{
+              runsQuery.data.value?.total
+                ? `服务端共 ${fmtNum(runsQuery.data.value.total)} 条，`
+                : ''
+            }}最多加载最近 200 条 · 当前筛选 {{ fmtNum(filteredRuns.length) }} 条
+          </p>
+        </div>
+        <span class="badge badge-plain">第 {{ page }} / {{ pageCount }} 页</span>
+      </header>
+
+      <div class="runs-toolbar">
+        <div class="filters">
           <input
             v-model="search"
-            class="input input-sm"
-            style="width: 220px"
+            class="input search-runs"
             placeholder="搜索 # / 仓库 / 分支 / 提交 / 结论"
             aria-label="搜索评审运行"
           />
@@ -618,147 +643,152 @@ async function doExport(): Promise<void> {
           </select>
           <span class="small muted">共 {{ fmtNum(filteredRuns.length) }} 条</span>
         </div>
-        <span class="small muted">
-          {{
-            runsQuery.data.value?.total
-              ? `服务端共 ${fmtNum(runsQuery.data.value.total)} 条，`
-              : ''
-          }}最多加载最近 200 条
-        </span>
       </div>
 
       <div v-if="runsQuery.isPending.value" class="skeleton" style="height: 160px" />
-      <div v-else-if="runsQuery.isError.value" class="notice notice-bad">评审记录加载失败</div>
-      <div v-else class="table-wrap">
-        <table class="table runs-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>仓库 / 分支</th>
-              <th>状态</th>
-              <th>范围</th>
-              <th class="num">覆盖</th>
-              <th class="num">意见</th>
-              <th>触发</th>
-              <th>时间</th>
-              <th>耗时</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="run in pagedRuns" :key="run.id">
-              <td class="mono-sm">
-                {{ run.id }}
-                <span v-if="run.resolved" class="badge badge-ok" title="运行级已解决">已解决</span>
-              </td>
-              <td>
-                <div>{{ run.repo || run.repoName || '—' }}</div>
-                <div class="mono-sm muted">{{ run.branch || '—' }}</div>
-              </td>
-              <td>
-                <span class="badge" :class="STATUS_BADGE[run.status] ?? 'badge-plain'">
-                  {{ run.statusLabel || run.status }}
-                </span>
-              </td>
-              <td class="small">
-                <div>{{ rangeText(run) }}</div>
-                <div v-if="run.rangeNote" class="muted run-note" :title="run.rangeNote">
-                  {{ run.rangeNote }}
-                </div>
-              </td>
-              <td class="num mono-sm">
-                <template
-                  v-if="
-                    run.filesReviewed ||
-                    run.coverage?.selected ||
-                    run.coverage?.completed ||
-                    run.coverageIncomplete
-                  "
-                >
-                  {{ fmtNum(run.coverage?.completed ?? run.filesReviewed ?? 0) }}/{{
-                    fmtNum(run.coverage?.selected ?? run.filesReviewed ?? 0)
-                  }}
-                  <span v-if="run.coverageIncomplete" class="badge badge-warn">未评全</span>
-                </template>
-                <span v-else class="muted">—</span>
-              </td>
-              <td class="num mono-sm">
-                {{ fmtNum(run.commentsCount ?? run.comments ?? 0) }}
-                <span
-                  v-if="run.droppedComments"
-                  class="badge badge-warn"
-                  title="缺少取证推理，未入库"
-                >
-                  丢弃 {{ run.droppedComments }}
-                </span>
-                <span v-if="run.dismissedCount" class="small muted" title="已标记不处理">
-                  · {{ run.dismissedCount }} 不处理
-                </span>
-              </td>
-              <td class="small">
-                <div>{{ run.triggerLabel || run.trigger || '—' }}</div>
-                <div class="muted">{{ run.actor || run.author || '' }}</div>
-              </td>
-              <td class="mono-sm nowrap">{{ bjClock(run.createdAt ?? '') }}</td>
-              <td class="mono-sm nowrap">{{ runDuration(run) }}</td>
-              <td>
-                <div class="row run-actions">
-                  <button class="btn btn-xs" type="button" @click="openDetail(run)">详情</button>
-                  <button
-                    v-if="ACTIVE_STATUSES.has(run.status)"
-                    class="btn btn-xs"
-                    type="button"
-                    @click="doCancel(run)"
+      <div v-else-if="runsQuery.isError.value" class="notice notice-bad">
+        评审记录加载失败，请稍后重试。
+      </div>
+      <template v-else-if="pagedRuns.length">
+        <div class="table-wrap">
+          <table class="table runs-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>仓库 / 分支</th>
+                <th>状态</th>
+                <th>范围</th>
+                <th class="num">覆盖</th>
+                <th class="num">意见</th>
+                <th>触发</th>
+                <th>时间</th>
+                <th>耗时</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="run in pagedRuns" :key="run.id">
+                <td class="mono-sm">
+                  {{ run.id }}
+                  <span v-if="run.resolved" class="badge badge-ok" title="运行级已解决"
+                    >已解决</span
                   >
-                    取消
-                  </button>
-                  <button
+                </td>
+                <td>
+                  <div>{{ run.repo || run.repoName || '—' }}</div>
+                  <div class="mono-sm muted">{{ run.branch || '—' }}</div>
+                </td>
+                <td>
+                  <span class="badge" :class="STATUS_BADGE[run.status] ?? 'badge-plain'">
+                    {{ run.statusLabel || run.status }}
+                  </span>
+                </td>
+                <td class="small">
+                  <div>{{ rangeText(run) }}</div>
+                  <div v-if="run.rangeNote" class="muted run-note" :title="run.rangeNote">
+                    {{ run.rangeNote }}
+                  </div>
+                </td>
+                <td class="num mono-sm">
+                  <template
                     v-if="
-                      (run.commentsCount ?? run.comments ?? 0) > 0 &&
-                      !ACTIVE_STATUSES.has(run.status)
+                      run.filesReviewed ||
+                      run.coverage?.selected ||
+                      run.coverage?.completed ||
+                      run.coverageIncomplete
                     "
-                    class="btn btn-xs"
-                    type="button"
-                    @click="doNotify(run)"
                   >
-                    通知
-                  </button>
-                  <button
-                    v-if="!ACTIVE_STATUSES.has(run.status)"
-                    class="btn btn-xs"
-                    type="button"
-                    @click="doDelete(run)"
+                    {{ fmtNum(run.coverage?.completed ?? run.filesReviewed ?? 0) }}/{{
+                      fmtNum(run.coverage?.selected ?? run.filesReviewed ?? 0)
+                    }}
+                    <span v-if="run.coverageIncomplete" class="badge badge-warn">未评全</span>
+                  </template>
+                  <span v-else class="muted">—</span>
+                </td>
+                <td class="num mono-sm">
+                  {{ fmtNum(run.commentsCount ?? run.comments ?? 0) }}
+                  <span
+                    v-if="run.droppedComments"
+                    class="badge badge-warn"
+                    title="缺少取证推理，未入库"
                   >
-                    删除
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="pagedRuns.length === 0">
-              <td colspan="10" class="muted small">
-                {{ runs.length === 0 ? '暂无评审记录' : '没有符合筛选条件的评审记录' }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div v-if="pageCount > 1" class="row-between pager">
-        <span class="small muted">第 {{ page }} / {{ pageCount }} 页</span>
-        <div class="row">
-          <button class="btn btn-xs" type="button" :disabled="page <= 1" @click="page -= 1">
-            上一页
-          </button>
-          <button class="btn btn-xs" type="button" :disabled="page >= pageCount" @click="page += 1">
-            下一页
-          </button>
+                    丢弃 {{ run.droppedComments }}
+                  </span>
+                  <span v-if="run.dismissedCount" class="small muted" title="已标记不处理">
+                    · {{ run.dismissedCount }} 不处理
+                  </span>
+                </td>
+                <td class="small">
+                  <div>{{ run.triggerLabel || run.trigger || '—' }}</div>
+                  <div class="muted">{{ run.actor || run.author || '' }}</div>
+                </td>
+                <td class="mono-sm nowrap">{{ bjClock(run.createdAt ?? '') }}</td>
+                <td class="mono-sm nowrap">{{ runDuration(run) }}</td>
+                <td>
+                  <div class="run-actions">
+                    <button class="btn btn-xs" type="button" @click="openDetail(run)">详情</button>
+                    <button
+                      v-if="ACTIVE_STATUSES.has(run.status)"
+                      class="btn btn-xs"
+                      type="button"
+                      @click="doCancel(run)"
+                    >
+                      取消
+                    </button>
+                    <button
+                      v-if="
+                        (run.commentsCount ?? run.comments ?? 0) > 0 &&
+                        !ACTIVE_STATUSES.has(run.status)
+                      "
+                      class="btn btn-xs"
+                      type="button"
+                      @click="doNotify(run)"
+                    >
+                      通知
+                    </button>
+                    <button
+                      v-if="!ACTIVE_STATUSES.has(run.status)"
+                      class="btn btn-xs"
+                      type="button"
+                      @click="doDelete(run)"
+                    >
+                      删除
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
+        <div v-if="pageCount > 1" class="row-between pager">
+          <span class="small muted">第 {{ page }} / {{ pageCount }} 页</span>
+          <div class="pager-actions">
+            <button class="btn btn-xs" type="button" :disabled="page <= 1" @click="page -= 1">
+              上一页
+            </button>
+            <button
+              class="btn btn-xs"
+              type="button"
+              :disabled="page >= pageCount"
+              @click="page += 1"
+            >
+              下一页
+            </button>
+          </div>
+        </div>
+      </template>
       <EmptyState
-        v-if="!runsQuery.isPending.value && runs.length === 0"
+        v-else-if="runs.length === 0"
         text="暂无评审记录"
-        hint="在「设置 → 代码评审」添加仓库并触发首次评审。"
+        hint="在「设置 → 代码评审」添加仓库并触发首次评审后，运行记录会出现在这里。"
       />
-      <p class="small muted" style="margin-top: 8px">
+      <EmptyState
+        v-else
+        text="没有符合筛选条件的评审记录"
+        hint="清除搜索关键字或把状态筛选改回「全部状态」。"
+      />
+
+      <p class="small muted runs-note">
         {{
           status?.repos ? `已配置 ${status.repos} 个仓库 · ` : ''
         }}运行记录按保留策略自动清理；通知方式与保留天数在「设置 → 代码评审」配置。
@@ -772,7 +802,7 @@ async function doExport(): Promise<void> {
       @close="detailId = null"
     >
       <template #sub>
-        <p v-if="detailRun" class="small muted" style="margin: 4px 0 0">
+        <p v-if="detailRun" class="small muted run-sub">
           {{ detailRun.repo || detailRun.repoName || '—' }} · {{ detailRun.branch || '—' }} ·
           <span class="badge" :class="STATUS_BADGE[detailRun.status] ?? 'badge-plain'">
             {{ detailRun.statusLabel || detailRun.status }}
@@ -912,25 +942,24 @@ async function doExport(): Promise<void> {
         </details>
 
         <div class="row-between comments-head">
-          <div class="row" style="gap: 8px">
-            <span class="eyebrow" style="margin: 0">评审意见</span>
+          <div class="comment-title">
+            <span class="eyebrow">评审意见</span>
             <span class="small muted">
               共 {{ fmtNum(commentsCount) }} 条<template v-if="detailRun.dismissedCount">
                 · {{ fmtNum(detailRun.dismissedCount) }} 条不处理</template
               >
             </span>
           </div>
-          <div class="row" style="gap: 6px">
+          <div class="comment-filters">
             <input
               v-model="commentSearch"
-              class="input input-sm"
-              style="width: 190px"
+              class="input search-comments"
               placeholder="搜索路径或意见内容"
               aria-label="搜索评审意见"
             />
-            <label class="check small">
+            <label class="check-line comment-filter">
               <input v-model="onlyOpen" type="checkbox" />
-              仅看未处理
+              <span>仅看未处理</span>
             </label>
           </div>
         </div>
@@ -953,8 +982,8 @@ async function doExport(): Promise<void> {
           class="comment-card"
           :class="{ 'is-dismissed': comment.dismissed }"
         >
-          <header class="row-between">
-            <span class="row" style="gap: 6px; min-width: 0">
+          <header class="row-between comment-head">
+            <span class="comment-path-row">
               <span class="badge badge-plain">#{{ comment.idx ?? comment.id }}</span>
               <span class="mono-sm comment-path" :title="comment.path">
                 {{ comment.path || '—'
@@ -965,7 +994,7 @@ async function doExport(): Promise<void> {
                 }}
               </span>
             </span>
-            <span class="row" style="gap: 6px">
+            <span class="comment-actions">
               <span
                 v-if="comment.dismissed"
                 class="badge badge-warn"
@@ -998,7 +1027,7 @@ async function doExport(): Promise<void> {
 
         <div v-if="filteredComments.length > 0 && commentPageCount > 1" class="row-between pager">
           <span class="small muted">第 {{ commentPage }} / {{ commentPageCount }} 页</span>
-          <div class="row">
+          <div class="pager-actions">
             <button
               class="btn btn-xs"
               type="button"
@@ -1029,7 +1058,7 @@ async function doExport(): Promise<void> {
       </div>
 
       <template #footer>
-        <div class="row" style="gap: 8px; margin-right: auto">
+        <div class="dialog-actions footer-actions">
           <button
             class="btn btn-sm"
             type="button"
@@ -1064,13 +1093,88 @@ async function doExport(): Promise<void> {
 </template>
 
 <style scoped>
-.runs-toolbar {
-  margin: 12px 0 8px;
-  gap: 10px;
+.ws {
+  gap: 16px;
+}
+
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
   flex-wrap: wrap;
 }
 
+.card-tools {
+  flex-shrink: 0;
+}
+
+.repo-select {
+  width: 220px;
+}
+
+.branch-select {
+  width: 160px;
+}
+
+.review-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-notices:empty {
+  display: none;
+}
+
+.runs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.filters .select {
+  flex: 0 0 190px;
+  width: 190px;
+}
+
+.search-runs {
+  width: 280px;
+  max-width: 100%;
+}
+
+.pager-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.runs-note {
+  margin: 8px 0 0;
+}
+
+.run-sub {
+  margin: 4px 0 0;
+}
+
+.runs-table {
+  min-width: 1000px;
+}
+
+.runs-table th,
 .runs-table td {
+  padding-right: 7px;
+  padding-left: 7px;
   vertical-align: top;
 }
 
@@ -1082,8 +1186,14 @@ async function doExport(): Promise<void> {
 }
 
 .run-actions {
+  display: flex;
   gap: 4px;
   flex-wrap: nowrap;
+}
+
+.run-actions .btn {
+  padding-right: 6px;
+  padding-left: 6px;
 }
 
 .range-bar {
@@ -1091,7 +1201,7 @@ async function doExport(): Promise<void> {
   align-items: flex-end;
   gap: 10px;
   flex-wrap: wrap;
-  margin: 0 0 12px;
+  margin: 4px 0 12px;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1099,7 +1209,16 @@ async function doExport(): Promise<void> {
 }
 
 .range-field {
-  min-width: 190px;
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.range-note {
+  flex-basis: 100%;
+}
+
+.range-arrow {
+  padding-bottom: 8px;
 }
 
 .pager {
@@ -1137,17 +1256,17 @@ async function doExport(): Promise<void> {
 
 .degraded-banner {
   padding: 11px 13px;
-  border: 1px solid #e6d5ad;
-  border-left: 3px solid var(--orange);
+  border: 1px solid var(--amber-soft);
+  border-left: 3px solid var(--amber);
   border-radius: var(--radius-sm);
-  background: #fbf4e3;
-  color: #6f4a00;
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 
 .degraded-title {
   margin-bottom: 4px;
   font-weight: 650;
-  color: var(--degraded);
+  color: var(--amber);
 }
 
 .degraded-extra {
@@ -1193,6 +1312,61 @@ async function doExport(): Promise<void> {
   margin-top: 4px;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.comment-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.comment-title .eyebrow {
+  margin: 0;
+}
+
+.comment-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.search-comments {
+  width: 190px;
+  max-width: 100%;
+}
+
+.comment-filter {
+  font-size: 12px;
+}
+
+.comment-head {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.comment-path-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.footer-actions {
+  margin-right: auto;
 }
 
 .comment-card {
@@ -1257,5 +1431,40 @@ async function doExport(): Promise<void> {
 .backend-gap {
   padding-top: 6px;
   border-top: 1px dashed var(--border);
+}
+
+@media (max-width: 1024px) {
+  .card-head {
+    align-items: flex-start;
+  }
+
+  .card-tools {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .repo-select,
+  .branch-select {
+    flex: 1 1 160px;
+    width: auto;
+    min-width: 0;
+  }
+
+  .search-runs {
+    width: 100%;
+  }
+
+  .filters {
+    flex-wrap: wrap;
+  }
+
+  .filters .select {
+    flex: 1 1 160px;
+    width: auto;
+  }
+
+  .runs-table {
+    min-width: 900px;
+  }
 }
 </style>

@@ -1,54 +1,94 @@
 <template>
-  <section class="card">
-    <header class="card-head">
+  <div class="page">
+    <header class="page-head">
       <div>
-        <p class="eyebrow">Users</p>
-        <h2>用户管理</h2>
-        <p class="muted">全局成员与虚拟 Key；方案下的真实上游 Key 在「方案配置 → 成员」中维护。</p>
+        <h1>用户管理</h1>
+        <p class="page-sub">
+          全局成员与虚拟 Key；方案下的真实上游 Key 在「方案配置 → 成员」中维护。
+        </p>
       </div>
-      <button class="btn primary sm" @click="createUser">＋ 新增成员</button>
+      <div class="card-tools">
+        <span class="badge badge-plain">共 {{ rows.length }} 个成员</span>
+      </div>
     </header>
 
-    <table class="table">
-      <thead>
-        <tr>
-          <th>虚拟 Key</th>
-          <th>成员名</th>
-          <th>过期时间</th>
-          <th>禁用</th>
-          <th>超级用户</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in rows" :key="row.key">
-          <td class="mono">{{ row.key }}</td>
-          <td><input v-model="row.username" class="input sm" /></td>
-          <td><input v-model="row.expiresAt" type="date" class="input sm" /></td>
-          <td><input v-model="row.disabled" type="checkbox" /></td>
-          <td><input v-model="row.superUser" type="checkbox" /></td>
-          <td>
-            <div class="toolbar">
-              <button class="btn accent xs" @click="saveUser(row)">保存</button>
-              <button class="btn danger xs" @click="removeUser(row)">删除</button>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">成员列表</div>
+          <div class="card-hint">
+            修改后需点行内「保存」提交；过期时间按北京时间当天 23:59:59 计算。
+          </div>
+        </div>
+      </header>
 
-    <div class="row-inline">
-      <input v-model="newKey" class="input sm" placeholder="虚拟 Key（留空自动生成）" />
-      <input v-model="newName" class="input sm" placeholder="成员名" />
-      <button class="btn primary sm" @click="createUser">＋ 新增成员</button>
-    </div>
+      <div class="table-wrap">
+        <table class="table users-table">
+          <thead>
+            <tr>
+              <th class="nowrap">虚拟 Key</th>
+              <th>成员名</th>
+              <th class="nowrap">过期时间</th>
+              <th class="users-flag">禁用</th>
+              <th class="users-flag">超级用户</th>
+              <th class="nowrap">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.key">
+              <td class="mono-sm">{{ row.key }}</td>
+              <td>
+                <input
+                  v-model="row.username"
+                  class="input input-sm cell-input"
+                  aria-label="成员名"
+                />
+              </td>
+              <td>
+                <input
+                  v-model="row.expiresAt"
+                  type="date"
+                  class="input input-sm users-date"
+                  aria-label="过期时间"
+                />
+              </td>
+              <td class="users-flag">
+                <input v-model="row.disabled" type="checkbox" aria-label="禁用" />
+              </td>
+              <td class="users-flag">
+                <input v-model="row.superUser" type="checkbox" aria-label="超级用户" />
+              </td>
+              <td class="nowrap">
+                <div class="row-actions">
+                  <button class="btn btn-sm" type="button" @click="saveUser(row)">保存</button>
+                  <button class="btn btn-danger btn-sm" type="button" @click="removeUser(row)">
+                    删除
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="rows.length === 0">
+              <td colspan="6" class="table-empty">
+                还没有成员。在下方填写成员名（虚拟 Key 可留空自动生成）后点击「新增成员」。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-    <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
-  </section>
+      <div class="form-actions users-create">
+        <input v-model="newKey" class="input users-key" placeholder="虚拟 Key（留空自动生成）" />
+        <input v-model="newName" class="input users-name" placeholder="成员名" />
+        <button class="btn btn-primary" type="button" @click="createUser">新增成员</button>
+      </div>
+
+      <p v-if="message" class="notice users-msg" :class="noticeClass">{{ message }}</p>
+    </section>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
 import { deleteGlobalUser, saveGlobalUser } from '@/api/endpoints'
@@ -71,6 +111,13 @@ const newKey = ref('')
 const newName = ref('')
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
+const noticeClass = computed(() =>
+  messageTone.value === 'bad'
+    ? 'notice-bad'
+    : messageTone.value === 'warn'
+      ? 'notice-warn'
+      : 'notice-accent',
+)
 
 watch(
   () => props.view,
@@ -158,26 +205,78 @@ async function invalidate(): Promise<void> {
 </script>
 
 <style scoped>
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  align-items: flex-start;
+.users-table {
+  table-layout: fixed;
 }
-.card-head h2 {
-  margin: 2px 0 4px;
-  font-size: 22px;
+
+.users-table th:nth-child(1) {
+  width: 200px;
 }
-.row-inline {
+
+.users-table th:nth-child(3) {
+  width: 150px;
+}
+
+.users-flag {
+  width: 84px;
+  text-align: center;
+}
+
+.users-flag input {
+  accent-color: var(--accent);
+}
+
+.cell-input {
+  width: 100%;
+}
+
+.users-date {
+  width: 100%;
+}
+
+.row-actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.users-create {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  justify-content: flex-end;
+}
+
+.users-key {
+  width: 220px;
+}
+
+.users-name {
+  width: 160px;
+}
+
+.users-msg {
   margin-top: 12px;
 }
-.mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
+
+@media (width < 1024px) {
+  .users-key,
+  .users-name {
+    width: 100%;
+  }
+}
+
+/* 操作行内控件统一高度，避免主/次按钮与输入框高低不齐 */
+.form-actions .btn,
+.form-actions .btn-sm,
+.form-actions .input,
+.form-actions .select {
+  height: 34px;
+  padding-block: 0;
+}
+
+.form-actions .input,
+.form-actions .select {
+  min-height: 34px;
 }
 </style>

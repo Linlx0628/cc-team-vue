@@ -1,31 +1,32 @@
 <template>
-  <section class="card">
-    <header class="card-head">
+  <div class="page">
+    <header class="page-head">
       <div>
-        <p class="eyebrow">Global Proxy</p>
-        <h2>全局代理</h2>
-        <p class="muted">
+        <h1>全局代理</h1>
+        <p class="page-sub">
           对所有方案生效的请求超时、重试、限流、上传预算，以及签到、加量申请与自动配额调整。
         </p>
       </div>
-      <div class="toolbar">
-        <button class="btn accent sm" :disabled="saving" @click="save">
-          {{ saving ? '保存中…' : '保存全局配置' }}
-        </button>
+      <div class="card-tools">
+        <span class="badge badge-plain">保存后以服务端回读值为准</span>
       </div>
     </header>
 
-    <div class="bullet">
-      <h3>超时与重试</h3>
-      <p class="muted small">
-        超时含首包等待；流式空闲超时只在上游持续无数据时触发。熔断在连续失败达到阈值后暂停该上游。
-      </p>
-      <div class="form-grid">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">超时与重试</div>
+          <div class="card-hint">
+            超时含首包等待；流式空闲超时只在上游持续无数据时触发。熔断在连续失败达到阈值后暂停该上游。
+          </div>
+        </div>
+      </header>
+      <div class="form-grid three">
         <label class="field">
-          <span>JSON 请求超时（ms）</span>
+          <span class="label">JSON 请求超时（ms）</span>
           <input
             v-model.number="form.timeout"
-            class="input"
+            class="input num"
             type="number"
             min="10000"
             max="600000"
@@ -33,10 +34,10 @@
           />
         </label>
         <label class="field">
-          <span>流式请求超时（ms）</span>
+          <span class="label">流式请求超时（ms）</span>
           <input
             v-model.number="form.streamTimeout"
-            class="input"
+            class="input num"
             type="number"
             min="60000"
             max="1800000"
@@ -44,10 +45,10 @@
           />
         </label>
         <label class="field">
-          <span>流式空闲超时（ms）</span>
+          <span class="label">流式空闲超时（ms）</span>
           <input
             v-model.number="form.streamIdleTimeout"
-            class="input"
+            class="input num"
             type="number"
             min="1000"
             max="600000"
@@ -55,14 +56,20 @@
           />
         </label>
         <label class="field">
-          <span>最大重试次数</span>
-          <input v-model.number="form.maxRetries" class="input" type="number" min="0" max="10" />
+          <span class="label">最大重试次数</span>
+          <input
+            v-model.number="form.maxRetries"
+            class="input num"
+            type="number"
+            min="0"
+            max="10"
+          />
         </label>
         <label class="field">
-          <span>重试基础延迟（ms）</span>
+          <span class="label">重试基础延迟（ms）</span>
           <input
             v-model.number="form.retryDelay"
-            class="input"
+            class="input num"
             type="number"
             min="100"
             max="30000"
@@ -70,24 +77,28 @@
           />
         </label>
         <label class="field">
-          <span>可重试状态码</span>
-          <input v-model="form.retryableStatusCodes" class="input" placeholder="429,502,503,504" />
+          <span class="label">可重试状态码</span>
+          <input
+            v-model="form.retryableStatusCodes"
+            class="input mono-sm"
+            placeholder="429,502,503,504"
+          />
         </label>
         <label class="field">
-          <span>熔断失败阈值</span>
+          <span class="label">熔断失败阈值</span>
           <input
             v-model.number="form.circuitBreakerFailures"
-            class="input"
+            class="input num"
             type="number"
             min="1"
             max="50"
           />
         </label>
         <label class="field">
-          <span>熔断冷却（ms）</span>
+          <span class="label">熔断冷却（ms）</span>
           <input
             v-model.number="form.circuitBreakerCooldown"
-            class="input"
+            class="input num"
             type="number"
             min="1000"
             max="300000"
@@ -95,97 +106,107 @@
           />
         </label>
         <label class="field">
-          <span>限流回落（秒）</span>
+          <span class="label">限流回落（秒）</span>
           <input
             v-model.number="form.rateLimitFallbackSeconds"
-            class="input"
+            class="input num"
             type="number"
             min="1"
             max="3600"
           />
         </label>
         <label class="field">
-          <span>粘性会话 TTL（秒）</span>
+          <span class="label">粘性会话 TTL（秒）</span>
           <input
             v-model.number="form.stickySessionTtlSeconds"
-            class="input"
+            class="input num"
             type="number"
             min="0"
             max="86400"
           />
         </label>
         <label class="field">
-          <span>请求体上限（MB）</span>
+          <span class="label">请求体上限（MB）</span>
           <input
             v-model.number="form.maxRequestBodyMb"
-            class="input"
+            class="input num"
             type="number"
             min="0"
             step="1"
           />
-          <small class="muted">0 = 不限制；保存时换算为字节。</small>
+          <span class="field-hint">0 = 不限制；保存时换算为字节。</span>
         </label>
       </div>
-    </div>
+    </section>
 
-    <div class="bullet">
-      <h3>流量控制</h3>
-      <p class="muted small">按用户与来源 IP 限速；0 表示对应维度不限制（每用户并发至少为 1）。</p>
-      <div class="form-grid">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">流量控制</div>
+          <div class="card-hint">
+            按用户与来源 IP 限速；0 表示对应维度不限制（每用户并发至少为 1）。
+          </div>
+        </div>
+      </header>
+      <div class="form-grid three">
         <label class="field">
-          <span>每用户最大并发数</span>
+          <span class="label">每用户最大并发数</span>
           <input
             v-model.number="form.maxConcurrentPerUser"
-            class="input"
+            class="input num"
             type="number"
             min="1"
             max="50"
           />
         </label>
         <label class="field">
-          <span>每用户每分钟请求数</span>
+          <span class="label">每用户每分钟请求数</span>
           <input
             v-model.number="form.rateLimitPerMinute"
-            class="input"
+            class="input num"
             type="number"
             min="1"
             max="600"
           />
         </label>
         <label class="field">
-          <span>每 IP 每分钟请求数</span>
+          <span class="label">每 IP 每分钟请求数</span>
           <input
             v-model.number="form.ipRateLimitPerMinute"
-            class="input"
+            class="input num"
             type="number"
             min="0"
             max="100000"
           />
         </label>
       </div>
-    </div>
+    </section>
 
-    <div class="bullet">
-      <h3>大请求上传预算</h3>
-      <p class="muted small">
-        请求体超过最小字节时，允许按倍数逐次扩大超时/重试预算；尝试次数为 0 表示关闭预算。
-      </p>
-      <div class="form-grid">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">大请求上传预算</div>
+          <div class="card-hint">
+            请求体超过最小字节时，允许按倍数逐次扩大超时/重试预算；尝试次数为 0 表示关闭预算。
+          </div>
+        </div>
+      </header>
+      <div class="form-grid three">
         <label class="field">
-          <span>预算尝试次数</span>
+          <span class="label">预算尝试次数</span>
           <input
             v-model.number="form.uploadBudgetAttempts"
-            class="input"
+            class="input num"
             type="number"
             min="0"
             max="100"
           />
         </label>
         <label class="field">
-          <span>每次扩大倍数</span>
+          <span class="label">每次扩大倍数</span>
           <input
             v-model.number="form.uploadBudgetBytesMult"
-            class="input"
+            class="input num"
             type="number"
             min="1"
             max="1000"
@@ -193,23 +214,31 @@
           />
         </label>
         <label class="field">
-          <span>触发预算的最小请求体（MB）</span>
+          <span class="label">触发预算的最小请求体（MB）</span>
           <input
             v-model.number="form.uploadBudgetMinMb"
-            class="input"
+            class="input num"
             type="number"
             min="0"
             step="1"
           />
         </label>
       </div>
-    </div>
+    </section>
 
-    <div class="bullet">
-      <h3>图片识别桥接</h3>
-      <div class="form-grid">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">图片识别桥接</div>
+          <div class="card-hint">
+            指定后所有方案的图片转述请求固定走该方案的上游与密钥；订阅制编码端点可能以 405
+            拒绝普通转述请求。
+          </div>
+        </div>
+      </header>
+      <div class="form-grid two">
         <label class="field">
-          <span>图片识别专用方案</span>
+          <span class="label">图片识别专用方案</span>
           <select v-model="form.imageBridgeProfile" class="select">
             <option value="">不指定（跟随成员所在方案）</option>
             <option v-for="profile in profileOptions" :key="profile.name" :value="profile.name">
@@ -218,76 +247,79 @@
           </select>
         </label>
       </div>
-      <p class="muted small">
-        指定后所有方案的图片转述请求固定走该方案的上游与密钥；订阅制编码端点可能以 405
-        拒绝普通转述请求。
-      </p>
-    </div>
+    </section>
 
-    <div class="bullet">
-      <h3>自动配额调整</h3>
-      <label class="check-line">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">自动配额调整</div>
+          <div class="card-hint">
+            每日评估一次；命中条件时按增长率自动上调，受单次增幅与配额上限约束。
+          </div>
+        </div>
+      </header>
+      <label class="check">
         <input v-model="form.aqEnabled" type="checkbox" />
         启用自动调整（每日评估一次，符合条件自动上调配额）
       </label>
-      <div class="form-grid">
+      <div class="form-grid three" :class="{ 'is-muted': !form.aqEnabled }">
         <label class="field">
-          <span>评估周期（天）</span>
-          <input v-model.number="form.aqPeriod" class="input" type="number" min="1" max="90" />
+          <span class="label">评估周期（天）</span>
+          <input v-model.number="form.aqPeriod" class="input num" type="number" min="1" max="90" />
         </label>
         <label class="field">
-          <span>命中阈值（%）</span>
+          <span class="label">命中阈值（%）</span>
           <input
             v-model.number="form.aqHitThresholdPct"
-            class="input"
+            class="input num"
             type="number"
             min="50"
             max="100"
             step="5"
           />
-          <small class="muted">用量达到配额的多少算命中。</small>
+          <span class="field-hint">用量达到配额的多少算命中。</span>
         </label>
         <label class="field">
-          <span>触发命中率（%）</span>
+          <span class="label">触发命中率（%）</span>
           <input
             v-model.number="form.aqTriggerRatePct"
-            class="input"
+            class="input num"
             type="number"
             min="30"
             max="100"
             step="10"
           />
-          <small class="muted">命中天数占评估周期多少才触发。</small>
+          <span class="field-hint">命中天数占评估周期多少才触发。</span>
         </label>
         <label class="field">
-          <span>增长率（%）</span>
+          <span class="label">增长率（%）</span>
           <input
             v-model.number="form.aqIncreasePct"
-            class="input"
+            class="input num"
             type="number"
             min="0"
             max="900"
             step="5"
           />
-          <small class="muted">每次上调比例，15 = ×1.15。</small>
+          <span class="field-hint">每次上调比例，15 = ×1.15。</span>
         </label>
         <label class="field">
-          <span>安全系数（%）</span>
+          <span class="label">安全系数（%）</span>
           <input
             v-model.number="form.aqSafetyPct"
-            class="input"
+            class="input num"
             type="number"
             min="0"
             max="1000"
             step="5"
           />
-          <small class="muted">按均值计算时的余量，130 = ×1.3。</small>
+          <span class="field-hint">按均值计算时的余量，130 = ×1.3。</span>
         </label>
         <label class="field">
-          <span>单次最大增幅（倍）</span>
+          <span class="label">单次最大增幅（倍）</span>
           <input
             v-model.number="form.aqMaxIncrease"
-            class="input"
+            class="input num"
             type="number"
             min="1"
             max="10"
@@ -295,106 +327,121 @@
           />
         </label>
         <label class="field">
-          <span>配额上限（token）</span>
+          <span class="label">配额上限（token）</span>
           <input
             v-model.number="form.aqMaxQuota"
-            class="input"
+            class="input num"
             type="number"
             min="0"
             step="100000"
           />
         </label>
         <label class="field">
-          <span>冷却天数</span>
-          <input v-model.number="form.aqCooldown" class="input" type="number" min="0" max="365" />
-          <small class="muted">两次调整的最小间隔。</small>
+          <span class="label">冷却天数</span>
+          <input
+            v-model.number="form.aqCooldown"
+            class="input num"
+            type="number"
+            min="0"
+            max="365"
+          />
+          <span class="field-hint">两次调整的最小间隔。</span>
         </label>
       </div>
-    </div>
+    </section>
 
-    <div class="bullet">
-      <h3>签到与加量申请</h3>
-      <div class="two-col">
-        <div class="sub-card">
-          <label class="check-line">
-            <input v-model="form.checkInEnabled" type="checkbox" />
-            启用每日签到
-          </label>
-          <div class="form-grid two">
-            <label class="field">
-              <span>Token 奖励最小</span>
-              <input
-                v-model.number="form.checkInMin"
-                class="input"
-                type="number"
-                min="0"
-                step="1000"
-              />
-            </label>
-            <label class="field">
-              <span>Token 奖励最大</span>
-              <input
-                v-model.number="form.checkInMax"
-                class="input"
-                type="number"
-                min="0"
-                step="1000"
-              />
-            </label>
-            <label class="field">
-              <span>点数奖励最小</span>
-              <input
-                v-model.number="form.checkInPointMin"
-                class="input"
-                type="number"
-                min="0"
-                step="1"
-              />
-            </label>
-            <label class="field">
-              <span>点数奖励最大</span>
-              <input
-                v-model.number="form.checkInPointMax"
-                class="input"
-                type="number"
-                min="0"
-                step="1"
-              />
-            </label>
-          </div>
-          <p class="muted small">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">每日签到</div>
+          <div class="card-hint">
             Token 奖励加入当日临时加量（次日失效）；点数奖励直接加入本期点数预算。
-          </p>
+          </div>
         </div>
-        <div class="sub-card">
-          <label class="check-line">
-            <input v-model="form.quotaRequestEnabled" type="checkbox" />
-            启用加量申请
-          </label>
-          <label class="field">
-            <span>每人每周处理上限（次）</span>
-            <input
-              v-model.number="form.quotaRequestWeeklyLimit"
-              class="input"
-              type="number"
-              min="0"
-              max="1000"
-            />
-            <small class="muted">管理员处理后计入，周一刷新；0 相当于关闭。</small>
-          </label>
-        </div>
+      </header>
+      <label class="check">
+        <input v-model="form.checkInEnabled" type="checkbox" />
+        启用每日签到
+      </label>
+      <div class="form-grid two">
+        <label class="field">
+          <span class="label">Token 奖励最小</span>
+          <input
+            v-model.number="form.checkInMin"
+            class="input num"
+            type="number"
+            min="0"
+            step="1000"
+          />
+        </label>
+        <label class="field">
+          <span class="label">Token 奖励最大</span>
+          <input
+            v-model.number="form.checkInMax"
+            class="input num"
+            type="number"
+            min="0"
+            step="1000"
+          />
+        </label>
+        <label class="field">
+          <span class="label">点数奖励最小</span>
+          <input
+            v-model.number="form.checkInPointMin"
+            class="input num"
+            type="number"
+            min="0"
+            step="1"
+          />
+        </label>
+        <label class="field">
+          <span class="label">点数奖励最大</span>
+          <input
+            v-model.number="form.checkInPointMax"
+            class="input num"
+            type="number"
+            min="0"
+            step="1"
+          />
+        </label>
       </div>
-    </div>
+    </section>
 
-    <footer class="form-foot">
-      <button class="btn accent" :disabled="saving" @click="save">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">加量申请</div>
+          <div class="card-hint">成员可申请提高额度；管理员处理后计入每周上限，周一刷新。</div>
+        </div>
+      </header>
+      <label class="check">
+        <input v-model="form.quotaRequestEnabled" type="checkbox" />
+        启用加量申请
+      </label>
+      <div class="form-grid two">
+        <label class="field">
+          <span class="label">每人每周处理上限（次）</span>
+          <input
+            v-model.number="form.quotaRequestWeeklyLimit"
+            class="input num"
+            type="number"
+            min="0"
+            max="1000"
+          />
+          <span class="field-hint">管理员处理后计入，周一刷新；0 相当于关闭。</span>
+        </label>
+      </div>
+    </section>
+
+    <p v-if="message" class="notice notice-bad">{{ message }}</p>
+
+    <div class="form-actions save-bar">
+      <span class="hint-line">保存后以服务端回读值为准（越界值会被后端夹取）。</span>
+      <button class="btn btn-primary" :disabled="saving" @click="save">
         {{ saving ? '保存中…' : '保存全局配置' }}
       </button>
-      <span class="muted small">保存后以服务端回读值为准（越界值会被后端夹取）。</span>
-    </footer>
-
-    <p v-if="message" class="notice bad">{{ message }}</p>
-  </section>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -667,75 +714,64 @@ async function save(): Promise<void> {
 </script>
 
 <style scoped>
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.card-head h2 {
-  margin: 2px 0 4px;
-  font-size: 22px;
-}
-.bullet {
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.bullet h3 {
-  margin: 0;
-  font-size: 14px;
-}
-.form-grid {
-  display: grid;
+.form-grid.three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
 }
+
 .form-grid.two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.check-line {
-  display: flex;
-  gap: 6px;
+
+.field-hint {
+  font-size: 11.5px;
+  color: var(--dim2);
+  line-height: 1.45;
+}
+
+.check {
+  display: inline-flex;
   align-items: center;
-  font-size: 13px;
+  gap: 6px;
+  font-size: 12.5px;
   color: var(--dim);
 }
-.two-col {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+
+.card .check {
+  margin-bottom: 12px;
 }
-.sub-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+
+.is-muted {
+  opacity: 0.6;
 }
-.form-foot {
+
+.hint-line {
+  font-size: 12px;
+  color: var(--dim2);
+}
+
+.form-actions {
   display: flex;
-  align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
-  border-top: 1px solid var(--border);
-  margin-top: 16px;
-  padding-top: 14px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
 }
-@media (max-width: 1100px) {
-  .form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+
+.form-actions.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgb(23 33 28 / 8%);
 }
-@media (max-width: 760px) {
-  .form-grid,
-  .form-grid.two,
-  .two-col {
+
+@media (width < 1024px) {
+  .form-grid.three,
+  .form-grid.two {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -79,13 +79,9 @@ function rateTone(kind: 'fail' | 'rewrite' | 'verify', value: number): string {
   return value === 0 ? 'warn' : value >= 0.1 && value <= 0.8 ? 'ok' : ''
 }
 
-const toneColor: Record<string, string> = {
-  warn: 'var(--warn, #b45309)',
-  ok: 'var(--ok, #2f6e50)',
-}
-
-function styleFor(tone: string): Record<string, string> {
-  return tone ? { color: toneColor[tone] ?? '' } : {}
+function rateClass(kind: 'fail' | 'rewrite' | 'verify', value: number): string {
+  const tone = rateTone(kind, value)
+  return tone ? `rate-${tone}` : ''
 }
 
 // ── 单用户产出下钻 ─────────────────────────────────────────────
@@ -166,10 +162,6 @@ function openDrill(key: string, event: Event): void {
 
 function reportHref(): string {
   return productionReportUrl(range.value)
-}
-
-function downloadReport(): void {
-  window.open(reportHref(), '_blank', 'noopener')
 }
 
 // ── 产出设置 ───────────────────────────────────────────────────
@@ -261,10 +253,15 @@ async function markSeen(id: number | string): Promise<void> {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack ws">
     <section class="metrics">
       <MetricCard label="净产出" :value="fmtNum(totalLines)" :sub="`${RANGE_LABELS[range]} · 行`" />
       <MetricCard label="改动文件" :value="fmtNum(totalFiles)" sub="去重文件数" />
+      <MetricCard
+        label="人均净产出"
+        :value="rows.length ? fmtNum(Math.round(totalLines / rows.length)) : '—'"
+        sub="净产出行数 ÷ 活跃成员"
+      />
       <MetricCard
         label="工具调用"
         :value="fmtNum(totalToolCalls)"
@@ -281,13 +278,13 @@ async function markSeen(id: number | string): Promise<void> {
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>产出质量</h2>
-          <p class="card-sub">
+          <h2 class="card-title">产出质量</h2>
+          <p class="card-hint">
             净产出 {{ fmtNum(totalLines) }} 行 · {{ rows.length }} 人有工具活动 ·
             {{ RANGE_LABELS[range] }}
           </p>
         </div>
-        <div class="row wrap" style="gap: 8px">
+        <div class="card-tools">
           <div class="seg">
             <button
               v-for="key in RANGE_KEYS"
@@ -299,8 +296,9 @@ async function markSeen(id: number | string): Promise<void> {
               {{ RANGE_LABELS[key] }}
             </button>
           </div>
-          <a class="btn btn-sm" :href="reportHref()" target="_blank" rel="noreferrer">下载报告</a>
-          <button class="btn btn-sm" type="button" @click="downloadReport">下载 HTML</button>
+          <a class="btn btn-sm" :href="reportHref()" target="_blank" rel="noreferrer"
+            >下载 HTML 报告</a
+          >
           <button class="btn btn-sm" type="button" @click="settingsOpen = true">产出设置</button>
           <button class="btn btn-sm" type="button" @click="summaryQuery.refetch()">刷新</button>
         </div>
@@ -341,21 +339,15 @@ async function markSeen(id: number | string): Promise<void> {
                 <td class="num mono-sm">{{ fmtNum(row.files ?? 0) }}</td>
                 <td
                   class="num mono-sm"
-                  :style="styleFor(rateTone('fail', row.fail_rate ?? 0))"
+                  :class="rateClass('fail', row.fail_rate ?? 0)"
                   :title="`${fmtNum(row.edit_count ?? 0)} 次编辑 / ${fmtNum(row.errs ?? 0)} 次失败`"
                 >
                   {{ fmtPercent((row.fail_rate ?? 0) * 100) }}
                 </td>
-                <td
-                  class="num mono-sm"
-                  :style="styleFor(rateTone('rewrite', row.rewrite_rate ?? 0))"
-                >
+                <td class="num mono-sm" :class="rateClass('rewrite', row.rewrite_rate ?? 0)">
                   {{ fmtPercent((row.rewrite_rate ?? 0) * 100) }}
                 </td>
-                <td
-                  class="num mono-sm"
-                  :style="styleFor(rateTone('verify', row.verify_density ?? 0))"
-                >
+                <td class="num mono-sm" :class="rateClass('verify', row.verify_density ?? 0)">
                   {{ fmtRatio(row.verify_density ?? 0) }}
                 </td>
                 <td class="num mono-sm">{{ fmtPoints(row.token_per_line ?? 0) }}</td>
@@ -369,7 +361,7 @@ async function markSeen(id: number | string): Promise<void> {
             </tbody>
           </table>
         </div>
-        <p class="small muted" style="margin-top: 8px">
+        <p class="small muted table-note">
           失败率：编辑失败占比 · 重写率：删除行 / 新增行 · 验证密度：每次编辑的验证命令数 ·
           Token/行：每行产出的输出 Token（仅对比用）
         </p>
@@ -391,12 +383,16 @@ async function markSeen(id: number | string): Promise<void> {
       <section class="card">
         <header class="card-head">
           <div>
-            <h2>项目产出</h2>
-            <p class="card-sub">按项目聚合的文件与行数变化 · {{ RANGE_LABELS[range] }}</p>
+            <h2 class="card-title">项目产出</h2>
+            <p class="card-hint">按项目聚合的文件与行数变化 · {{ RANGE_LABELS[range] }}</p>
           </div>
         </header>
         <div v-if="projectsQuery.isPending.value" class="skeleton" style="height: 120px" />
-        <EmptyState v-else-if="projects.length === 0" text="所选周期暂无项目数据" />
+        <EmptyState
+          v-else-if="projects.length === 0"
+          text="所选周期暂无项目数据"
+          hint="开启产出追踪且请求携带项目/工作目录信息后，这里才会出现项目聚合。"
+        />
         <div v-else class="table-wrap">
           <table class="table">
             <thead>
@@ -434,8 +430,8 @@ async function markSeen(id: number | string): Promise<void> {
       <section class="card">
         <header class="card-head">
           <div>
-            <h2>产出告警</h2>
-            <p class="card-sub">未读 {{ unseenCount }} 条 · {{ RANGE_LABELS[range] }}</p>
+            <h2 class="card-title">产出告警</h2>
+            <p class="card-hint">未读 {{ unseenCount }} 条 · {{ RANGE_LABELS[range] }}</p>
           </div>
           <button
             class="btn btn-xs"
@@ -447,8 +443,12 @@ async function markSeen(id: number | string): Promise<void> {
           </button>
         </header>
         <div v-if="alertsQuery.isPending.value" class="skeleton" style="height: 120px" />
-        <EmptyState v-else-if="alerts.length === 0" text="所选周期暂无告警" />
-        <div v-else class="table-wrap alert-table" style="max-height: 360px; overflow: auto">
+        <EmptyState
+          v-else-if="alerts.length === 0"
+          text="所选周期暂无产出告警"
+          hint="失败率、重写率或验证密度越过阈值时才会生成告警；当前周期没有触发。"
+        />
+        <div v-else class="table-wrap table-scroll alert-table">
           <table class="table">
             <thead>
               <tr>
@@ -501,9 +501,13 @@ async function markSeen(id: number | string): Promise<void> {
           该成员本期可能是排障、查询或 只读辅助，净产出为零并不代表没有参与。
         </div>
 
-        <div v-if="drillDays.length" class="chart-box short">
-          <ChartCanvas type="line" :data="drillChart" height="160px" aria-label="日净产出趋势" />
-        </div>
+        <ChartCanvas
+          v-if="drillDays.length"
+          type="line"
+          :data="drillChart"
+          height="240px"
+          aria-label="日净产出趋势"
+        />
 
         <div class="grid-2">
           <div>
@@ -548,7 +552,7 @@ async function markSeen(id: number | string): Promise<void> {
 
         <div>
           <h3 class="small">文件 Top（按新增行）</h3>
-          <div class="table-wrap" style="max-height: 220px; overflow: auto">
+          <div class="table-wrap table-scroll file-table">
             <table class="table">
               <thead>
                 <tr>
@@ -563,9 +567,7 @@ async function markSeen(id: number | string): Promise<void> {
                     {{ shortPath(filePathOf(item)) }}
                   </td>
                   <td class="num mono-sm">{{ fmtNum(item.edits ?? 0) }}</td>
-                  <td class="num mono-sm" style="color: var(--ok, #2f6e50)">
-                    +{{ fmtNum(fileAddOf(item)) }}
-                  </td>
+                  <td class="num mono-sm add-lines">+{{ fmtNum(fileAddOf(item)) }}</td>
                 </tr>
                 <tr v-if="drill.files.length === 0">
                   <td colspan="3" class="muted small">暂无文件数据</td>
@@ -588,11 +590,11 @@ async function markSeen(id: number | string): Promise<void> {
     >
       <div class="stack">
         <p class="small muted">配置产出事件采集与成本牌价；保存后立即生效。</p>
-        <label class="check">
+        <label class="check-line">
           <input v-model="settingsForm.enabled" type="checkbox" />
           启用产出追踪
         </label>
-        <label class="check">
+        <label class="check-line">
           <input v-model="settingsForm.storeFilePaths" type="checkbox" />
           记录文件路径（关闭则只存文件数）
         </label>
@@ -608,22 +610,16 @@ async function markSeen(id: number | string): Promise<void> {
           <span>成本牌价 costRates（JSON，USD / 1M tokens）</span>
           <textarea v-model="settingsForm.costRates" class="textarea mono-sm" rows="8" />
         </label>
-        <div class="row" style="gap: 8px">
+        <div class="dialog-actions">
           <button class="btn btn-sm btn-accent" :disabled="settingsBusy" @click="saveSettings">
             {{ settingsBusy ? '保存中…' : '保存设置' }}
           </button>
           <button class="btn btn-sm btn-ghost" @click="settingsOpen = false">取消</button>
         </div>
         <div class="divider" />
-        <div class="row" style="gap: 8px; align-items: center">
+        <div class="prune-row">
           <span class="small muted">清理历史事件</span>
-          <input
-            v-model.number="pruneDays"
-            type="number"
-            min="1"
-            class="input"
-            style="width: 100px"
-          />
+          <input v-model.number="pruneDays" type="number" min="1" class="input prune-input" />
           <button class="btn btn-sm btn-danger" @click="prune">清理</button>
         </div>
       </div>
@@ -632,6 +628,57 @@ async function markSeen(id: number | string): Promise<void> {
 </template>
 
 <style scoped>
+.ws {
+  gap: 16px;
+}
+
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
+  flex-wrap: wrap;
+}
+
+.card-tools .seg button {
+  white-space: nowrap;
+}
+
+.rate-warn {
+  color: var(--amber);
+}
+
+.rate-ok {
+  color: var(--accent);
+}
+
+.table-note {
+  margin: 8px 0 0;
+}
+
+.dialog-actions,
+.prune-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prune-input {
+  width: 100px;
+}
+
+.add-lines {
+  color: var(--accent);
+}
+
+.file-table {
+  max-height: 220px;
+}
+
+.alert-table {
+  max-height: 360px;
+}
+
 .zero-chips {
   display: flex;
   flex-wrap: wrap;

@@ -1,137 +1,183 @@
 <template>
-  <main class="member-page">
+  <div class="member-shell">
     <header class="member-head">
-      <div class="member-brand">
-        <RouterLink to="/my-usage/overview" class="brand-mark">CC Team</RouterLink>
-        <span class="brand-sub">成员用量</span>
-      </div>
-      <nav class="member-nav">
-        <RouterLink
-          v-for="item in MEMBER_SECTIONS"
-          :key="item.key"
-          :to="`/my-usage/${item.key}`"
-          class="member-tab"
-          :class="{ 'is-active': section === item.key }"
-          :title="item.hint"
-        >
-          {{ item.label }}
-          <span v-if="item.key === 'review' && pendingReview > 0" class="nav-badge">{{
-            pendingReview > 99 ? '99+' : pendingReview
-          }}</span>
-        </RouterLink>
-      </nav>
-      <div class="member-actions">
-        <span v-if="vk" class="muted mono">{{ username || '成员' }}</span>
-        <button v-if="vk" class="btn ghost sm" @click="changeKey">更换 Key</button>
-        <RouterLink v-if="session.authenticated" to="/dashboard/overview" class="btn ghost sm">
-          管理后台
-        </RouterLink>
+      <div class="member-head-inner">
+        <div class="member-brand">
+          <RouterLink to="/my-usage/overview" class="brand-mark">CC Team</RouterLink>
+          <span class="brand-sub">成员用量</span>
+        </div>
+        <nav class="member-nav" aria-label="成员页分区">
+          <RouterLink
+            v-for="item in MEMBER_SECTIONS"
+            :key="item.key"
+            :to="`/my-usage/${item.key}`"
+            class="member-tab"
+            :class="{ 'is-active': section === item.key }"
+            :title="item.hint"
+          >
+            {{ item.label }}
+            <span v-if="item.key === 'review' && pendingReview > 0" class="nav-badge">{{
+              pendingReview > 99 ? '99+' : pendingReview
+            }}</span>
+          </RouterLink>
+        </nav>
+        <div class="member-actions">
+          <span v-if="vk" class="member-name">{{ username || '成员' }}</span>
+          <RouterLink
+            v-if="session.authenticated"
+            to="/dashboard/overview"
+            class="btn btn-ghost btn-sm"
+          >
+            管理后台
+          </RouterLink>
+        </div>
       </div>
     </header>
 
-    <section v-if="!vk" class="card key-gate">
-      <p class="eyebrow">Access</p>
-      <h1>输入虚拟 Key 查看我的用量</h1>
-      <p class="muted">
-        虚拟 Key 由管理员在「设置 · 用户管理」中分配。Key 只保存在当前浏览器本地，不会写入 URL。
-      </p>
-      <form class="key-form" @submit.prevent="submitKey">
-        <input
-          v-model.trim="keyInput"
-          class="input"
-          type="password"
-          autocomplete="off"
-          placeholder="粘贴虚拟 Key"
-          aria-label="虚拟 Key"
-        />
-        <button class="btn primary" type="submit">查看用量</button>
-      </form>
-      <p v-if="keyError" class="notice bad">{{ keyError }}</p>
-      <p v-if="isMockActive()" class="notice accent">
-        演示模式：可直接使用
-        <button class="link" type="button" @click="useDemoKey">演示 Key（林晓）</button>
-        登录。
-      </p>
-      <p class="muted">
-        旧链接 <code>/my-usage?key=xxx</code> 与 <code>/usage/xxx</code> 仍然兼容。
-      </p>
-    </section>
+    <div v-if="!vk" class="member-content">
+      <section class="card key-gate">
+        <p class="eyebrow">Access</p>
+        <h1 class="key-gate-title">输入虚拟 Key 查看我的用量</h1>
+        <p class="muted">
+          虚拟 Key 由管理员在「设置 · 用户管理」中分配。Key 只保存在当前浏览器本地，不会写入 URL。
+        </p>
+        <form class="key-form" @submit.prevent="submitKey">
+          <input
+            v-model.trim="keyInput"
+            class="input"
+            type="password"
+            autocomplete="off"
+            placeholder="粘贴虚拟 Key"
+            aria-label="虚拟 Key"
+          />
+          <button class="btn btn-primary" type="submit">查看用量</button>
+        </form>
+        <p v-if="keyError" class="notice notice-bad">{{ keyError }}</p>
+        <p v-if="isMockActive()" class="notice notice-accent">
+          演示模式：可直接使用
+          <button class="link" type="button" @click="useDemoKey">演示 Key（林晓）</button>
+          登录。
+        </p>
+        <p class="muted small">
+          旧链接 <code>/my-usage?key=xxx</code> 与 <code>/usage/xxx</code> 仍然兼容。
+        </p>
+      </section>
+    </div>
 
     <template v-else>
-      <section class="member-toolbar" aria-label="成员页工具栏">
-        <div class="seg" role="group" aria-label="协议筛选">
-          <button
-            v-for="option in protocolOptions"
-            :key="option.value"
-            class="seg-btn"
-            :class="{ 'is-active': filters.protocol === option.value }"
-            type="button"
-            @click="filters.protocol = option.value"
-          >
-            {{ option.label }}
-          </button>
-        </div>
+      <div class="member-content page">
+        <header class="page-head">
+          <div>
+            <p class="eyebrow">Members</p>
+            <h1>{{ sectionMeta.label }}</h1>
+            <p class="page-sub">{{ sectionMeta.hint }}</p>
+          </div>
+          <div class="page-head-meta">
+            <span class="badge badge-ok">Key 已连接</span>
+            <span class="muted small">{{ updatedLabel }}</span>
+          </div>
+        </header>
 
-        <label class="toolbar-field">
-          <span class="muted">方案</span>
-          <select v-model="filters.profile" class="select select-sm">
-            <option value="">全部方案</option>
-            <option v-for="profile in profileOptions" :key="profile.suffix" :value="profile.suffix">
-              {{ profile.name || profile.suffix }}
-            </option>
-          </select>
-        </label>
+        <section class="member-bar card" aria-label="成员操作区">
+          <div class="member-identity">
+            <span class="avatar" aria-hidden="true">{{ avatarInitial }}</span>
+            <div class="identity-text">
+              <strong>{{ username || '成员' }}</strong>
+              <span class="identity-sub">
+                当前方案 {{ activeProfileName }}<span v-if="maskedKey"> · {{ maskedKey }}</span>
+              </span>
+            </div>
+            <button class="btn btn-ghost btn-xs" type="button" @click="changeKey">更换 Key</button>
+          </div>
 
-        <span class="grow" />
+          <div class="member-filters">
+            <span class="toolbar-label">协议</span>
+            <div class="seg" role="group" aria-label="协议筛选">
+              <button
+                v-for="option in protocolOptions"
+                :key="option.value"
+                :class="{ on: filters.protocol === option.value }"
+                type="button"
+                @click="filters.protocol = option.value"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+            <label class="filter-field">
+              <span class="toolbar-label">方案</span>
+              <select v-model="filters.profile" class="select filter-select">
+                <option value="">全部方案</option>
+                <option
+                  v-for="profile in profileOptions"
+                  :key="profile.suffix"
+                  :value="profile.suffix"
+                >
+                  {{ profile.name || profile.suffix }}
+                </option>
+              </select>
+            </label>
+          </div>
 
-        <button
-          class="btn sm"
-          type="button"
-          :disabled="!quotaRequest"
-          :title="
-            quotaRequest?.available
-              ? `本周已处理 ${quotaRequest.handledThisWeek}/${quotaRequest.weeklyLimit} 次`
-              : '当前暂不可申请加量'
-          "
-          @click="quotaDialogOpen = true"
-        >
-          申请加量
-          <span v-if="quotaRequest?.available" class="badge info">可申请</span>
-        </button>
-        <button class="btn ghost sm" type="button" @click="manualRefresh">手动刷新</button>
-        <NoticeBell
-          :unread="noticeUnread"
-          :items="noticeItems"
-          @read-all="readAllNotices"
-          @open-notify="goNotify"
-          @open-item="openNotice"
+          <div class="member-actions">
+            <button
+              class="btn btn-sm"
+              type="button"
+              :disabled="!canCheckIn || checkBusy"
+              :title="checkInTitle"
+              @click="checkInNow"
+            >
+              {{ checkBusy ? '签到中…' : checkinLabel }}
+            </button>
+            <button
+              class="btn btn-sm"
+              type="button"
+              :disabled="!quotaRequest"
+              :title="
+                quotaRequest?.available
+                  ? `本周已处理 ${quotaRequest.handledThisWeek}/${quotaRequest.weeklyLimit} 次`
+                  : '当前暂不可申请加量'
+              "
+              @click="quotaDialogOpen = true"
+            >
+              申请加量
+              <span v-if="quotaRequest?.available" class="badge badge-info">可申请</span>
+            </button>
+            <NoticeBell
+              :unread="noticeUnread"
+              :items="noticeItems"
+              @read-all="readAllNotices"
+              @open-notify="goNotify"
+              @open-item="openNotice"
+            />
+            <button class="btn btn-ghost btn-sm" type="button" @click="manualRefresh">刷新</button>
+          </div>
+        </section>
+
+        <p v-if="usageQuery.isError.value" class="notice notice-bad">
+          {{ (usageQuery.error.value as Error)?.message || '加载失败，请重新输入 Key' }}
+        </p>
+
+        <OverviewSection
+          v-if="section === 'overview'"
+          :usage="usage"
+          :loading="usageQuery.isPending.value"
+          @refresh="refetchUsage"
         />
-      </section>
-
-      <p v-if="usageQuery.isError.value" class="notice bad">
-        {{ (usageQuery.error.value as Error)?.message || '加载失败，请重新输入 Key' }}
-      </p>
-
-      <OverviewSection
-        v-if="section === 'overview'"
-        :usage="usage"
-        :loading="usageQuery.isPending.value"
-        @refresh="refetchUsage"
-      />
-      <PointsSection v-else-if="section === 'points'" :usage="usage" @refresh="refetchUsage" />
-      <RatesSection v-else-if="section === 'rates'" :usage="usage" />
-      <AnalysisSection
-        v-else-if="section === 'analysis'"
-        :usage="usage"
-        :filters="filters"
-        :loading="usageQuery.isFetching.value"
-      />
-      <RequestsSection v-else-if="section === 'requests'" />
-      <SessionsSection v-else-if="section === 'sessions'" />
-      <LeaderboardSection v-else-if="section === 'leaderboard'" />
-      <ReviewSection v-else-if="section === 'review'" />
-      <NotifySection v-else-if="section === 'notify'" />
-      <AgentSection v-else-if="section === 'agent'" :vk="vk" :username="username" />
+        <PointsSection v-else-if="section === 'points'" :usage="usage" @refresh="refetchUsage" />
+        <RatesSection v-else-if="section === 'rates'" :usage="usage" />
+        <AnalysisSection
+          v-else-if="section === 'analysis'"
+          :usage="usage"
+          :filters="filters"
+          :loading="usageQuery.isFetching.value"
+        />
+        <RequestsSection v-else-if="section === 'requests'" />
+        <SessionsSection v-else-if="section === 'sessions'" />
+        <LeaderboardSection v-else-if="section === 'leaderboard'" />
+        <ReviewSection v-else-if="section === 'review'" />
+        <NotifySection v-else-if="section === 'notify'" />
+        <AgentSection v-else-if="section === 'agent'" :vk="vk" :username="username" />
+      </div>
     </template>
 
     <QuotaRequestDialog
@@ -147,13 +193,13 @@
       width="620px"
       @close="dismissAnnouncement(false)"
     >
-      <p class="notice accent">管理员公告 · 请阅读</p>
+      <p class="notice notice-accent">管理员公告 · 请阅读</p>
       <div class="announcement-body">{{ announcement?.content || announcement?.body }}</div>
       <template #footer>
-        <button class="btn ghost sm" type="button" @click="dismissAnnouncement(false)">
+        <button class="btn btn-ghost btn-sm" type="button" @click="dismissAnnouncement(false)">
           暂时关闭
         </button>
-        <button class="btn primary sm" type="button" @click="dismissAnnouncement(true)">
+        <button class="btn btn-primary btn-sm" type="button" @click="dismissAnnouncement(true)">
           我已阅读，不再弹出
         </button>
       </template>
@@ -161,17 +207,18 @@
 
     <footer class="member-foot">
       <span class="muted">CC Team · 数据时区北京时间（UTC+8）</span>
-      <span v-if="isMockActive()" class="badge plain">演示数据</span>
+      <span v-if="isMockActive()" class="badge badge-plain">演示数据</span>
     </footer>
-  </main>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import {
+  checkIn,
   getMyNotifications,
   getMyNotification,
   getMyReview,
@@ -187,8 +234,16 @@ import { MOCK_USERS } from '@/api/mock/data'
 import { useSessionStore } from '@/stores/session'
 import { useUiStore } from '@/stores/ui'
 import { usePageVisible } from '@/app/usePageVisible'
+import { fmtPoints } from '@/utils/format'
 
-import { MEMBER_SECTIONS, loadStoredKey, storeKey } from './helpers'
+import {
+  MEMBER_SECTIONS,
+  loadStoredKey,
+  storeKey,
+  fmtStamp,
+  fmtTokens,
+  memberSectionLabel,
+} from './helpers'
 import type { AnalysisFilters, MemberSection } from './helpers'
 import NoticeBell from './NoticeBell.vue'
 import QuotaRequestDialog from './QuotaRequestDialog.vue'
@@ -208,12 +263,17 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const ui = useUiStore()
+const queryClient = useQueryClient()
 const { pageVisible } = usePageVisible()
 
 const VALID: MemberSection[] = MEMBER_SECTIONS.map((item) => item.key)
 const section = computed<MemberSection>(() => {
   const value = String(route.params.section ?? 'overview')
   return (VALID as string[]).includes(value) ? (value as MemberSection) : 'overview'
+})
+const sectionMeta = computed(() => {
+  const item = MEMBER_SECTIONS.find((row) => row.key === section.value)
+  return { label: item?.label ?? '概览', hint: item?.hint ?? memberSectionLabel(section.value) }
 })
 
 const vk = ref('')
@@ -306,8 +366,9 @@ const noticesQuery = useQuery({
 })
 
 const quotaDialogOpen = ref(false)
+const checkBusy = ref(false)
 const protocolOptions = [
-  { value: '', label: '全部协议' },
+  { value: '', label: '全部' },
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'responses', label: 'OpenAI' },
 ]
@@ -318,6 +379,63 @@ const noticeUnread = computed(
 )
 const quotaRequest = computed(() => usage.value?.quotaRequest)
 const profileOptions = computed(() => usage.value?.availableProfiles ?? [])
+const activeProfileName = computed(
+  () =>
+    profileOptions.value.find((profile) => profile.suffix === filters.profile)?.name ||
+    (filters.profile ? filters.profile : '全部方案'),
+)
+const username = computed(() => usage.value?.username ?? session.username ?? '')
+const avatarInitial = computed(() => (username.value || '成').slice(0, 1))
+const maskedKey = computed(() => (vk.value ? `${vk.value.slice(0, 6)}…${vk.value.slice(-4)}` : ''))
+const updatedLabel = computed(() => {
+  const at = usageQuery.dataUpdatedAt.value
+  return at ? `刷新于 ${fmtStamp(at)}` : '等待数据'
+})
+
+const checkin = computed(() => usage.value?.checkin)
+const canCheckIn = computed(() =>
+  Boolean(checkin.value?.available && !checkin.value.checkedInToday),
+)
+const checkinLabel = computed(() => {
+  if (!checkin.value?.available) return '签到'
+  if (checkin.value.checkedInToday) return '今日已签'
+  return `签到 · ${checkin.value.streak} 天`
+})
+const checkInTitle = computed(() => {
+  const info = checkin.value
+  if (!info?.available) return '当前方案未开启签到'
+  if (info.checkedInToday) return `今日已签到，已获得 ${fmtCheckinAmount(info.todayAmount)}`
+  const range =
+    info.mode === 'points'
+      ? `${fmtPoints(info.minPoints ?? 0)}–${fmtPoints(info.maxPoints ?? 0)} 点`
+      : `${fmtTokens(info.minTokens)}–${fmtTokens(info.maxTokens)} Token`
+  return `连续签到 ${info.streak} 天，本次可得 ${range}`
+})
+
+function fmtCheckinAmount(amount: number): string {
+  if (checkin.value?.mode === 'points') return `${fmtPoints(amount)} 点`
+  return `${fmtTokens(amount)} Token`
+}
+
+async function checkInNow(): Promise<void> {
+  if (!canCheckIn.value || checkBusy.value) return
+  checkBusy.value = true
+  try {
+    const result = await checkIn()
+    const gain =
+      result.mode === 'points'
+        ? `${fmtPoints(result.amount)} 点`
+        : `${fmtTokens(result.amount)} Token`
+    ui.toast(`签到成功，获得 ${gain}`, 'ok')
+    await queryClient.invalidateQueries({ queryKey: ['my-usage'] })
+    await queryClient.invalidateQueries({ queryKey: ['my-usage-points-extra'] })
+    refetchUsage()
+  } catch (error) {
+    ui.toast((error as Error)?.message || '签到失败，请稍后再试', 'error')
+  } finally {
+    checkBusy.value = false
+  }
+}
 
 // ── 管理员公告：未读公告自动弹出，可暂时关闭或阅读后不再弹出 ──
 const ANNOUNCEMENT_KEY = 'cc-team-announcement-dismissed'
@@ -396,18 +514,71 @@ function manualRefresh(): void {
   ui.toast('已刷新为最新数据', 'ok')
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+/**
+ * 真实 API 的 /api/my-usage 把 points、pointCheckin、preferredProfiles 放在响应顶层，
+ * 而 adaptMyUsage 期望 pointsSection / 偏好接口的形状。这里做一次无损整形，
+ * 不改变接口，只让分区视图拿到正确数据。
+ */
+const pointsExtra = computed(() => {
+  const usageRaw = asRecord(usageQuery.data.value)
+  const pointsRaw = asRecord(pointsQuery.data.value)
+  const points = asRecord(pointsRaw.points ?? usageRaw.points)
+  if (Object.keys(points).length === 0) return undefined
+  const checkin =
+    points.enabled === true
+      ? (pointsRaw.pointCheckin ?? usageRaw.pointCheckin ?? pointsRaw.checkin ?? usageRaw.checkin)
+      : (pointsRaw.checkin ?? usageRaw.checkin)
+  return {
+    pointsSection: {
+      ...points,
+      period: { start: points.periodStart, end: points.periodEnd },
+      settings: {
+        unit: points.unitTokens,
+        cacheReadFactor: points.cacheReadFactor,
+        cacheWriteFactor: points.cacheWriteFactor,
+      },
+      checkin,
+    },
+  }
+})
+
+const preferredExtra = computed(() => {
+  const fromApi = asRecord(preferredQuery.data.value)
+  if ('allowSelfSelect' in fromApi || 'preferred' in fromApi) return preferredQuery.data.value
+  const preferred = asRecord(asRecord(usageQuery.data.value).preferredProfiles)
+  if (Object.keys(preferred).length === 0) return undefined
+  return {
+    allowSelfSelect: preferred.selfSelect === true,
+    preferred: {
+      anthropic: asRecord(preferred.anthropic).suffix,
+      responses: asRecord(preferred.responses).suffix,
+    },
+  }
+})
+
+const quotaRequestExtra = computed(() => {
+  const fromApi = asRecord(quotaRequestQuery.data.value)
+  if ('weeklyLimit' in fromApi || 'pools' in fromApi) return quotaRequestQuery.data.value
+  return asRecord(usageQuery.data.value).quotaRequest
+})
+
 const usage = computed(() => {
   const raw = usageQuery.data.value
   if (!raw) return undefined
   // mock 后端直接返回完整视图模型，跳过真实后端的分区适配。
   if (isMockActive()) return raw as unknown as ReturnType<typeof adaptMyUsage>
   return adaptMyUsage(section.value, raw, {
-    points: pointsQuery.data.value,
-    quotaRequest: quotaRequestQuery.data.value,
-    preferred: preferredQuery.data.value,
+    points: pointsExtra.value,
+    quotaRequest: quotaRequestExtra.value,
+    preferred: preferredExtra.value,
   })
 })
-const username = computed(() => usage.value?.username ?? session.username ?? '')
 
 watch(usageQuery.isError, (isError) => {
   const error = usageQuery.error.value as { status?: number; message?: string } | null
@@ -461,29 +632,37 @@ function refetchUsage(): void {
 </script>
 
 <style scoped>
-.member-page {
+.member-shell {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   background: var(--canvas);
   color: var(--text);
-  padding: 0 0 48px;
+  padding-bottom: 40px;
 }
 .member-head {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 20;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--canvas) 94%, transparent);
+  backdrop-filter: blur(8px);
+}
+.member-head-inner {
   display: flex;
   align-items: center;
   gap: 18px;
   flex-wrap: wrap;
-  padding: 12px 28px;
-  background: color-mix(in srgb, var(--canvas) 92%, transparent);
-  backdrop-filter: blur(6px);
-  border-bottom: 1px solid var(--border);
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 10px 28px;
 }
 .member-brand {
   display: flex;
   align-items: baseline;
   gap: 10px;
+  flex: none;
 }
 .brand-mark {
   font-weight: 650;
@@ -497,16 +676,24 @@ function refetchUsage(): void {
 }
 .member-nav {
   display: flex;
+  align-items: center;
   gap: 2px;
-  flex-wrap: wrap;
   flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.member-nav::-webkit-scrollbar {
+  display: none;
 }
 .member-tab {
   padding: 6px 10px;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   font-size: 13px;
   color: var(--dim);
   text-decoration: none;
+  white-space: nowrap;
 }
 .member-tab:hover {
   background: var(--surface-hover);
@@ -514,67 +701,9 @@ function refetchUsage(): void {
 }
 .member-tab.is-active {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border-color: var(--border);
   color: var(--text);
   font-weight: 600;
-}
-.member-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.key-gate {
-  max-width: 720px;
-  margin: 64px auto;
-  padding: 32px;
-}
-.key-form {
-  display: flex;
-  gap: 10px;
-  margin: 18px 0;
-}
-.key-form .input {
-  flex: 1;
-}
-.member-page > .card,
-.member-page :deep(.section) {
-  max-width: 1360px;
-  margin: 20px auto 0;
-  padding: 0 28px;
-}
-.member-page :deep(.section) {
-  padding: 0 28px;
-}
-.member-foot {
-  max-width: 1360px;
-  margin: 32px auto 0;
-  padding: 0 28px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.member-toolbar {
-  position: sticky;
-  top: 57px;
-  z-index: 9;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 28px;
-  background: color-mix(in srgb, var(--canvas) 94%, transparent);
-  backdrop-filter: blur(6px);
-  border-bottom: 1px solid var(--border);
-}
-.toolbar-field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.select-sm {
-  height: 30px;
-  padding: 0 8px;
-  font-size: 12px;
 }
 .nav-badge {
   display: inline-flex;
@@ -590,6 +719,125 @@ function refetchUsage(): void {
   font-size: 10px;
   font-weight: 600;
 }
+.member-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.member-name {
+  font-size: 12px;
+  color: var(--dim);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member-content {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 28px 0;
+}
+.page-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+.member-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px 20px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+}
+.member-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+}
+.identity-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.identity-text strong {
+  font-size: 13.5px;
+}
+.identity-sub {
+  color: var(--dim);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.filter-field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.toolbar-label {
+  flex: none;
+  white-space: nowrap;
+}
+.filter-select {
+  width: 150px;
+  height: 34px;
+}
+.member-actions {
+  margin-left: 0;
+}
+.member-bar .badge {
+  margin-left: 6px;
+}
+.key-gate {
+  max-width: 680px;
+  margin: 56px auto 0;
+  padding: 28px;
+}
+.key-gate-title {
+  margin: 2px 0 8px;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+.key-form {
+  display: flex;
+  gap: 10px;
+  margin: 18px 0 14px;
+}
+.key-form .input {
+  flex: 1;
+  min-width: 0;
+}
+.key-form .btn {
+  flex: none;
+}
 .announcement-body {
   white-space: pre-wrap;
   line-height: 1.65;
@@ -597,16 +845,98 @@ function refetchUsage(): void {
   overflow: auto;
   font-size: 14px;
 }
-@media (max-width: 900px) {
-  .member-head {
+.member-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 1400px;
+  margin: 24px auto 0;
+  padding: 0 28px;
+}
+@media (max-width: 1024px) {
+  .member-head-inner {
+    padding: 10px 18px;
+    gap: 10px;
+  }
+  .member-nav {
+    order: 3;
+    flex-basis: 100%;
+    padding-top: 2px;
+  }
+  .member-content {
+    padding: 16px 18px 0;
+  }
+  .member-bar {
+    align-items: flex-start;
+  }
+  .member-actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .member-foot {
+    padding: 0 18px;
+  }
+}
+@media (max-width: 760px) {
+  .member-head-inner {
     padding: 10px 14px;
   }
-  .member-page :deep(.section) {
-    padding: 0 14px;
+  .member-nav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    row-gap: 2px;
   }
-  .member-toolbar {
-    padding: 8px 14px;
-    top: 0;
+  .page-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .page-head-meta {
+    padding-top: 0;
+  }
+  .member-content {
+    padding: 14px 14px 0;
+  }
+  .member-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .member-actions .btn {
+    padding: 0 10px;
+  }
+  .member-filters {
+    width: 100%;
+  }
+  .filter-field {
+    flex: 1 1 100%;
+  }
+  .filter-select {
+    flex: 1;
+    width: auto;
+  }
+  .key-gate {
+    margin-top: 24px;
+    padding: 20px;
+  }
+  .key-gate-title {
+    font-size: 19px;
+  }
+  .key-form {
+    flex-direction: column;
+  }
+  .key-form .btn {
+    width: 100%;
+  }
+  .member-foot {
+    padding: 0 14px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 480px) {
+  .member-brand .brand-sub {
+    display: none;
   }
 }
 </style>

@@ -1,27 +1,42 @@
 <template>
   <section class="section">
-    <div v-if="!usage && loading" class="card skeleton-card">
-      <span class="skeleton" style="height: 14px; width: 40%" />
-      <span class="skeleton" style="height: 48px" />
-      <span class="skeleton" style="height: 120px" />
+    <div v-if="!usage && loading" class="card skeleton-card" aria-busy="true">
+      <span class="skeleton skeleton-title" />
+      <span class="skeleton skeleton-value" />
+      <span class="skeleton skeleton-block" />
     </div>
 
     <template v-else-if="usage">
-      <div class="metrics">
-        <MetricCard label="今日用量" :value="fmtCompact(usage.today.total)" sub="输入 + 输出" />
-        <MetricCard label="今日请求" :value="fmtNum(usage.today.requests)" />
-        <MetricCard label="本期计权用量" :value="fmtCompact(usage.quota.used)" />
+      <div class="metrics metrics-five">
+        <MetricCard
+          label="今日用量"
+          :value="fmtTokens(usage.today.total)"
+          :sub="`输入 ${fmtTokens(usage.today.input)} · 输出 ${fmtTokens(usage.today.output)}`"
+        />
+        <MetricCard
+          label="今日请求"
+          :value="fmtNum(usage.today.requests)"
+          :sub="`缓存读 ${fmtTokens(usage.today.cacheRead)}`"
+        />
         <MetricCard
           label="剩余额度"
-          :value="fmtCompact(usage.quota.remaining)"
-          :tone="usage.quota.remaining <= 0 ? 'bad' : 'ok'"
+          :value="usage.quota.unlimited ? '不限' : fmtTokens(usage.quota.remaining)"
+          :sub="`本期已用 ${fmtTokens(usage.quota.used)}`"
+          :tone="!usage.quota.unlimited && usage.quota.remaining <= 0 ? 'bad' : 'ok'"
         />
-        <MetricCard label="每日限额" :value="fmtCompact(usage.quota.limit)" :sub="usage.profile" />
-        <MetricCard label="今日输入" :value="fmtCompact(usage.today.input)" />
-        <MetricCard label="今日输出" :value="fmtCompact(usage.today.output)" />
         <MetricCard
-          label="今日缓存写入 / 命中"
-          :value="`${fmtCompact(usage.today.cacheWrite)} / ${fmtCompact(usage.today.cacheRead)}`"
+          label="点数预算"
+          :value="usage.points?.enabled ? `${fmtPoints(usage.points.budgetPoints)} 点` : '未启用'"
+          :sub="
+            usage.points?.enabled
+              ? `已用 ${fmtPoints(usage.points.usedPoints)} 点`
+              : '当前按额度池计费'
+          "
+        />
+        <MetricCard
+          label="缓存读取"
+          :value="fmtTokens(usage.today.cacheRead)"
+          :sub="`写入 ${fmtTokens(usage.today.cacheWrite)}`"
         />
       </div>
 
@@ -29,15 +44,17 @@
         <article class="card">
           <header class="card-head">
             <div>
-              <h2>额度状态</h2>
-              <p class="muted">{{ usage.usageRange?.label || '近 30 天' }} · {{ usage.profile }}</p>
+              <h2 class="card-title">额度状态</h2>
+              <p class="card-hint">
+                {{ usage.usageRange?.label || '近 30 天' }} · {{ usage.profile }}
+              </p>
             </div>
-            <span class="badge" :class="quota.badgeTone">{{ quota.rateLabel }}</span>
+            <span class="badge" :class="`badge-${quota.badgeTone}`">{{ quota.rateLabel }}</span>
           </header>
           <div class="quota-line">
             <QuotaBar :pct="quota.pct" :width="260" />
             <span class="muted"
-              >{{ fmtCompact(usage.quota.used) }} / {{ fmtCompact(usage.quota.limit) }}</span
+              >{{ fmtTokens(usage.quota.used) }} / {{ fmtTokens(usage.quota.limit) }}</span
             >
           </div>
           <ul class="kv">
@@ -48,7 +65,7 @@
               <span>模式</span><strong>{{ usage.quota.inPeak ? '高峰时段' : '低谷时段' }}</strong>
             </li>
             <li>
-              <span>签到 / 调整加成</span><strong>+{{ fmtCompact(usage.quota.bonus ?? 0) }}</strong>
+              <span>签到 / 调整加成</span><strong>+{{ fmtTokens(usage.quota.bonus ?? 0) }}</strong>
             </li>
             <li>
               <span>缓存读计入倍率</span
@@ -57,13 +74,13 @@
             <li v-if="usage.quota.nextRateChange">
               <span>下次切换</span>
               <strong
-                >{{ usage.quota.nextRateChange.at }} →
+                >{{ fmtStamp(usage.quota.nextRateChange.at) }} →
                 {{ usage.quota.nextRateChange.toPeak ? '高峰' : '低谷' }}
                 {{ fmtRatio(usage.quota.nextRateChange.rate) }}</strong
               >
             </li>
           </ul>
-          <p class="muted">
+          <p class="card-hint">
             计权用量 = (输入 + 输出 + 缓存读×计入比) ×
             倍率；缓存命中通常只计入少量额度，实际口径以价目表为准。
             <template v-if="usage.quota.resetApplied">本周期已应用额度重置。</template>
@@ -74,11 +91,11 @@
         <article class="card">
           <header class="card-head">
             <div>
-              <h2>{{ usage.points?.enabled ? '点数预算' : '签到与加量' }}</h2>
-              <p class="muted">
+              <h2 class="card-title">{{ usage.points?.enabled ? '点数账户' : '签到与加量' }}</h2>
+              <p class="card-hint">
                 {{
                   usage.points?.enabled
-                    ? `1 点 = ${fmtNum(usage.points.unitTokens)} token`
+                    ? `1 点 = ${fmtNum(usage.points.unitTokens)} Token`
                     : '额度用尽时可通过签到或向管理员申请加量'
                 }}
               </p>
@@ -86,12 +103,12 @@
             <span
               v-if="usage.points?.enabled"
               class="badge"
-              :class="usage.points.exhausted ? 'bad' : 'ok'"
+              :class="usage.points.exhausted ? 'badge-bad' : 'badge-ok'"
             >
               {{ usage.points.exhausted ? '点数耗尽' : '点数模式' }}
             </span>
           </header>
-          <div v-if="usage.points?.enabled" class="point-summary">
+          <div v-if="usage.points?.enabled" class="stack-sm">
             <div class="quota-line">
               <QuotaBar :pct="pointsPct" :width="260" />
               <span class="muted"
@@ -117,56 +134,73 @@
                 >
               </li>
             </ul>
+            <RouterLink class="link" to="/my-usage/points">查看点数明细 →</RouterLink>
           </div>
           <div v-else class="stack-sm">
             <div v-if="usage.checkin?.enabled" class="checkin-line">
-              <span
+              <span class="small"
                 >签到：连续 {{ usage.checkin.streak }} 天 · 累计
                 {{ usage.checkin.totalCheckIns }} 次</span
               >
               <button
-                class="btn accent sm"
+                class="btn btn-sm"
                 :disabled="!usage.checkin.available || usage.checkin.checkedInToday || checkBusy"
                 @click="doCheckin"
               >
                 {{ usage.checkin.checkedInToday ? '今日已签到' : '签到领取额度' }}
               </button>
             </div>
-            <p class="muted">
-              签到随机获得 {{ fmtCompact(usage.checkin?.minTokens ?? 0) }} ~
-              {{ fmtCompact(usage.checkin?.maxTokens ?? 0) }} token； 加量申请每周最多
+            <p class="card-hint">
+              签到随机获得 {{ fmtTokens(usage.checkin?.minTokens ?? 0) }} ~
+              {{ fmtTokens(usage.checkin?.maxTokens ?? 0) }} Token；加量申请每周最多
               {{ usage.quotaRequest?.weeklyLimit ?? 3 }} 次。
             </p>
-            <RouterLink class="btn ghost sm" to="/my-usage/points">去签到 / 申请加量 →</RouterLink>
+            <div class="toolbar">
+              <RouterLink class="btn btn-sm" to="/my-usage/points">去签到</RouterLink>
+              <RouterLink class="btn btn-ghost btn-sm" to="/my-usage/points">申请加量</RouterLink>
+            </div>
           </div>
-          <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
+          <p
+            v-if="message"
+            class="notice"
+            :class="messageTone === 'ok' ? '' : `notice-${messageTone}`"
+          >
+            {{ message }}
+          </p>
         </article>
       </div>
 
       <article v-if="production" class="card">
         <header class="card-head">
           <div>
-            <h2>产出画像</h2>
-            <p class="muted">近 7 天代码产出、语言与工具使用画像</p>
+            <h2 class="card-title">产出画像</h2>
+            <p class="card-hint">近 7 天代码产出、语言与工具使用画像</p>
           </div>
-          <span class="badge ok">已启用</span>
+          <span class="badge badge-ok">已启用</span>
         </header>
-        <div v-if="production.totals" class="metrics">
-          <MetricCard
-            label="净增行数"
-            :value="fmtNum(production.totals.net_lines ?? production.totals.netLines ?? 0)"
-          />
-          <MetricCard label="涉及文件" :value="fmtNum(production.totals.files ?? 0)" />
-          <MetricCard
-            label="失败率"
-            :value="fmtPercent(production.totals.fail_rate ?? production.totals.failRate ?? 0, 1)"
-          />
-          <MetricCard
-            label="重写率"
-            :value="
+        <div v-if="production.totals" class="mini-stats">
+          <div>
+            <span>净增行数</span>
+            <strong>{{
+              fmtNum(production.totals.net_lines ?? production.totals.netLines ?? 0)
+            }}</strong>
+          </div>
+          <div>
+            <span>涉及文件</span>
+            <strong>{{ fmtNum(production.totals.files ?? 0) }}</strong>
+          </div>
+          <div>
+            <span>失败率</span>
+            <strong>{{
+              fmtPercent(production.totals.fail_rate ?? production.totals.failRate ?? 0, 1)
+            }}</strong>
+          </div>
+          <div>
+            <span>重写率</span>
+            <strong>{{
               fmtPercent(production.totals.rewrite_rate ?? production.totals.rewriteRate ?? 0, 1)
-            "
-          />
+            }}</strong>
+          </div>
         </div>
         <div v-if="production.languages.length || production.tools.length" class="grid-2">
           <div v-if="production.languages.length">
@@ -191,12 +225,13 @@
       </article>
 
       <div class="grid-2">
-        <article class="card">
+        <article class="card chart-card">
           <header class="card-head">
             <div>
-              <h2>用量趋势</h2>
-              <p class="muted">最近 30 天，单位 token</p>
+              <h2 class="card-title">用量趋势</h2>
+              <p class="card-hint">最近 30 天，单位 Token</p>
             </div>
+            <span class="badge badge-plain">30 天</span>
           </header>
           <ChartCanvas
             type="bar"
@@ -205,99 +240,121 @@
             height="240px"
             aria-label="近 30 天用量趋势"
           />
+          <div class="chart-legend">
+            <span><i class="legend-dot" />Token</span>
+          </div>
         </article>
-        <article class="card">
+        <article class="card chart-card">
           <header class="card-head">
             <div>
-              <h2>活跃热力图</h2>
-              <p class="muted">近 371 天，颜色越深当日 token 越多</p>
+              <h2 class="card-title">活跃热力图</h2>
+              <p class="card-hint">近 371 天，颜色越深当日 Token 越多</p>
             </div>
           </header>
           <Heatmap v-if="usage.heatmap" :heatmap="usage.heatmap" />
-          <EmptyState v-else title="暂无热力图数据" hint="等待数据累积后再来看看" />
+          <EmptyState v-else text="暂无热力图数据" hint="等待数据累积后再来看看" />
         </article>
       </div>
 
-      <div v-if="usage.profileQuotas?.length" class="card">
+      <article v-if="usage.profileQuotas?.length" class="card">
         <header class="card-head">
           <div>
-            <h2>方案 / 额度池配额</h2>
-            <p class="muted">同一成员可能同时受方案直连配额与额度池配额约束</p>
+            <h2 class="card-title">方案 / 额度池配额</h2>
+            <p class="card-hint">同一成员可能同时受方案直连配额与额度池配额约束</p>
           </div>
         </header>
-        <div class="grid-3">
-          <article
-            v-for="quotaRow in usage.profileQuotas"
-            :key="quotaRow.suffix ?? quotaRow.name"
-            class="profile-quota"
-          >
-            <div class="row-between">
-              <strong>{{ quotaRow.name ?? quotaRow.suffix }}</strong>
-              <span class="badge" :class="quotaRow.isPool ? 'info' : 'plain'">{{
-                quotaRow.isPool ? '额度池' : (quotaRow.type ?? '方案')
-              }}</span>
-            </div>
-            <QuotaBar :pct="quotaRow.pct" :width="180" />
-            <p class="muted">
-              {{ fmtCompact(quotaRow.used) }} / {{ fmtCompact(quotaRow.limit) }} · 倍率
-              {{ fmtRatio(quotaRow.rate) }}
-              <template v-if="quotaRow.inPeak">（高峰）</template>
-            </p>
-          </article>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>方案池</th>
+                <th>类型</th>
+                <th class="num">已用</th>
+                <th class="num">上限</th>
+                <th>占用</th>
+                <th class="num">倍率</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="quotaRow in usage.profileQuotas" :key="quotaRow.suffix ?? quotaRow.name">
+                <td>
+                  <strong>{{ quotaRow.name ?? quotaRow.suffix }}</strong>
+                </td>
+                <td>
+                  <span class="badge" :class="quotaRow.isPool ? 'badge-info' : 'badge-plain'">{{
+                    quotaRow.isPool ? '额度池' : (quotaRow.type ?? '方案')
+                  }}</span>
+                </td>
+                <td class="num">{{ fmtTokens(quotaRow.used) }}</td>
+                <td class="num">{{ fmtTokens(quotaRow.limit) }}</td>
+                <td class="quota-cell">
+                  <QuotaBar :pct="quotaRow.pct" :width="120" />
+                </td>
+                <td class="num">
+                  {{ fmtRatio(quotaRow.rate) }}
+                  <span v-if="quotaRow.inPeak" class="muted small">峰</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
+      </article>
 
       <div class="grid-2">
         <article class="card">
-          <header class="card-head"><h2>今日模型</h2></header>
-          <table class="table">
-            <thead>
-              <tr>
-                <th>模型</th>
-                <th>请求</th>
-                <th>Token</th>
-                <th>计权</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="[model, row] in modelRows" :key="model">
-                <td class="mono">{{ model }}</td>
-                <td>{{ fmtNum(row.requests) }}</td>
-                <td>{{ fmtCompact(row.total) }}</td>
-                <td>{{ fmtCompact(row.weighted ?? 0) }}</td>
-              </tr>
-              <tr v-if="modelRows.length === 0">
-                <td colspan="4" class="muted">今日暂无请求</td>
-              </tr>
-            </tbody>
-          </table>
+          <header class="card-head"><h2 class="card-title">今日模型</h2></header>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>模型</th>
+                  <th class="num">请求</th>
+                  <th class="num">Token</th>
+                  <th class="num">计权</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="[model, row] in modelRows" :key="model">
+                  <td class="mono">{{ model }}</td>
+                  <td class="num">{{ fmtNum(row.requests) }}</td>
+                  <td class="num">{{ fmtTokens(row.total) }}</td>
+                  <td class="num">{{ fmtTokens(row.weighted ?? 0) }}</td>
+                </tr>
+                <tr v-if="modelRows.length === 0">
+                  <td colspan="4" class="table-empty">今日暂无请求</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </article>
         <article class="card">
-          <header class="card-head"><h2>今日客户端</h2></header>
-          <table class="table">
-            <thead>
-              <tr>
-                <th>客户端</th>
-                <th>请求</th>
-                <th>Token</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="[client, row] in clientRows" :key="client">
-                <td>{{ clientLabel(client) }}</td>
-                <td>{{ fmtNum(row.requests) }}</td>
-                <td>{{ fmtCompact(row.total) }}</td>
-              </tr>
-              <tr v-if="clientRows.length === 0">
-                <td colspan="3" class="muted">今日暂无请求</td>
-              </tr>
-            </tbody>
-          </table>
+          <header class="card-head"><h2 class="card-title">今日客户端</h2></header>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>客户端</th>
+                  <th class="num">请求</th>
+                  <th class="num">Token</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="[client, row] in clientRows" :key="client">
+                  <td>{{ clientLabel(client) }}</td>
+                  <td class="num">{{ fmtNum(row.requests) }}</td>
+                  <td class="num">{{ fmtTokens(row.total) }}</td>
+                </tr>
+                <tr v-if="clientRows.length === 0">
+                  <td colspan="3" class="table-empty">今日暂无请求</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </article>
       </div>
     </template>
 
-    <EmptyState v-else title="暂无用量数据" hint="输入有效 Key 或等待首次请求后再查看" />
+    <EmptyState v-else text="暂无用量数据" hint="输入有效 Key 或等待首次请求后再查看" />
   </section>
 </template>
 
@@ -307,13 +364,13 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import type { MyUsageResponse } from '@/api/types'
 import { checkIn, getMyProduction } from '@/api/endpoints'
-import { clientLabel, fmtCompact, fmtNum, fmtPercent, fmtPoints, fmtRatio } from '@/utils/format'
+import { clientLabel, fmtNum, fmtPercent, fmtPoints, fmtRatio } from '@/utils/format'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
 import Heatmap from '../Heatmap.vue'
-import { quotaPct } from '../helpers'
+import { fmtStamp, fmtTokens, quotaPct } from '../helpers'
 
 const props = defineProps<{ usage?: MyUsageResponse; loading?: boolean }>()
 const emit = defineEmits<{ refresh: [] }>()
@@ -396,14 +453,24 @@ const trendOptions = {
   responsive: true,
   maintainAspectRatio: false,
   plugins: { legend: { display: false } },
-  scales: { x: { grid: { display: false } }, y: { beginAtZero: true } },
+  scales: {
+    x: { grid: { display: false } },
+    y: {
+      beginAtZero: true,
+      ticks: { callback: (value: string | number) => fmtTokens(Number(value)) },
+    },
+  },
 }
 
 async function doCheckin(): Promise<void> {
   checkBusy.value = true
   try {
     const result = await checkIn()
-    message.value = `签到成功：+${fmtNum(result.amount)} token${result.pools?.length ? `（${result.pools.join('、')}）` : ''}`
+    const gain =
+      result.mode === 'points'
+        ? `${fmtPoints(result.amount)} 点`
+        : `${fmtTokens(result.amount)} Token`
+    message.value = `签到成功：+${gain}${result.pools?.length ? `（${result.pools.join('、')}）` : ''}`
     messageTone.value = 'ok'
     emit('refresh')
     await queryClient.invalidateQueries({ queryKey: ['my-usage'] })
@@ -417,33 +484,121 @@ async function doCheckin(): Promise<void> {
 </script>
 
 <style scoped>
+.metrics-five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
 .quota-line {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 12px 0 16px;
+  flex-wrap: wrap;
+  margin: 10px 0 14px;
 }
-.profile-quota {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-subtle);
-  padding: 12px;
+.quota-cell {
+  min-width: 150px;
 }
-.row-between {
+.card :deep(.quota-track) {
+  max-width: 100%;
+}
+.chart-card {
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  min-width: 0;
+}
+.chart-card .chart-box {
+  flex: 1;
+}
+.chart-legend {
+  display: flex;
   align-items: center;
-  margin-bottom: 8px;
+  gap: 14px;
+  padding-top: 10px;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #2f6e50;
+}
+.mini-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.mini-stats > div {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+.mini-stats span {
+  display: block;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+.mini-stats strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 18px;
+  font-weight: 650;
 }
 .checkin-line {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+  padding: 8px 0 12px;
+  border-bottom: 1px dashed var(--border);
 }
-.point-summary {
-  margin-bottom: 12px;
+.skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.skeleton-title {
+  height: 14px;
+  width: 36%;
+}
+.skeleton-value {
+  height: 44px;
+}
+.skeleton-block {
+  height: 120px;
+}
+@media (max-width: 1180px) {
+  .metrics-five {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .metrics-five {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mini-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .checkin-line {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .checkin-line .btn {
+    width: 100%;
+  }
+}
+@media (max-width: 360px) {
+  .metrics-five {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mini-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

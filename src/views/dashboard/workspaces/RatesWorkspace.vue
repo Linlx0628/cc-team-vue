@@ -6,6 +6,7 @@ import { getPlanModelAnalysis } from '@/api/endpoints'
 import type { PeakHour, StatsPayload } from '@/api/types'
 import AppDialog from '@/components/ui/AppDialog.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import MetricCard from '@/components/ui/MetricCard.vue'
 import { fmtCompact, fmtNum } from '@/utils/format'
 import { inPeakWindow } from '@/utils/time'
 
@@ -432,66 +433,99 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack ws">
     <section v-if="planCount === 0" class="card">
       <EmptyState
         text="暂无方案或模型配置"
-        hint="先在设置页配置方案与模型别名（数据来源：GET /api/stats → profiles / modelRateBoard）。"
+        hint="先在「设置 → 方案」配置方案与模型别名；数据来源为 GET /api/stats 的 profiles / modelRateBoard。"
       />
     </section>
 
-    <section v-else class="card">
-      <header class="card-head">
-        <div>
-          <h2>{{ isPointMode ? '方案模型倍率' : '配额模型倍率' }}</h2>
-          <p class="card-sub">
-            {{
-              isPointMode
-                ? '逐方案、逐模型的点数计费倍率；账单 = 计费 Token ÷ 10000 × 点数倍率 × 用户系数 × 方案系数'
-                : '逐方案、逐模型的配额倍率；weighted_tokens = (输入 + 输出) × 倍率，峰谷按北京时间判定'
-            }}
+    <template v-else>
+      <section class="metrics">
+        <MetricCard label="方案数" :value="fmtNum(planCount)" sub="按协议分组展示" />
+        <MetricCard label="模型配置" :value="fmtNum(modelConfigCount)" sub="方案 × 模型配置总数" />
+        <MetricCard
+          label="高峰方案"
+          :value="fmtNum(peakCount)"
+          :tone="peakCount ? 'warn' : 'default'"
+          sub="按北京时间峰时段判定"
+        />
+        <MetricCard label="低谷方案" :value="fmtNum(offPeakCount)" sub="当前处于低谷时段" />
+        <MetricCard
+          label="峰谷未知"
+          :value="fmtNum(unknownPeakCount)"
+          sub="后端未下发 peakHours 或当前无时段"
+        />
+        <MetricCard
+          label="点数计费方案"
+          :value="fmtNum(plans.filter((plan) => plan.pointsEligible).length)"
+          sub="pointsEligible 为 true"
+        />
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2 class="card-title">{{ isPointMode ? '方案模型倍率' : '配额模型倍率' }}</h2>
+            <p class="card-hint">
+              {{
+                isPointMode
+                  ? '逐方案、逐模型的点数计费倍率；账单 = 计费 Token ÷ 10000 × 点数倍率 × 用户系数 × 方案系数'
+                  : '逐方案、逐模型的配额倍率；weighted_tokens = (输入 + 输出) × 倍率，峰谷按北京时间判定'
+              }}
+            </p>
+          </div>
+          <div class="card-tools">
+            <span class="badge badge-plain">{{ planCount }} 个方案</span>
+            <span class="badge badge-plain">{{ modelConfigCount }} 个模型配置</span>
+            <span v-if="peakCount > 0" class="badge badge-warn">高峰 {{ peakCount }}</span>
+            <span v-if="offPeakCount > 0" class="badge badge-plain">低谷 {{ offPeakCount }}</span>
+            <span v-if="unknownPeakCount > 0" class="badge badge-plain"
+              >峰谷未知 {{ unknownPeakCount }}</span
+            >
+          </div>
+        </header>
+
+        <div class="rate-source">
+          <p v-if="isPointMode">
+            点数倍率来源：<code
+              >stats.profiles.pointPeakRate / pointOffPeakRate / pointModelRates</code
+            >
+            与 <code>pointsBillingFactor</code>；Go 当前
+            <code>/api/stats</code> 未下发这些字段时显示「—」。点数倍率与配额倍率相互独立。
+          </p>
+          <p v-else>
+            配额倍率来源：<code
+              >stats.profiles.peakQuotaRate / offPeakQuotaRate / modelQuotaRates</code
+            >
+            （峰时段按 <code>peakHours</code>）；<code>modelRateBoard</code>
+            仅提供模型与方案的归属关系。
+          </p>
+          <p v-if="isPointMode && !hasPointFields" class="rate-source-warn">
+            后端缺口：<code>/api/stats</code> 的 rates 段尚未下发
+            <code>pointPeakRate / pointOffPeakRate / pointModelRates / pointsBillingFactor</code>，
+            因此点数倍率与方案系数均为「—」。需后端在 <code>stats.profiles</code> 或
+            <code>modelRateBoard</code> 补齐这些字段（成员面
+            <code>/api/my-usage</code> 已有同类数据）。
+          </p>
+          <p v-if="!hasTodayRequests">
+            今日请求来源：旧版 Node 由 <code>modelRateBoard[].todayRequests</code> 下发；Go
+            当前未提供， 显示「—」。需后端在 rates 段补每方案今日请求数。
           </p>
         </div>
-        <div class="row" style="gap: 6px">
-          <span class="badge badge-plain">{{ planCount }} 个方案</span>
-          <span class="badge badge-plain">{{ modelConfigCount }} 个模型配置</span>
-          <span v-if="peakCount > 0" class="badge badge-warn">高峰 {{ peakCount }}</span>
-          <span v-if="offPeakCount > 0" class="badge badge-plain">低谷 {{ offPeakCount }}</span>
-          <span v-if="unknownPeakCount > 0" class="badge badge-plain"
-            >峰谷未知 {{ unknownPeakCount }}</span
-          >
-        </div>
-      </header>
+      </section>
 
-      <p class="rate-source">
-        <template v-if="isPointMode">
-          点数倍率来源：<code
-            >stats.profiles.pointPeakRate / pointOffPeakRate / pointModelRates</code
-          >
-          与 <code>pointsBillingFactor</code>；Go 当前
-          <code>/api/stats</code> 未下发这些字段时显示「—」。 点数倍率与配额倍率相互独立。
-        </template>
-        <template v-else>
-          配额倍率来源：<code
-            >stats.profiles.peakQuotaRate / offPeakQuotaRate / modelQuotaRates</code
-          >
-          （峰时段按 <code>peakHours</code>）；<code>modelRateBoard</code>
-          仅提供模型与方案的归属关系。
-        </template>
-      </p>
-
-      <p v-if="isPointMode && !hasPointFields" class="rate-source rate-source-warn">
-        后端缺口：<code>/api/stats</code> 的 rates 段尚未下发
-        <code>pointPeakRate / pointOffPeakRate / pointModelRates / pointsBillingFactor</code>，
-        因此点数倍率与方案系数均为「—」。需后端在 <code>stats.profiles</code> 或
-        <code>modelRateBoard</code> 补齐这些字段（成员面 <code>/api/my-usage</code> 已有同类数据）。
-      </p>
-
-      <div v-for="group in groups" :key="group.protocol" class="rate-group">
-        <h3 class="rate-group-title">
-          {{ group.label }}
+      <section v-for="group in groups" :key="group.protocol" class="card rate-card">
+        <header class="card-head">
+          <div>
+            <h2 class="card-title">{{ group.label }}</h2>
+            <p class="card-hint">
+              {{ group.plans.length }} 个方案 · 模型倍率按「高峰 / 低谷 / 当前」展示
+            </p>
+          </div>
           <span class="badge badge-plain">{{ group.plans.length }} 个方案</span>
-        </h3>
+        </header>
         <div v-if="group.plans.length === 0" class="empty">该协议暂无方案</div>
         <div v-else class="table-wrap">
           <table class="table rate-table">
@@ -516,7 +550,7 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
                   <div v-if="isPointMode" class="mono-xs muted">
                     方案系数 {{ planFactorText(plan) }}
                   </div>
-                  <div class="row" style="gap: 4px; margin-top: 4px">
+                  <div class="plan-badges">
                     <span v-if="plan.inPeak === true" class="badge badge-warn">高峰期</span>
                     <span v-else-if="plan.inPeak === false" class="badge badge-plain">低谷期</span>
                     <span v-else class="badge badge-plain">峰谷未知</span>
@@ -524,9 +558,8 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
                   </div>
                   <button
                     v-if="isPointMode && plan.suffix"
-                    class="btn btn-xs"
+                    class="btn btn-xs plan-action"
                     type="button"
-                    style="margin-top: 6px"
                     @click="openAnalysis(plan)"
                   >
                     模型分析
@@ -583,13 +616,8 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
             </tbody>
           </table>
         </div>
-      </div>
-
-      <p v-if="!hasTodayRequests" class="rate-source">
-        今日请求来源：旧版 Node 由 <code>modelRateBoard[].todayRequests</code> 下发；Go 当前未提供，
-        显示「—」。需后端在 rates 段补每方案今日请求数。
-      </p>
-    </section>
+      </section>
+    </template>
 
     <AppDialog
       :open="analysisOpen"
@@ -602,7 +630,7 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
           <p class="small muted">
             <span class="mono-sm">{{ analysisTarget?.suffix }}</span>
             · 窗口
-            <select v-model="analysisWindow" class="select" style="width: 110px">
+            <select v-model="analysisWindow" class="select window-select">
               <option value="7d">近 7 天</option>
               <option value="30d">近 30 天</option>
               <option value="month">本月</option>
@@ -617,22 +645,22 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
         </div>
         <template v-else>
           <section class="metrics">
-            <article class="metric-card">
-              <div class="metric-label">计权用量</div>
-              <div class="metric-value">{{ fmtCompact(analysisTotals.weighted) }}</div>
-            </article>
-            <article class="metric-card">
-              <div class="metric-label">实际 Token</div>
-              <div class="metric-value">{{ fmtCompact(analysisTotals.tokens) }}</div>
-            </article>
-            <article class="metric-card">
-              <div class="metric-label">请求次数</div>
-              <div class="metric-value">{{ fmtNum(analysisTotals.requests) }}</div>
-            </article>
-            <article class="metric-card">
-              <div class="metric-label">活跃用户</div>
-              <div class="metric-value">{{ analysisSummary.activeUsers ?? '—' }}</div>
-            </article>
+            <MetricCard
+              label="计权用量"
+              :value="fmtCompact(analysisTotals.weighted)"
+              sub="按倍率折算"
+            />
+            <MetricCard
+              label="实际 Token"
+              :value="fmtCompact(analysisTotals.tokens)"
+              sub="输入 + 输出"
+            />
+            <MetricCard label="请求次数" :value="fmtNum(analysisTotals.requests)" sub="窗口累计" />
+            <MetricCard
+              label="活跃用户"
+              :value="fmtNum(analysisSummary.activeUsers ?? 0)"
+              sub="有模型用量的成员"
+            />
           </section>
 
           <p class="small">{{ analysisConclusion }}</p>
@@ -648,7 +676,7 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
             其余超出数据保留期，无法归因到具体模型。
           </p>
 
-          <div class="table-wrap" style="max-height: 420px; overflow: auto">
+          <div v-if="analysisTableRows.length" class="table-wrap table-scroll analysis-table">
             <table class="table">
               <thead>
                 <tr>
@@ -667,7 +695,7 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
                   <td class="mono-sm">{{ row.model }}</td>
                   <td class="num mono-sm">{{ fmtCompact(row.weighted ?? 0) }}</td>
                   <td class="num mono-sm">{{ (row.share * 100).toFixed(1) }}%</td>
-                  <td style="min-width: 110px">
+                  <td class="share-cell">
                     <span class="share-bar">
                       <span :style="{ width: `${Math.min(100, row.share * 100)}%` }" />
                     </span>
@@ -677,12 +705,14 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
                   <td class="num mono-sm">{{ fmtNum(row.requests ?? 0) }}</td>
                   <td class="num mono-sm">{{ fmtCompact(row.tokens) }}</td>
                 </tr>
-                <tr v-if="analysisTableRows.length === 0">
-                  <td colspan="8" class="muted small">该方案在所选窗口内暂无模型用量</td>
-                </tr>
               </tbody>
             </table>
           </div>
+          <EmptyState
+            v-else
+            text="该方案在所选窗口内暂无模型用量"
+            hint="切换到更长窗口，或确认该方案在窗口内有请求记录。"
+          />
         </template>
       </div>
     </AppDialog>
@@ -690,25 +720,33 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
 </template>
 
 <style scoped>
-.rate-group + .rate-group {
-  margin-top: 20px;
+.ws {
+  gap: 16px;
 }
 
-.rate-group-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 16px 8px;
-  font-size: 13px;
-  font-weight: 600;
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
+  flex-wrap: wrap;
+}
+
+.rate-card {
+  padding-bottom: 8px;
 }
 
 .rate-source {
-  margin: 0;
-  padding: 0 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   color: var(--dim);
   font-size: 11.5px;
   line-height: 1.6;
+}
+
+.rate-source p {
+  margin: 0;
 }
 
 .rate-source code {
@@ -719,7 +757,11 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
 }
 
 .rate-source-warn {
-  color: var(--orange);
+  color: var(--amber);
+}
+
+.rate-table {
+  min-width: 760px;
 }
 
 .rate-table td {
@@ -728,6 +770,17 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
 
 .plan-cell {
   min-width: 170px;
+}
+
+.plan-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.plan-action {
+  margin-top: 6px;
 }
 
 .rate-model-line {
@@ -743,7 +796,7 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
 }
 
 .rate-model-name {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
 }
@@ -762,11 +815,28 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
 }
 
 .rate-hot {
-  color: var(--orange);
+  color: var(--amber);
 }
 
 .rate-cool {
-  color: var(--green);
+  color: var(--accent);
+}
+
+.mono-xs {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.window-select {
+  width: 110px;
+}
+
+.analysis-table {
+  max-height: 420px;
+}
+
+.share-cell {
+  min-width: 110px;
 }
 
 .share-bar {
@@ -783,5 +853,11 @@ const analysisOpen = computed(() => analysisTarget.value !== null)
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
+}
+
+@media (max-width: 1024px) {
+  .rate-table {
+    min-width: 700px;
+  }
 }
 </style>

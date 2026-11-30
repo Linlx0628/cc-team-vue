@@ -3,26 +3,29 @@
     <article class="card">
       <header class="card-head">
         <div>
-          <h2>用量分析</h2>
-          <p class="muted">按协议 / 方案 / 日期范围查看趋势、模型与客户端分布</p>
+          <h2 class="card-title">筛选条件</h2>
+          <p class="card-hint">按协议 / 方案 / 日期范围查看趋势、模型与客户端分布</p>
         </div>
-        <button class="btn ghost sm" :disabled="!hasFilter" @click="reset">清空筛选</button>
+        <button class="btn btn-ghost btn-sm" :disabled="!hasFilter" @click="reset">清空筛选</button>
       </header>
-      <div class="filters">
-        <div class="seg">
-          <button
-            v-for="option in protocolOptions"
-            :key="option.value"
-            class="seg-btn"
-            :class="{ 'is-active': filters.protocol === option.value }"
-            @click="filters.protocol = option.value"
-          >
-            {{ option.label }}
-          </button>
+      <div class="toolbar filters">
+        <div class="filter-group">
+          <span class="toolbar-label">协议</span>
+          <div class="seg" role="group" aria-label="协议筛选">
+            <button
+              v-for="option in protocolOptions"
+              :key="option.value"
+              :class="{ on: filters.protocol === option.value }"
+              type="button"
+              @click="filters.protocol = option.value"
+            >
+              {{ option.label }}
+            </button>
+          </div>
         </div>
         <label class="field inline">
-          <span>方案</span>
-          <select v-model="filters.profile" class="select sm">
+          <span class="toolbar-label">方案</span>
+          <select v-model="filters.profile" class="select filter-select">
             <option value="">全部方案</option>
             <option
               v-for="profile in usage?.availableProfiles ?? []"
@@ -34,22 +37,22 @@
           </select>
         </label>
         <label class="field inline">
-          <span>开始</span>
-          <input v-model="filters.start" class="input sm" type="date" />
+          <span class="toolbar-label">开始</span>
+          <input v-model="filters.start" class="input date-input" type="date" />
         </label>
         <label class="field inline">
-          <span>结束</span>
-          <input v-model="filters.end" class="input sm" type="date" />
+          <span class="toolbar-label">结束</span>
+          <input v-model="filters.end" class="input date-input" type="date" />
         </label>
       </div>
     </article>
 
     <div class="grid-2">
-      <article class="card">
+      <article class="card chart-card">
         <header class="card-head">
           <div>
-            <h2>Token 与点数趋势</h2>
-            <p class="muted">{{ usage?.usageRange?.label ?? '近 30 天' }}</p>
+            <h2 class="card-title">Token 与点数趋势</h2>
+            <p class="card-hint">{{ usage?.usageRange?.label ?? '近 30 天' }}</p>
           </div>
         </header>
         <ChartCanvas
@@ -60,13 +63,19 @@
           height="240px"
           aria-label="Token 与点数趋势"
         />
-        <EmptyState v-else title="暂无趋势数据" />
+        <EmptyState v-else text="暂无趋势数据" hint="调整筛选条件或等待数据累积" />
+        <div v-if="trendData" class="chart-legend">
+          <span><i class="legend-dot" />Token</span>
+          <span v-if="trendData.datasets.some((dataset) => dataset.yAxisID === 'y1')">
+            <i class="legend-dot legend-points" />点数
+          </span>
+        </div>
       </article>
-      <article class="card">
+      <article class="card chart-card">
         <header class="card-head">
           <div>
-            <h2>24 小时用量</h2>
-            <p class="muted">半小时粒度 · 最近有数据的一天</p>
+            <h2 class="card-title">24 小时用量</h2>
+            <p class="card-hint">半小时粒度 · 最近有数据的一天</p>
           </div>
         </header>
         <ChartCanvas
@@ -77,82 +86,92 @@
           height="240px"
           aria-label="24 小时用量"
         />
-        <EmptyState v-else title="暂无小时数据" hint="小时明细仅保留最近 7 天" />
+        <EmptyState v-else text="暂无小时数据" hint="小时明细仅保留最近 7 天" />
+        <div v-if="hourlyData" class="chart-legend">
+          <span><i class="legend-dot" />Token</span>
+          <span><i class="legend-dot legend-points" />请求数</span>
+        </div>
       </article>
     </div>
 
     <div class="grid-3">
       <article class="card">
-        <header class="card-head"><h2>模型分布</h2></header>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>模型</th>
-              <th>请求</th>
-              <th>Token</th>
-              <th>计权</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="[model, row] in modelRows" :key="model">
-              <td class="mono">{{ model }}</td>
-              <td>{{ fmtNum(row.requests) }}</td>
-              <td>{{ fmtCompact(row.total) }}</td>
-              <td>{{ fmtCompact(row.weighted ?? 0) }}</td>
-            </tr>
-            <tr v-if="modelRows.length === 0">
-              <td colspan="4" class="muted">暂无</td>
-            </tr>
-          </tbody>
-        </table>
+        <header class="card-head"><h2 class="card-title">模型分布</h2></header>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>模型</th>
+                <th class="num">请求</th>
+                <th class="num">Token</th>
+                <th class="num">计权</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="[model, row] in modelRows" :key="model">
+                <td class="mono">{{ model }}</td>
+                <td class="num">{{ fmtNum(row.requests) }}</td>
+                <td class="num">{{ fmtTokens(row.total) }}</td>
+                <td class="num">{{ fmtTokens(row.weighted ?? 0) }}</td>
+              </tr>
+              <tr v-if="modelRows.length === 0">
+                <td colspan="4" class="table-empty">暂无</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </article>
       <article class="card">
-        <header class="card-head"><h2>客户端分布</h2></header>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>客户端</th>
-              <th>请求</th>
-              <th>Token</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="[client, row] in clientRows" :key="client">
-              <td>{{ clientLabel(client) }}</td>
-              <td>{{ fmtNum(row.requests) }}</td>
-              <td>{{ fmtCompact(row.total) }}</td>
-            </tr>
-            <tr v-if="clientRows.length === 0">
-              <td colspan="3" class="muted">暂无</td>
-            </tr>
-          </tbody>
-        </table>
+        <header class="card-head"><h2 class="card-title">客户端分布</h2></header>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>客户端</th>
+                <th class="num">请求</th>
+                <th class="num">Token</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="[client, row] in clientRows" :key="client">
+                <td>{{ clientLabel(client) }}</td>
+                <td class="num">{{ fmtNum(row.requests) }}</td>
+                <td class="num">{{ fmtTokens(row.total) }}</td>
+              </tr>
+              <tr v-if="clientRows.length === 0">
+                <td colspan="3" class="table-empty">暂无</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </article>
       <article class="card">
-        <header class="card-head"><h2>方案用量</h2></header>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>方案</th>
-              <th>请求</th>
-              <th>Token</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="[suffix, row] in profileRows" :key="suffix">
-              <td>{{ profileName(suffix) }}</td>
-              <td>{{ fmtNum(row.requests) }}</td>
-              <td>{{ fmtCompact(row.total) }}</td>
-            </tr>
-            <tr v-if="profileRows.length === 0">
-              <td colspan="3" class="muted">暂无</td>
-            </tr>
-          </tbody>
-        </table>
+        <header class="card-head"><h2 class="card-title">方案用量</h2></header>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>方案</th>
+                <th class="num">请求</th>
+                <th class="num">Token</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="[suffix, row] in profileRows" :key="suffix">
+                <td>{{ profileName(suffix) }}</td>
+                <td class="num">{{ fmtNum(row.requests) }}</td>
+                <td class="num">{{ fmtTokens(row.total) }}</td>
+              </tr>
+              <tr v-if="profileRows.length === 0">
+                <td colspan="3" class="table-empty">暂无</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </article>
     </div>
 
-    <p v-if="loading" class="muted">正在刷新筛选结果…</p>
+    <p v-if="loading" class="muted small">正在刷新筛选结果…</p>
   </section>
 </template>
 
@@ -160,9 +179,10 @@
 import { computed } from 'vue'
 
 import type { MyUsageResponse } from '@/api/types'
-import { clientLabel, fmtCompact, fmtNum } from '@/utils/format'
+import { clientLabel, fmtNum } from '@/utils/format'
 import { HALF_HOUR_LABELS } from '@/utils/time'
 import type { AnalysisFilters } from '../helpers'
+import { fmtTokens } from '../helpers'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 
@@ -253,12 +273,23 @@ const hourlyData = computed(() => {
 const trendOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
-  plugins: { legend: { position: 'bottom' as const } },
+  plugins: { legend: { display: false } },
   scales: {
     x: { grid: { display: false } },
-    y: { beginAtZero: true, position: 'left' as const },
+    y: {
+      beginAtZero: true,
+      position: 'left' as const,
+      ticks: { callback: (value: string | number) => fmtTokens(Number(value)) },
+    },
     ...(trendData.value?.datasets.some((dataset) => dataset.yAxisID === 'y1')
-      ? { y1: { beginAtZero: true, position: 'right' as const, grid: { display: false } } }
+      ? {
+          y1: {
+            beginAtZero: true,
+            position: 'right' as const,
+            grid: { display: false },
+            ticks: { callback: (value: string | number) => fmtNum(Number(value)) },
+          },
+        }
       : {}),
   },
 }))
@@ -266,11 +297,19 @@ const trendOptions = computed(() => ({
 const hourlyOptions = {
   responsive: true,
   maintainAspectRatio: false,
-  plugins: { legend: { position: 'bottom' as const } },
+  plugins: { legend: { display: false } },
   scales: {
     x: { grid: { display: false }, ticks: { maxTicksLimit: 12 } },
-    y: { beginAtZero: true },
-    y1: { beginAtZero: true, position: 'right', grid: { display: false } },
+    y: {
+      beginAtZero: true,
+      ticks: { callback: (value: string | number) => fmtTokens(Number(value)) },
+    },
+    y1: {
+      beginAtZero: true,
+      position: 'right',
+      grid: { display: false },
+      ticks: { callback: (value: string | number) => fmtNum(Number(value)) },
+    },
   },
 }
 
@@ -294,15 +333,63 @@ function reset(): void {
 
 <style scoped>
 .filters {
+  align-items: center;
+  gap: 12px 18px;
+}
+.filter-group {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
 }
 .field.inline {
-  display: flex;
   flex-direction: row;
   align-items: center;
   gap: 8px;
+}
+.filter-select {
+  width: 190px;
+}
+.date-input {
+  width: 150px;
+}
+.chart-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.chart-card .chart-box {
+  flex: 1;
+}
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 10px;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #2f6e50;
+}
+.legend-points {
+  background: #c2604f;
+}
+@media (max-width: 760px) {
+  .field.inline {
+    flex: 1 1 100%;
+  }
+  .filter-select,
+  .date-input {
+    flex: 1;
+    width: auto;
+  }
 }
 </style>

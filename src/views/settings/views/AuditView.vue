@@ -1,54 +1,91 @@
 <template>
-  <section class="card">
-    <header class="card-head">
+  <div class="page">
+    <header class="page-head">
       <div>
-        <p class="eyebrow">Audit Log</p>
-        <h2>操作日志</h2>
-        <p class="muted">管理员敏感操作审计，最多保留 3000 条。</p>
+        <h1>操作日志</h1>
+        <p class="page-sub">
+          管理员敏感操作审计，最多保留 3000 条；默认按时间倒序显示最近 200 条。
+        </p>
       </div>
-      <div class="toolbar">
-        <input v-model="actor" class="input sm" placeholder="操作人" />
-        <select v-model="category" class="select sm">
-          <option value="">全部分类</option>
-          <option value="auth">登录</option>
-          <option value="admin">管理</option>
-          <option value="system">系统</option>
-          <option value="checkin">签到</option>
-          <option value="request">请求</option>
-        </select>
-        <button class="btn ghost sm" @click="reload">查询</button>
+      <div class="card-tools">
+        <button class="btn btn-sm" type="button" :disabled="query.isFetching.value" @click="reload">
+          {{ query.isFetching.value ? '刷新中…' : '刷新' }}
+        </button>
       </div>
     </header>
 
-    <table class="table">
-      <thead>
-        <tr>
-          <th>时间</th>
-          <th>操作人</th>
-          <th>分类</th>
-          <th>动作</th>
-          <th>对象</th>
-          <th>详情</th>
-          <th>IP</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in rows" :key="row.id">
-          <td>{{ row.time ? bjClock(row.time) : '—' }}</td>
-          <td>{{ row.actor ?? '—' }}</td>
-          <td>
-            <span class="badge plain">{{ categoryLabel(row.category) }}</span>
-          </td>
-          <td>{{ row.action ?? '—' }}</td>
-          <td>{{ row.target ?? '—' }}</td>
-          <td class="detail-cell" :title="row.detail">{{ row.detail ?? '—' }}</td>
-          <td class="mono">{{ row.ip ?? '—' }}</td>
-        </tr>
-      </tbody>
-    </table>
-    <p v-if="rows.length === 0 && !query.isPending.value" class="muted">暂无日志。</p>
-    <p class="muted">共 {{ total }} 条 · 当前显示最近 {{ rows.length }} 条</p>
-  </section>
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">审计记录</div>
+          <div class="card-hint">共 {{ total }} 条 · 当前显示 {{ rows.length }} 条</div>
+        </div>
+        <div class="card-tools">
+          <input
+            v-model="actor"
+            class="input audit-actor"
+            placeholder="按操作人筛选"
+            aria-label="操作人"
+            @keyup.enter="reload"
+          />
+          <select v-model="category" class="select audit-category" aria-label="分类">
+            <option value="">全部分类</option>
+            <option value="auth">登录</option>
+            <option value="admin">管理</option>
+            <option value="system">系统</option>
+            <option value="checkin">签到</option>
+            <option value="request">请求</option>
+          </select>
+          <button class="btn btn-sm" type="button" @click="reload">查询</button>
+        </div>
+      </header>
+
+      <p v-if="query.isError.value" class="notice notice-bad audit-msg">
+        日志加载失败：{{
+          query.error.value instanceof Error ? query.error.value.message : '请稍后重试'
+        }}
+      </p>
+
+      <div class="table-wrap audit-table">
+        <table class="table">
+          <thead>
+            <tr>
+              <th class="nowrap">时间</th>
+              <th>操作人</th>
+              <th>分类</th>
+              <th>动作</th>
+              <th>对象</th>
+              <th>详情</th>
+              <th>IP</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td class="mono-sm nowrap">{{ row.time ? bjClock(row.time) : '—' }}</td>
+              <td>{{ row.actor ?? '—' }}</td>
+              <td>
+                <span class="badge badge-plain">{{ categoryLabel(row.category) }}</span>
+              </td>
+              <td>
+                <span class="mono-sm">{{ row.action ?? '—' }}</span>
+              </td>
+              <td class="audit-target">{{ row.target ?? '—' }}</td>
+              <td class="audit-detail" :title="row.detail">{{ row.detail ?? '—' }}</td>
+              <td class="mono-sm nowrap">{{ row.ip ?? '—' }}</td>
+            </tr>
+            <tr v-if="query.isPending.value">
+              <td colspan="7" class="table-empty">正在加载审计记录…</td>
+            </tr>
+            <tr v-else-if="rows.length === 0">
+              <td colspan="7" class="table-empty">
+                没有匹配的审计记录。可清空筛选条件后点击「查询」查看全部记录。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -90,25 +127,41 @@ async function reload(): Promise<void> {
 </script>
 
 <style scoped>
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  align-items: flex-start;
+.audit-actor {
+  width: 180px;
 }
-.card-head h2 {
-  margin: 2px 0 4px;
-  font-size: 22px;
+
+.audit-category {
+  width: 132px;
 }
-.detail-cell {
-  max-width: 320px;
+
+.audit-msg {
+  margin-bottom: 12px;
+}
+
+.audit-table {
+  max-width: 100%;
+}
+
+.audit-target {
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
+
+.audit-detail {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+@media (width < 1024px) {
+  .audit-actor,
+  .audit-category {
+    width: 100%;
+  }
 }
 </style>

@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import type { StatsPayload } from '@/api/types'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import MetricCard from '@/components/ui/MetricCard.vue'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
 import { fmtCompact, fmtNum } from '@/utils/format'
 import { ago } from '@/utils/time'
@@ -41,7 +42,17 @@ const visible = computed(() =>
 )
 
 const chart = computed(() =>
-  horizontalChart(userDistribution(props.stats, props.filters).slice(0, 15)),
+  horizontalChart(userDistribution(props.stats, props.filters).slice(0, 12)),
+)
+
+const totalRequests = computed(() => rows.value.reduce((sum, row) => sum + row.usage.requests, 0))
+const totalTokenCount = computed(() => rows.value.reduce((sum, row) => sum + totalTokensOf(row), 0))
+const todayRequests = computed(() => rows.value.reduce((sum, row) => sum + row.today.requests, 0))
+const hotUsers = computed(
+  () => rows.value.filter((row) => quotaCells(row).some(([, cell]) => cell.pct >= 70)).length,
+)
+const quotaPoolCount = computed(
+  () => new Set(rows.value.flatMap((row) => quotaCells(row).map(([suffix]) => suffix))).size,
 )
 
 function quotaCells(
@@ -56,18 +67,32 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack ws">
+    <section class="metrics">
+      <MetricCard label="覆盖用户" :value="fmtNum(rows.length)" sub="当前筛选口径" />
+      <MetricCard label="总请求" :value="fmtNum(totalRequests)" sub="所选时间范围" />
+      <MetricCard label="输入 + 输出" :value="fmtCompact(totalTokenCount)" sub="Token · 不含缓存" />
+      <MetricCard label="今日请求" :value="fmtNum(todayRequests)" sub="北京时间当日" />
+      <MetricCard
+        label="配额高水位"
+        :value="fmtNum(hotUsers)"
+        :tone="hotUsers > 0 ? 'warn' : 'default'"
+        :sub="`≥ 70% 的用户 · ${quotaPoolCount} 个额度池`"
+      />
+    </section>
+
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>用户用量分布</h2>
-          <p class="card-sub">按用户聚合 · 含缓存 Token（不含缓存写入/命中时口径为输入+输出）</p>
+          <h2 class="card-title">用户用量分布</h2>
+          <p class="card-hint">按用户聚合 · 含缓存 Token（不含缓存写入/命中时口径为输入 + 输出）</p>
         </div>
-        <div class="row" style="gap: 8px">
-          <label class="check"
-            ><input v-model="focusOnly" type="checkbox" /><span>只看配额高水位</span></label
-          >
-          <select v-model="sort" class="select">
+        <div class="card-tools">
+          <label class="check-line">
+            <input v-model="focusOnly" type="checkbox" />
+            <span>只看配额高水位</span>
+          </label>
+          <select v-model="sort" class="select" aria-label="用户排序">
             <option value="total">按总用量</option>
             <option value="requests">按请求数</option>
             <option value="today">按今日请求</option>
@@ -79,23 +104,27 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
         type="bar"
         :data="chart.data"
         :options="chart.options"
-        :height="`${Math.max(3, Math.min(15, chart.data.labels.length)) * 20 + 34}px`"
+        height="320px"
         aria-label="用户用量分布"
       />
-      <EmptyState v-else text="当前筛选暂无用户数据" />
+      <EmptyState
+        v-else
+        text="当前筛选下没有可绘制的用户用量"
+        hint="放宽时间范围或切换用户 / 协议筛选后再看。"
+      />
     </section>
 
     <section class="card">
       <header class="card-head">
         <div>
-          <h2>用户用量明细</h2>
-          <p class="card-sub">
-            配额列为各方案/额度池占比，颜色分档：绿 &lt; 70%、橙 70–90%、红 ≥ 90%
-          </p>
+          <h2 class="card-title">用户用量明细</h2>
+          <p class="card-hint">配额列为各方案 / 额度池占比：绿 &lt; 70%、橙 70–90%、红 ≥ 90%</p>
         </div>
-        <span class="badge plain">{{ visible.length }} 位用户</span>
+        <div class="card-tools">
+          <span class="badge badge-plain">{{ visible.length }} 位用户</span>
+        </div>
       </header>
-      <div class="table-wrap">
+      <div v-if="visible.length" class="table-wrap">
         <table class="table">
           <thead>
             <tr>
@@ -114,7 +143,7 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
           <tbody>
             <tr v-for="row in visible" :key="row.key">
               <td>
-                <div class="row" style="gap: 6px">
+                <div class="user-cell">
                   <strong>{{ row.name }}</strong>
                   <span class="mono-xs muted">{{ row.key.slice(0, 8) }}****</span>
                 </div>
@@ -127,32 +156,87 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
               <td class="num mono-sm">{{ fmtCompact(totalTokensOf(row)) }}</td>
               <td class="num mono-sm">{{ fmtNum(row.today.requests) }}</td>
               <td>
-                <div class="stack-xs">
+                <div class="quota-list">
                   <div
                     v-for="[suffix, cell] in quotaCells(row).slice(0, 2)"
                     :key="suffix"
-                    class="row"
-                    style="gap: 6px"
+                    class="quota-line"
                   >
                     <span class="mono-xs muted">{{ suffix }}</span>
                     <QuotaBar :pct="cell.pct" :label="suffix" />
                   </div>
-                  <span v-if="quotaCells(row).length > 2" class="mono-xs muted"
-                    >+{{ quotaCells(row).length - 2 }} 方案</span
-                  >
-                  <span v-if="quotaCells(row).length === 0" class="mono-xs muted"
-                    >未分配额度池</span
-                  >
+                  <span v-if="quotaCells(row).length > 2" class="mono-xs muted">
+                    +{{ quotaCells(row).length - 2 }} 个额度池
+                  </span>
+                  <span v-if="quotaCells(row).length === 0" class="mono-xs muted">
+                    未分配额度池
+                  </span>
                 </div>
               </td>
-              <td class="small muted">{{ row.lastActive ? ago(row.lastActive) : '—' }}</td>
-            </tr>
-            <tr v-if="visible.length === 0">
-              <td colspan="10" class="muted small">没有符合条件的用户</td>
+              <td class="small muted nowrap">{{ row.lastActive ? ago(row.lastActive) : '—' }}</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <EmptyState
+        v-else
+        :text="focusOnly ? '没有配额 ≥ 70% 的用户' : '当前筛选下暂无用户'"
+        :hint="
+          focusOnly
+            ? '取消「只看配额高水位」可查看全部用户。'
+            : '检查时间范围与协议筛选，或等待用户产生请求。'
+        "
+      />
     </section>
   </div>
 </template>
+
+<style scoped>
+.ws {
+  gap: 16px;
+}
+
+.card-tools .select {
+  flex: 0 0 150px;
+  width: 150px;
+}
+
+.ws .card {
+  min-width: 0;
+}
+
+.ws .card-head {
+  flex-wrap: wrap;
+}
+
+.user-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.quota-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 150px;
+}
+
+.quota-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mono-xs {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+@media (max-width: 1024px) {
+  .ws .card-head {
+    align-items: flex-start;
+  }
+}
+</style>

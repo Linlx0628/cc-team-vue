@@ -4,8 +4,8 @@
       <article class="card">
         <header class="card-head">
           <div>
-            <h2>通知偏好</h2>
-            <p class="muted">告警与日报会按以下渠道推送，邮箱用于代码评审通知</p>
+            <h2 class="card-title">通知偏好</h2>
+            <p class="card-hint">告警与日报会按以下渠道推送，邮箱用于代码评审通知</p>
           </div>
           <label class="check-line"
             ><input v-model="form.enabled" type="checkbox" /> 启用通知</label
@@ -50,23 +50,33 @@
             <input v-model.trim="form.barkDeviceKey" class="input" />
           </label>
         </div>
-        <div class="toolbar">
-          <button class="btn primary" :disabled="busy" @click="save">保存通知偏好</button>
-          <button class="btn ghost sm" :disabled="busy" @click="test('feishu')">测试飞书</button>
-          <button class="btn ghost sm" :disabled="busy" @click="test('email')">测试邮箱</button>
+        <div class="form-actions">
+          <button class="btn btn-primary" :disabled="busy" @click="save">保存通知偏好</button>
+          <button class="btn btn-ghost btn-sm" :disabled="busy" @click="test('feishu')">
+            测试飞书
+          </button>
+          <button class="btn btn-ghost btn-sm" :disabled="busy" @click="test('email')">
+            测试邮箱
+          </button>
         </div>
-        <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
+        <p
+          v-if="message"
+          class="notice"
+          :class="messageTone === 'ok' ? '' : `notice-${messageTone}`"
+        >
+          {{ message }}
+        </p>
       </article>
 
       <article class="card">
         <header class="card-head">
           <div>
-            <h2>站内通知</h2>
-            <p class="muted">管理员发布的通知与个人消息</p>
+            <h2 class="card-title">站内通知</h2>
+            <p class="card-hint">管理员发布的通知与个人消息</p>
           </div>
-          <div class="toolbar">
-            <span v-if="unread" class="badge warn">{{ unread }} 未读</span>
-            <button class="btn ghost sm" :disabled="!unread || busy" @click="readAll">
+          <div class="card-tools">
+            <span v-if="unread" class="badge badge-warn">{{ unread }} 未读</span>
+            <button class="btn btn-ghost btn-sm" :disabled="!unread || busy" @click="readAll">
               全部已读
             </button>
           </div>
@@ -80,14 +90,14 @@
           >
             <div class="row-between">
               <strong>{{ item.title }}</strong>
-              <span class="muted mono">{{ bjClock(item.createdAt ?? '') }}</span>
+              <span class="muted mono">{{ fmtStamp(item.createdAt) }}</span>
             </div>
             <p class="notify-body">{{ item.content ?? item.body }}</p>
-            <button v-if="!item.read" class="btn ghost xs" @click="readOne(item.id)">
+            <button v-if="!item.read" class="btn btn-ghost btn-xs" @click="readOne(item.id)">
               标为已读
             </button>
           </li>
-          <li v-if="notifications.length === 0" class="muted">暂无站内通知</li>
+          <li v-if="notifications.length === 0" class="empty">暂无站内通知</li>
         </ul>
       </article>
     </div>
@@ -106,7 +116,7 @@ import {
   saveMyNotify,
   testMyNotify,
 } from '@/api/endpoints'
-import { bjClock } from '@/utils/time'
+import { fmtStamp } from '../helpers'
 import { usePageVisible } from '@/app/usePageVisible'
 
 const queryClient = useQueryClient()
@@ -134,7 +144,16 @@ const busy = ref(false)
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
 
-const notifications = computed<NotificationItem[]>(() => notifyListQuery.data.value?.items ?? [])
+type MemberNotification = NotificationItem & { readAt?: string | null }
+
+const notifications = computed<NotificationItem[]>(() => {
+  const items = (notifyListQuery.data.value?.items ?? []) as MemberNotification[]
+  return items.map((item) => ({
+    ...item,
+    createdAt: item.createdAt || item.publishedAt || '',
+    read: item.read ?? Boolean(item.readAt),
+  }))
+})
 const unread = computed(
   () =>
     notifyListQuery.data.value?.unread ?? notifications.value.filter((item) => !item.read).length,
@@ -222,5 +241,24 @@ async function readOne(id: number | string): Promise<void> {
   white-space: pre-wrap;
   font-size: 13px;
   margin: 6px 0;
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.notify-list {
+  max-height: 560px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.notify-item .muted {
+  font-size: 11.5px;
+}
+@media (max-width: 760px) {
+  .notify-list {
+    max-height: none;
+  }
 }
 </style>

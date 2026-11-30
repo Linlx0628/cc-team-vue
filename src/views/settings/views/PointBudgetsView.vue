@@ -1,16 +1,24 @@
 <template>
-  <section class="card">
-    <header class="card-head">
+  <div class="page">
+    <header class="page-head">
       <div>
-        <p class="eyebrow">Point Budgets</p>
-        <h2>点数预算</h2>
-        <p class="muted">1 点 = 10000 计费 tokens；点数预算与额度池互相独立。</p>
+        <h1>点数预算</h1>
+        <p class="page-sub">1 点 = 10000 计费 tokens；点数预算与额度池互相独立。</p>
+      </div>
+      <div class="card-tools">
+        <span class="badge badge-plain">{{ budgetRows.length }} 位成员</span>
       </div>
     </header>
 
-    <div class="bullet">
-      <h3>全局点数设置</h3>
-      <div class="form-grid">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">全局点数设置</div>
+          <div class="card-hint">未单独配置预算的成员按这里的周期与计费系数执行。</div>
+        </div>
+      </header>
+
+      <div class="form-grid two">
         <label class="field">
           <span>默认周期</span>
           <select v-model="pointForm.defaultPeriod" class="select">
@@ -41,142 +49,228 @@
             step="0.01"
           />
         </label>
-        <label class="check-line">
+        <label class="check pb-field">
           <input v-model="pointForm.allowSelfSelect" type="checkbox" />
           允许成员自选点数周期
         </label>
       </div>
-      <button class="btn accent sm" @click="saveGlobalPointSettings">保存点数设置</button>
-    </div>
 
-    <div class="bullet">
-      <h3>成员点数预算</h3>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>成员</th>
-            <th>启用</th>
-            <th>预算点数</th>
-            <th>周期</th>
-            <th>起始日</th>
-            <th>计费系数</th>
-            <th>备注</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in budgetRows" :key="row.key">
-            <td>
-              {{ row.username }} <span class="muted">{{ row.key }}</span>
-            </td>
-            <td><input v-model="row.budget.enabled" type="checkbox" /></td>
-            <td>
-              <input
-                v-model.number="row.budget.budgetPoints"
-                type="number"
-                class="input sm"
-                min="0"
-                step="100"
-              />
-            </td>
-            <td>
-              <select v-model="row.budget.period" class="select sm">
-                <option value="day">每日</option>
-                <option value="week">每周</option>
-                <option value="month">每月</option>
-              </select>
-            </td>
-            <td><input v-model="row.budget.startsAt" type="date" class="input sm" /></td>
-            <td>
-              <input
-                v-model.number="row.budget.billingFactor"
-                type="number"
-                class="input sm"
-                min="0.1"
-                max="10"
-                step="0.05"
-              />
-            </td>
-            <td><input v-model="row.budget.note" class="input sm" /></td>
-            <td><button class="btn accent xs" @click="saveBudget(row)">保存</button></td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="muted">未设置预算的成员按全局设置执行；预算为 0 表示不限制。</p>
-    </div>
-
-    <div class="bullet">
-      <h3>方案点数上限</h3>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>方案</th>
-            <th>启用</th>
-            <th>总量点数</th>
-            <th>周期</th>
-            <th>起始日</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in limitRows" :key="row.profile">
-            <td>{{ row.profile }}</td>
-            <td><input v-model="row.enabled" type="checkbox" /></td>
-            <td>
-              <input
-                v-model.number="row.points"
-                type="number"
-                class="input sm"
-                min="0"
-                step="100"
-              />
-            </td>
-            <td>
-              <select v-model="row.period" class="select sm">
-                <option value="day">每日</option>
-                <option value="week">每周</option>
-                <option value="month">每月</option>
-              </select>
-            </td>
-            <td><input v-model="row.startsAt" type="date" class="input sm" /></td>
-            <td><button class="btn accent xs" @click="saveLimits">保存</button></td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="small muted">
-        保存只覆盖方案级总量上限；已配置的逐成员上限会原样保留。启用时点数需要大于 0。
-      </p>
-    </div>
-
-    <div class="bullet">
-      <h3>点数发放 / 回收</h3>
-      <div class="row-inline">
-        <select v-model="grantUser" class="select sm">
-          <option value="">选择成员</option>
-          <option v-for="row in budgetRows" :key="row.key" :value="row.key">
-            {{ row.username }}
-          </option>
-        </select>
-        <input
-          v-model.number="grantPointsValue"
-          type="number"
-          class="input sm"
-          placeholder="点数"
-          min="1"
-        />
-        <input v-model="grantExpires" type="date" class="input sm" />
-        <input v-model="grantNote" class="input sm" placeholder="备注" />
-        <button class="btn accent sm" @click="grant">发放</button>
-        <button class="btn ghost sm" @click="reset">重置本期用量</button>
+      <div class="form-actions">
+        <button class="btn btn-sm" type="button" @click="saveGlobalPointSettings">
+          保存点数设置
+        </button>
       </div>
-    </div>
+    </section>
 
-    <p v-if="message" class="notice" :class="messageTone">{{ message }}</p>
-  </section>
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">成员点数预算</div>
+          <div class="card-hint">
+            未设置预算的成员按全局设置执行；预算为 0 表示不限制。每行单独保存。
+          </div>
+        </div>
+      </header>
+
+      <div class="table-wrap">
+        <table class="table pb-budget-table">
+          <thead>
+            <tr>
+              <th>成员</th>
+              <th class="pb-flag">启用</th>
+              <th class="pb-num">预算点数</th>
+              <th class="pb-period">周期</th>
+              <th class="pb-date">起始日</th>
+              <th class="pb-num">计费系数</th>
+              <th>备注</th>
+              <th class="pb-action">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in budgetRows" :key="row.key">
+              <td class="pb-user">
+                <span class="pb-name">{{ row.username }}</span>
+                <span class="mono-sm pb-key">{{ row.key }}</span>
+              </td>
+              <td class="pb-flag">
+                <input v-model="row.budget.enabled" type="checkbox" aria-label="启用预算" />
+              </td>
+              <td class="pb-num">
+                <input
+                  v-model.number="row.budget.budgetPoints"
+                  type="number"
+                  class="input input-sm pb-cell"
+                  min="0"
+                  step="100"
+                  aria-label="预算点数"
+                />
+              </td>
+              <td class="pb-period">
+                <select v-model="row.budget.period" class="select select-sm pb-cell">
+                  <option value="day">每日</option>
+                  <option value="week">每周</option>
+                  <option value="month">每月</option>
+                </select>
+              </td>
+              <td class="pb-date">
+                <input
+                  v-model="row.budget.startsAt"
+                  type="date"
+                  class="input input-sm pb-cell"
+                  aria-label="起始日"
+                />
+              </td>
+              <td class="pb-num">
+                <input
+                  v-model.number="row.budget.billingFactor"
+                  type="number"
+                  class="input input-sm pb-cell"
+                  min="0.1"
+                  max="10"
+                  step="0.05"
+                  aria-label="计费系数"
+                />
+              </td>
+              <td>
+                <input
+                  v-model="row.budget.note"
+                  class="input input-sm pb-cell"
+                  placeholder="备注"
+                  aria-label="备注"
+                />
+              </td>
+              <td class="pb-action">
+                <button class="btn btn-sm" type="button" @click="saveBudget(row)">保存</button>
+              </td>
+            </tr>
+            <tr v-if="budgetRows.length === 0">
+              <td colspan="8" class="table-empty">
+                暂无成员。请先在「用户管理」中创建成员，再回来配置点数预算。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">方案点数上限</div>
+          <div class="card-hint">
+            只覆盖方案级总量上限；已配置的逐成员上限会原样保留。启用时点数需大于 0。
+          </div>
+        </div>
+        <div class="card-tools">
+          <button class="btn btn-sm" type="button" @click="saveLimits">保存全部</button>
+        </div>
+      </header>
+
+      <div class="table-wrap">
+        <table class="table pb-limit-table">
+          <thead>
+            <tr>
+              <th>方案</th>
+              <th class="pb-flag">启用</th>
+              <th class="pb-num">总量点数</th>
+              <th class="pb-period">周期</th>
+              <th class="pb-date">起始日</th>
+              <th class="pb-action">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in limitRows" :key="row.profile">
+              <td class="pb-name">{{ row.profile }}</td>
+              <td class="pb-flag">
+                <input v-model="row.enabled" type="checkbox" aria-label="启用方案上限" />
+              </td>
+              <td class="pb-num">
+                <input
+                  v-model.number="row.points"
+                  type="number"
+                  class="input input-sm pb-cell"
+                  min="0"
+                  step="100"
+                  aria-label="总量点数"
+                />
+              </td>
+              <td class="pb-period">
+                <select v-model="row.period" class="select select-sm pb-cell">
+                  <option value="day">每日</option>
+                  <option value="week">每周</option>
+                  <option value="month">每月</option>
+                </select>
+              </td>
+              <td class="pb-date">
+                <input
+                  v-model="row.startsAt"
+                  type="date"
+                  class="input input-sm pb-cell"
+                  aria-label="起始日"
+                />
+              </td>
+              <td class="pb-action">
+                <button class="btn btn-sm" type="button" @click="saveLimits">保存</button>
+              </td>
+            </tr>
+            <tr v-if="limitRows.length === 0">
+              <td colspan="6" class="table-empty">暂无方案。请先在「方案配置」中创建方案。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">点数发放 / 回收</div>
+          <div class="card-hint">到期日留空时默认 30 天；重置只清空本期已用量，不修改预算。</div>
+        </div>
+      </header>
+
+      <div class="form-grid two">
+        <label class="field">
+          <span>成员</span>
+          <select v-model="grantUser" class="select">
+            <option value="">选择成员</option>
+            <option v-for="row in budgetRows" :key="row.key" :value="row.key">
+              {{ row.username }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span>发放点数</span>
+          <input
+            v-model.number="grantPointsValue"
+            type="number"
+            class="input"
+            placeholder="点数"
+            min="1"
+          />
+        </label>
+        <label class="field">
+          <span>到期日</span>
+          <input v-model="grantExpires" type="date" class="input" />
+        </label>
+        <label class="field">
+          <span>备注</span>
+          <input v-model="grantNote" class="input" placeholder="用途或来源" />
+        </label>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn-danger btn-sm" type="button" @click="reset">重置本期用量</button>
+        <button class="btn btn-primary" type="button" @click="grant">发放点数</button>
+      </div>
+    </section>
+
+    <p v-if="message" class="notice" :class="noticeClass">{{ message }}</p>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
 import {
@@ -198,6 +292,13 @@ const ui = useUiStore()
 
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
+const noticeClass = computed(() =>
+  messageTone.value === 'bad'
+    ? 'notice-bad'
+    : messageTone.value === 'warn'
+      ? 'notice-warn'
+      : 'notice-accent',
+)
 const pointForm = reactive<PointSettings>({
   defaultPeriod: 'month',
   allowSelfSelect: true,
@@ -358,44 +459,100 @@ async function reset(): Promise<void> {
 </script>
 
 <style scoped>
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+.pb-field {
+  align-self: end;
+  padding-bottom: 8px;
 }
-.card-head h2 {
-  margin: 2px 0 4px;
-  font-size: 22px;
+
+.pb-budget-table {
+  min-width: 840px;
+  table-layout: fixed;
 }
-.bullet {
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-  margin-top: 16px;
+
+.pb-budget-table th:nth-child(1) {
+  width: 160px;
+}
+
+.pb-budget-table th:nth-child(7) {
+  width: 130px;
+}
+
+.pb-limit-table {
+  table-layout: fixed;
+}
+
+.pb-limit-table th:nth-child(1) {
+  width: 220px;
+}
+
+.pb-flag {
+  width: 56px;
+  text-align: center;
+}
+
+.pb-flag input {
+  accent-color: var(--accent);
+}
+
+.pb-num {
+  width: 100px;
+  text-align: right;
+}
+
+.pb-period {
+  width: 92px;
+}
+
+.pb-date {
+  width: 138px;
+}
+
+.pb-action {
+  width: 68px;
+  text-align: right;
+}
+
+.pb-user {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 2px;
 }
-.bullet h3 {
-  margin: 0;
-  font-size: 14px;
+
+.pb-name {
+  font-weight: 550;
 }
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+
+.pb-key {
+  color: var(--dim2);
 }
-.check-line {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 13px;
-  color: var(--dim);
+
+.pb-cell {
+  width: 100%;
+  min-width: 0;
 }
-.row-inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+
+@media (width < 1024px) {
+  .form-grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pb-budget-table th:nth-child(1),
+  .pb-limit-table th:nth-child(1) {
+    width: 160px;
+  }
+}
+
+/* 操作行内控件统一高度，避免主/次按钮与输入框高低不齐 */
+.form-actions .btn,
+.form-actions .btn-sm,
+.form-actions .input,
+.form-actions .select {
+  height: 34px;
+  padding-block: 0;
+}
+
+.form-actions .input,
+.form-actions .select {
+  min-height: 34px;
 }
 </style>
