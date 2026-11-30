@@ -22,7 +22,9 @@ import {
   adaptReviewRuns,
   adaptScheduleResponse,
   adaptSessions,
+  adaptUpstreamConfig,
   adaptUpstreamQuota,
+  adaptUpstreamRefresh,
 } from './adapters'
 import type {
   AppConfig,
@@ -72,6 +74,8 @@ import type {
   StatsPayload,
   UpstreamQuotaConfigResponse,
   UpstreamQuotaResponse,
+  UpstreamQuotaSaveRequest,
+  UpstreamRefreshResult,
   UserHoursResponse,
 } from './types'
 
@@ -164,16 +168,29 @@ export function getNotifier(): Promise<Record<string, unknown>> {
   return apiGet('/api/notifier')
 }
 
-export function refreshUpstreamQuota(): Promise<OkResult> {
-  return apiPost<OkResult>('/api/upstream-quota/refresh')
+/**
+ * POST /api/upstream-quota/refresh：带 id 只刷一张卡（返回 provider），
+ * 不带则全量刷新（返回 snapshot）。调用后快照缓存已被服务端强制更新。
+ */
+export function refreshUpstreamQuota(id?: string): Promise<UpstreamRefreshResult> {
+  return apiPost('/api/upstream-quota/refresh', id ? { id } : {}).then((raw) =>
+    isMockActive() ? (raw as UpstreamRefreshResult) : adaptUpstreamRefresh(raw),
+  )
 }
 
 export function getUpstreamConfig(): Promise<UpstreamQuotaConfigResponse> {
-  return apiGet<UpstreamQuotaConfigResponse>('/api/upstream-quota/config')
+  return apiGet('/api/upstream-quota/config').then((raw) =>
+    isMockActive() ? (raw as UpstreamQuotaConfigResponse) : adaptUpstreamConfig(raw),
+  )
 }
 
-export function saveUpstreamConfig(config: Record<string, unknown>): Promise<OkResult> {
-  return apiPost<OkResult>('/api/upstream-quota/save', config)
+/** 服务端只接受这 7 个顶层字段，多余字段直接 400。 */
+export function saveUpstreamConfig(
+  config: UpstreamQuotaSaveRequest,
+): Promise<UpstreamQuotaConfigResponse> {
+  return apiPost('/api/upstream-quota/save', config).then((raw) =>
+    isMockActive() ? (raw as UpstreamQuotaConfigResponse) : adaptUpstreamConfig(raw),
+  )
 }
 
 export function startConsoleLogin(

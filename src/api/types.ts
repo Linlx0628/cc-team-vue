@@ -322,45 +322,144 @@ export interface ConcurrencyResponse {
 
 export type UpstreamSiteStatus = 'ok' | 'warn' | 'error' | 'unknown' | 'disabled'
 
-/** 上游额度站点（字段随 provider 变化，统一按可选展平）。 */
+/** 上游额度卡片里的一条明细（余额 / 代金券 / 某个配额窗口）。 */
+export interface UpstreamQuotaItem {
+  id?: string
+  label: string
+  kind?: 'balance' | 'quota' | string
+  used?: number | null
+  total?: number | null
+  remaining?: number | null
+  percent?: number | null
+  unit?: string
+  resetsAt?: string
+  note?: string
+  available?: boolean
+  /** 套餐窗口（GLM Coding Plan 的 token 窗口等），面板会圈成一块。 */
+  plan?: boolean
+  /** 代金券而不是余额。 */
+  voucher?: boolean
+}
+
+/** 上游额度站点 / 平台（字段随 provider 变化，统一按可选展平）。 */
 export interface UpstreamSite {
   key: string
   provider: string
   label: string
+  /** provider=平台卡；site=Sub2API / NewAPI 的站点卡。 */
+  kind?: 'provider' | 'site'
+  /** 面板分段：plan=套餐窗口，balance=余额。 */
+  bucket?: 'plan' | 'balance' | string
+  group?: string
+  siteKey?: string
   enabled?: boolean
+  /** 是否已配置好凭据（false 时归入「未配置」折叠组）。 */
+  configured?: boolean
   status?: UpstreamSiteStatus
   balance?: number | null
   currency?: string
   used?: number | null
   limit?: number | null
+  remaining?: number | null
+  total?: number | null
   percent?: number | null
+  unit?: string
+  plan?: string
   unlimited?: boolean
+  /** 仅控制台可见、无 API 的平台。 */
+  manualOnly?: boolean
+  experimental?: boolean
+  /** 本次查询失败但展示的是上一次成功的数据。 */
+  stale?: boolean
+  fromCache?: boolean
+  alert?: boolean
+  source?: string
+  credLabel?: string
+  maskedKey?: string
   windows?: { key: string; label?: string; used?: number; limit?: number; percent?: number }[]
+  items?: UpstreamQuotaItem[]
   detail?: string
   error?: string
+  warnings?: string[]
   lastCheckedAt?: string
+  updatedAt?: string
+  resetsAt?: string
+  latencyMs?: number
+  consoleUrl?: string
+  docsUrl?: string
+  note?: string
   /** 任意 provider 附加字段 */
   extra?: Record<string, unknown>
 }
 
+/** 快照顶部计数（后端 summarize 的口径：manualOnly 只计入 total）。 */
+export interface UpstreamQuotaSummary {
+  total: number
+  configured: number
+  ok: number
+  failed: number
+  alerts: number
+  unconfigured: number
+  alertPercent: number
+}
+
 export type UpstreamQuotaProviderResult = components['schemas']['UpstreamQuotaProviderResult']
 
-/** /api/upstream-quota 快照：providers 是 providerId → 结果 的映射。 */
+/** /api/upstream-quota 快照：providers 是 providerId → 结果 的映射，sites 是站点卡。 */
 export interface UpstreamQuotaResponse {
-  generatedAt?: string
-  updatedAt?: string
+  ok?: boolean
   enabled?: boolean
+  generatedAt?: string
+  fetchedAt?: string
+  updatedAt?: string
   refreshing?: boolean
+  alertPercent?: number
+  cacheSeconds?: number
+  summary?: UpstreamQuotaSummary
+  /** 静态目录（21 个平台 + 站点展开项），失败/未启用时也能展示。 */
+  catalog?: UpstreamSite[]
   providers?: Record<string, UpstreamSite>
   sites?: UpstreamSite[]
   note?: string
   [key: string]: unknown
 }
 
+/** 站点型平台（Sub2API / NewAPI）的配置项；保存时按数组整体回写。 */
+export interface UpstreamSiteConfig {
+  key: string
+  type: 'sub2api' | 'newapi'
+  label?: string
+  enabled?: boolean
+  keySource?: string
+  apiKey?: string
+  profileSuffix?: string
+  memberKey?: string
+  baseUrl?: string
+  extra?: Record<string, string>
+}
+
+/** POST /api/upstream-quota/save 的请求体（服务端白名单：这 7 个字段）。 */
+export interface UpstreamQuotaSaveRequest {
+  enabled: boolean
+  autoRefreshMinutes: number
+  cacheSeconds: number
+  timeoutMs: number
+  alertPercent: number
+  providers: Record<string, UpstreamProviderConfig>
+  sites: UpstreamSiteConfig[]
+}
+
+/** POST /api/upstream-quota/refresh：带 id 只刷一张卡，不带则全量。 */
+export interface UpstreamRefreshResult {
+  ok?: boolean
+  provider?: UpstreamSite
+  snapshot?: UpstreamQuotaResponse
+}
+
 export interface UpstreamQuotaConfigResponse {
   ok?: boolean
   config: UpstreamQuotaConfig
-  catalog?: Record<string, unknown>
+  catalog?: UpstreamSite[]
 }
 
 // ───────────────────────────── 点数预算 ─────────────────────────────
@@ -1099,7 +1198,7 @@ export interface UpstreamQuotaConfig {
   timeoutMs: number
   alertPercent: number
   providers: Record<string, UpstreamProviderConfig>
-  sites?: Record<string, unknown>[]
+  sites?: UpstreamSiteConfig[]
 }
 
 export interface PointSettings {

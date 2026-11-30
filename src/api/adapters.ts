@@ -47,9 +47,14 @@ import type {
   SettingsProfileDetail,
   SettingsQuotaPool,
   SettingsView,
+  UpstreamQuotaConfig,
+  UpstreamQuotaConfigResponse,
+  UpstreamQuotaItem,
+  UpstreamQuotaResponse,
+  UpstreamQuotaSummary,
+  UpstreamRefreshResult,
   UpstreamSite,
   UpstreamSiteStatus,
-  UpstreamQuotaResponse,
 } from './types'
 
 type Raw = Record<string, unknown>
@@ -576,54 +581,91 @@ export function adaptConcurrency(rawValue: unknown): ConcurrencyResponse {
 
 function siteStatus(raw: Raw): UpstreamSiteStatus {
   if (raw.enabled === false) return 'disabled'
-  if (raw.ok === false || raw.error) return 'error'
-  if (raw.alert) return 'warn'
-  if (raw.stale) return 'warn'
-  return 'ok'
+  if (raw.error) return 'error'
+  if (raw.ok === false && raw.stale !== true) return 'error'
+  if (raw.alert || raw.stale) return 'warn'
+  if (raw.ok === true) return 'ok'
+  return 'unknown'
+}
+
+function adaptUpstreamItem(raw: Raw): UpstreamQuotaItem {
+  return {
+    id: s(raw.id),
+    label: s(raw.label) || s(raw.id) || '—',
+    kind: s(raw.kind) || undefined,
+    used: optNum(raw.used),
+    total: optNum(raw.total ?? raw.limit),
+    remaining: optNum(raw.remaining),
+    percent: optNum(raw.percent),
+    unit: s(raw.unit) || undefined,
+    resetsAt: s(raw.resetsAt) || undefined,
+    note: s(raw.note) || undefined,
+    available: raw.available === undefined ? undefined : Boolean(raw.available),
+    plan: raw.plan === undefined ? undefined : Boolean(raw.plan),
+    voucher: raw.voucher === undefined ? undefined : Boolean(raw.voucher),
+  }
 }
 
 function adaptUpstreamSite(raw: Raw, key: string): UpstreamSite {
-  const items = list(raw.items).map((item) => ({
-    key: s(item.id, s(item.label)),
-    label: s(item.label),
-    used: n(item.used),
-    limit: n(item.total ?? item.limit),
-    percent: n(item.percent),
-    extra: {
-      kind: s(item.kind),
-      unit: s(item.unit),
-      resetsAt: s(item.resetsAt),
-      note: s(item.note),
-    },
-  }))
+  const items = list(raw.items).map(adaptUpstreamItem)
+  const windows = items
+    .filter(
+      (item) => item.used !== undefined || item.total !== undefined || item.percent !== undefined,
+    )
+    .map((item, index) => ({
+      key: item.id || `${key}-${index}`,
+      label: item.label,
+      used: item.used ?? undefined,
+      limit: item.total ?? undefined,
+      percent: item.percent ?? undefined,
+    }))
+  const kind = s(raw.kind) === 'site' ? 'site' : 'provider'
   return {
     key,
     provider: s(raw.provider, key),
     label: s(raw.label, key),
+    kind,
+    bucket: s(raw.bucket) || undefined,
+    group: s(raw.group) || undefined,
+    siteKey: s(raw.siteKey) || undefined,
     enabled: raw.enabled === undefined ? true : Boolean(raw.enabled),
+    configured: raw.configured === undefined ? undefined : Boolean(raw.configured),
     status: siteStatus(raw),
-    balance: raw.remaining === undefined ? null : n(raw.remaining),
-    used: raw.used === undefined ? null : n(raw.used),
-    limit: raw.total === undefined ? null : n(raw.total),
-    percent: raw.percent === undefined ? null : n(raw.percent),
-    currency: s(raw.currency) || s(raw.unit) || undefined,
-    unlimited: Boolean(raw.plan && !raw.total),
-    windows: items,
+    balance: optNum(raw.remaining) ?? null,
+    currency: s(raw.currency) || undefined,
+    used: optNum(raw.used) ?? null,
+    limit: optNum(raw.total) ?? null,
+    remaining: optNum(raw.remaining),
+    total: optNum(raw.total),
+    percent: optNum(raw.percent) ?? null,
+    unit: s(raw.unit) || undefined,
+    plan: s(raw.plan) || undefined,
+    unlimited: Boolean(raw.plan) && optNum(raw.total) === undefined,
+    manualOnly: Boolean(raw.manualOnly),
+    experimental: Boolean(raw.experimental),
+    stale: Boolean(raw.stale),
+    fromCache: Boolean(raw.fromCache),
+    alert: Boolean(raw.alert),
+    source: s(raw.source) || undefined,
+    credLabel: s(raw.credLabel) || undefined,
+    maskedKey: s(raw.maskedKey) || undefined,
+    windows,
+    items,
     detail: s(raw.note) || s(raw.credLabel) || undefined,
     error: s(raw.error) || undefined,
+    warnings: Array.isArray(raw.warnings) ? raw.warnings.map((row) => s(row)).filter(Boolean) : [],
     lastCheckedAt: s(raw.updatedAt) || undefined,
+    updatedAt: s(raw.updatedAt) || undefined,
+    resetsAt: s(raw.resetsAt) || undefined,
+    latencyMs: optNum(raw.latencyMs),
+    consoleUrl: s(raw.consoleUrl) || undefined,
+    docsUrl: s(raw.docsUrl) || undefined,
+    note: s(raw.note) || undefined,
     extra: {
-      source: s(raw.source),
-      group: s(raw.group),
-      bucket: s(raw.bucket),
-      kind: s(raw.kind),
-      configured: Boolean(raw.configured),
-      manualOnly: Boolean(raw.manualOnly),
-      experimental: Boolean(raw.experimental),
       plan: s(raw.plan),
-      resetsAt: s(raw.resetsAt),
-      consoleUrl: s(raw.consoleUrl),
-      latencyMs: n(raw.latencyMs),
+      bucket: s(raw.bucket),
+      group: s(raw.group),
+      kind,
     },
   }
 }
@@ -638,15 +680,54 @@ export function adaptUpstreamQuota(rawValue: unknown): UpstreamQuotaResponse {
   const sites = list(snapshot.sites).map((site) => adaptUpstreamSite(site, s(site.key, s(site.id))))
   const map: Record<string, UpstreamSite> = {}
   for (const site of providers) map[site.key] = site
+  const summaryRaw = rec(snapshot.summary)
+  const summary: UpstreamQuotaSummary | undefined = Object.keys(summaryRaw).length
+    ? {
+        total: n(summaryRaw.total),
+        configured: n(summaryRaw.configured),
+        ok: n(summaryRaw.ok),
+        failed: n(summaryRaw.failed),
+        alerts: n(summaryRaw.alerts),
+        unconfigured: n(summaryRaw.unconfigured),
+        alertPercent: n(summaryRaw.alertPercent ?? snapshot.alertPercent),
+      }
+    : undefined
   return {
     ok: raw.ok === undefined ? true : Boolean(raw.ok),
     enabled: snapshot.enabled === undefined ? undefined : Boolean(snapshot.enabled),
-    generatedAt: s(snapshot.fetchedAt) || undefined,
+    generatedAt: s(snapshot.fetchedAt) || s(raw.generatedAt) || undefined,
+    fetchedAt: s(snapshot.fetchedAt) || undefined,
+    alertPercent: optNum(snapshot.alertPercent),
+    cacheSeconds: optNum(snapshot.cacheSeconds),
+    summary,
     providers: map,
     sites,
-    summary: rec(snapshot.summary),
-    alertPercent: n(snapshot.alertPercent),
-    catalog: raw.catalog,
+    catalog: list(raw.catalog).map((site) => adaptUpstreamSite(site, s(site.key, s(site.id)))),
+    note: s(raw.note) || undefined,
+  }
+}
+
+/** GET /api/upstream-quota/config：配置 + 静态目录（目录为空时调用方回退到 providers）。 */
+export function adaptUpstreamConfig(rawValue: unknown): UpstreamQuotaConfigResponse {
+  const raw = rec(rawValue)
+  const config = rec(raw.config)
+  return {
+    ok: raw.ok === undefined ? true : Boolean(raw.ok),
+    config: config as unknown as UpstreamQuotaConfig,
+    catalog: list(raw.catalog).map((site) => adaptUpstreamSite(site, s(site.key, s(site.id)))),
+  }
+}
+
+/** POST /api/upstream-quota/refresh：单卡返回 provider，全量返回 snapshot。 */
+export function adaptUpstreamRefresh(rawValue: unknown): UpstreamRefreshResult {
+  const raw = rec(rawValue)
+  const provider = rec(raw.provider)
+  return {
+    ok: raw.ok === undefined ? true : Boolean(raw.ok),
+    provider: Object.keys(provider).length
+      ? adaptUpstreamSite(provider, s(provider.key))
+      : undefined,
+    snapshot: raw.snapshot ? adaptUpstreamQuota(rawValue) : undefined,
   }
 }
 
