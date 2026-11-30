@@ -38,6 +38,7 @@ import type {
   PointBudgetsResponse,
   PointSettings,
   PointUsageBucket,
+  ProfileSummary,
   ProfileMember,
   ScheduleResponse,
   ScheduleRule,
@@ -1077,13 +1078,24 @@ export function adaptMyUsage(
 
   const response: MyUsageResponse = {
     username: s(raw.username),
-    profile:
-      s(raw.profileName) || s(raw.profile) || nameOf(raw.profiles?.[0]) || '全部方案',
+    profile: s(raw.profileName) || s(raw.profile) || nameOf(raw.profiles?.[0]) || '全部方案',
     availableProfiles: Array.isArray(raw.profiles)
-      ? (raw.profiles as unknown[]).map((item) => {
+      ? ((raw.profiles as unknown[]).map((item) => {
+          // 不同分区的 profiles 可能是字符串（方案名）或对象（listProfiles 精简信息）。
+          if (item && typeof item === 'object') {
+            const value = item as Record<string, unknown>
+            const suffix = s(value.suffix) || s(value.name)
+            return {
+              name: s(value.name) || suffix,
+              suffix,
+              isDefault: Boolean(value.isDefault),
+              protocol: s(value.protocol) || undefined,
+              billingType: s(value.billingType) || undefined,
+            }
+          }
           const suffix = s(item)
           return { name: suffix, suffix, isDefault: false }
-        })
+        }) as unknown as ProfileSummary[])
       : [],
     quota,
     today: {
@@ -1191,7 +1203,11 @@ export function adaptLeaderboard(rawValue: unknown): LeaderboardResponse {
     unit: s(source.unit) || undefined,
     hint: s(source.hint) || undefined,
     window: s(source.window) || undefined,
-    me: me ?? (rec(source.me).rank ? { rank: n(rec(source.me).rank), value: n(rec(source.me).value) } : undefined),
+    me:
+      me ??
+      (rec(source.me).rank
+        ? { rank: n(rec(source.me).rank), value: n(rec(source.me).value) }
+        : undefined),
     note: s(source.note) || s(raw.error) || undefined,
     sample: { minRequests: n(rec(source.sample).minRequests) || undefined },
     cohort: {

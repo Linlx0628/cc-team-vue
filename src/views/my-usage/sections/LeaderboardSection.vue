@@ -87,10 +87,7 @@
           </tr>
           <tr v-if="rows.length === 0">
             <td colspan="5" class="muted">
-              {{
-                data?.note ||
-                '当前窗口暂无达到样本门槛的成员；继续使用并产生更多请求后再来看。'
-              }}
+              {{ data?.note || '当前窗口暂无达到样本门槛的成员；继续使用并产生更多请求后再来看。' }}
             </td>
           </tr>
         </tbody>
@@ -176,7 +173,6 @@ function detailText(row: LeaderboardRow): string {
   if (row.lowSample || row.sampleOk === false) parts.push('样本不足')
   return parts.join(' · ') || '—'
 }
-
 </script>
 
 <style scoped>

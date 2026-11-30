@@ -126,8 +126,8 @@
               <button class="btn ghost sm" type="button" @click="copy(manualFileConfig)">
                 复制配置文件内容
               </button>
-              <RouterLink to="/my-usage/agent" class="btn ghost sm">在「我的用量 → Agent」中获取
-                →</RouterLink
+              <RouterLink to="/my-usage/agent" class="btn ghost sm"
+                >在「我的用量 → Agent」中获取 →</RouterLink
               >
             </div>
           </div>
@@ -135,8 +135,8 @@
           <div v-else class="stack">
             <h2 style="margin: 8px 0 0">cc-switch 导入</h2>
             <p class="small muted">
-              使用 cc-switch 管理多套配置时，可导入以下配置。保存后在 cc-switch 中切换到
-              「CC Team」即可。
+              使用 cc-switch 管理多套配置时，可导入以下配置。保存后在 cc-switch 中切换到 「CC
+              Team」即可。
             </p>
             <pre class="code-block">{{ ccSwitchConfig }}</pre>
             <div class="toolbar">
@@ -401,7 +401,6 @@ watch(
 if (!readHost()) {
   hostInput.value = defaultOrigin()
 }
-
 </script>
 
 <style scoped>
