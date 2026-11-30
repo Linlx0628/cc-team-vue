@@ -7,6 +7,17 @@
     </div>
 
     <template v-else-if="usage">
+      <div v-if="usage.quotaNotice?.length" class="notice-stack">
+        <p
+          v-for="notice in usage.quotaNotice"
+          :key="notice.kind"
+          class="notice"
+          :class="noticeClass(notice.tone)"
+        >
+          <strong>{{ notice.title }}</strong> · {{ notice.text }}
+        </p>
+      </div>
+
       <div class="metrics metrics-five">
         <MetricCard
           label="今日用量"
@@ -174,34 +185,39 @@
         <header class="card-head">
           <div>
             <h2 class="card-title">产出画像</h2>
-            <p class="card-hint">近 7 天代码产出、语言与工具使用画像</p>
+            <p class="card-hint">近 7 天代码产出、缓存健康度与工具使用画像</p>
           </div>
-          <span class="badge badge-ok">已启用</span>
+          <span class="badge" :class="production.cacheTone"
+            >缓存命中 {{ production.cacheLabel }}</span
+          >
         </header>
-        <div v-if="production.totals" class="mini-stats">
+        <div class="mini-stats mini-stats-five">
           <div>
-            <span>净增行数</span>
-            <strong>{{
-              fmtNum(production.totals.net_lines ?? production.totals.netLines ?? 0)
-            }}</strong>
+            <span>净产出（行）</span>
+            <strong>{{ fmtNum(production.netLines) }}</strong>
           </div>
           <div>
             <span>涉及文件</span>
-            <strong>{{ fmtNum(production.totals.files ?? 0) }}</strong>
+            <strong>{{ production.filesLabel }}</strong>
           </div>
           <div>
             <span>失败率</span>
             <strong>{{
-              fmtPercent(production.totals.fail_rate ?? production.totals.failRate ?? 0, 1)
+              production.failRate === null ? '—' : fmtPercent(production.failRate, 1)
             }}</strong>
           </div>
           <div>
             <span>重写率</span>
             <strong>{{
-              fmtPercent(production.totals.rewrite_rate ?? production.totals.rewriteRate ?? 0, 1)
+              production.rewriteRate === null ? '—' : fmtPercent(production.rewriteRate, 1)
             }}</strong>
           </div>
+          <div>
+            <span>缓存命中率</span>
+            <strong>{{ production.cacheLabel }}</strong>
+          </div>
         </div>
+        <p v-if="production.idle" class="notice notice-warn">{{ production.idle.message }}</p>
         <div v-if="production.languages.length || production.tools.length" class="grid-2">
           <div v-if="production.languages.length">
             <h3 class="small">语言分布</h3>
@@ -380,6 +396,13 @@ const checkBusy = ref(false)
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
 
+function noticeClass(tone: 'plain' | 'accent' | 'warn' | 'bad' | undefined): string {
+  if (tone === 'accent') return 'notice-accent'
+  if (tone === 'warn') return 'notice-warn'
+  if (tone === 'bad') return 'notice-bad'
+  return ''
+}
+
 const quota = computed(() => {
   const info = props.usage?.quota
   const pct = info ? quotaPct(info.used, info.limit) : 0
@@ -399,33 +422,35 @@ const productionQuery = useQuery({
   staleTime: 5 * 60_000,
 })
 
-interface CountItem {
-  label: string
-  value: number
-}
-
 const production = computed(() => {
-  const raw = (productionQuery.data.value ?? {}) as Record<string, unknown>
-  if (raw.available !== true) return null
-  const toItems = (value: unknown): CountItem[] => {
-    if (Array.isArray(value)) {
-      return (value as Record<string, unknown>[]).map((item) => ({
-        label: String(item.language ?? item.ext ?? item.tool ?? item.name ?? item.label ?? '—'),
-        value: Number(item.lines ?? item.count ?? item.calls ?? item.value ?? 0),
-      }))
-    }
-    if (value && typeof value === 'object') {
-      return Object.entries(value as Record<string, unknown>).map(([label, count]) => ({
-        label,
-        value: Number(count) || 0,
-      }))
-    }
-    return []
-  }
+  const data = productionQuery.data.value
+  if (!data?.available || !data.totals) return null
+  const totals = data.totals
+  const ratio = data.health?.ratio
+  const cacheTone =
+    ratio === undefined
+      ? 'badge-plain'
+      : ratio >= 0.9
+        ? 'badge-ok'
+        : ratio >= 0.8
+          ? 'badge-warn'
+          : 'badge-bad'
   return {
-    totals: (raw.totals as Record<string, number>) ?? null,
-    languages: toItems(raw.languages),
-    tools: toItems(raw.tools ?? raw.fileTools),
+    netLines: totals.net_lines,
+    filesLabel: data.filesTruncated ? `${totals.files}+` : fmtNum(totals.files),
+    failRate: totals.fail_rate,
+    rewriteRate: totals.rewrite_rate,
+    cacheLabel: ratio === undefined ? '—' : fmtPercent(ratio * 100, 1),
+    cacheTone,
+    idle: data.idle?.active ? data.idle : null,
+    languages: (data.languages ?? []).slice(0, 6).map((item) => ({
+      label: (item.ext || '其他').toUpperCase(),
+      value: item.lines_add,
+    })),
+    tools: (data.tools ?? []).slice(0, 6).map((item) => ({
+      label: item.tool || '其他',
+      value: item.calls,
+    })),
   }
 })
 
@@ -527,11 +552,22 @@ async function doCheckin(): Promise<void> {
   border-radius: 2px;
   background: #2f6e50;
 }
+.notice-stack {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.notice-stack .notice {
+  margin: 0;
+}
 .mini-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 14px;
+}
+.mini-stats-five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .mini-stats > div {
   padding: 10px 12px;
@@ -577,12 +613,16 @@ async function doCheckin(): Promise<void> {
   .metrics-five {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .mini-stats-five {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @media (max-width: 760px) {
   .metrics-five {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .mini-stats {
+  .mini-stats,
+  .mini-stats-five {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .checkin-line {

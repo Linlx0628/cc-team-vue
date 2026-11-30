@@ -2,18 +2,39 @@
   <section class="section">
     <div v-if="!usage" class="card"><span class="skeleton skeleton-block" /></div>
     <template v-else>
-      <div class="metrics">
-        <MetricCard label="本期已用点数" :value="fmtPoints(points?.usedPoints ?? 0)" />
-        <MetricCard label="本期预算" :value="fmtPoints(points?.budgetPoints ?? 0)" />
+      <div class="metrics metrics-five">
         <MetricCard
-          label="剩余点数"
-          :value="fmtPoints(Math.max(0, (points?.budgetPoints ?? 0) - (points?.usedPoints ?? 0)))"
+          label="本期点数"
+          :value="fmtPoints(points?.usedPoints ?? 0)"
+          :sub="`预算 ${fmtPoints(points?.budgetPoints ?? 0)} 点`"
           :tone="points?.exhausted ? 'bad' : 'ok'"
         />
         <MetricCard
-          label="兑换比例"
-          :value="fmtNum(points?.unitTokens ?? 10000)"
-          sub="Token / 点 · 按计费 Token 折算"
+          label="本期计权"
+          :value="fmtTokens(points?.usedWeightedTokens ?? 0)"
+          sub="计入配额后的 Token"
+        />
+        <MetricCard
+          label="请求"
+          :value="fmtNum(stats?.requests ?? 0)"
+          :sub="`近 ${stats?.days ?? 30} 天`"
+        />
+        <MetricCard
+          label="剩余点数"
+          :value="fmtPoints(remainingPoints)"
+          :sub="
+            points?.exhausted ? '本期已耗尽' : `1 点 = ${fmtNum(points?.unitTokens ?? 10000)} Token`
+          "
+          :tone="points?.exhausted ? 'bad' : 'ok'"
+        />
+        <MetricCard
+          label="预计耗尽"
+          :value="points?.projectedExhaustDate ? points.projectedExhaustDate.slice(5) : '—'"
+          :sub="
+            points?.avgDailyPoints
+              ? `日均 ${fmtPoints(points.avgDailyPoints)} 点`
+              : '用量不足，暂无法预估'
+          "
         />
       </div>
 
@@ -46,53 +67,39 @@
         <article class="card chart-card">
           <header class="card-head">
             <div>
-              <h2 class="card-title">今日点数消耗</h2>
-              <p class="card-hint">半小时粒度</p>
+              <h2 class="card-title">每日点数消耗</h2>
+              <p class="card-hint">
+                最近 {{ stats?.days ?? 30 }} 天 · 合计 {{ fmtPoints(stats?.totalPoints ?? 0) }} 点
+              </p>
             </div>
-            <span class="badge badge-plain">今日</span>
+            <span class="badge badge-plain">日均 {{ fmtPoints(stats?.avgDailyPoints ?? 0) }}</span>
           </header>
           <ChartCanvas
-            v-if="hourlyData"
+            v-if="dailyData"
             type="bar"
-            :data="hourlyData"
+            :data="dailyData"
             :options="chartOptions"
             height="240px"
-            aria-label="今日点数消耗"
+            aria-label="每日点数消耗"
           />
-          <EmptyState v-else text="暂无点数消耗" hint="今天还没有产生点数的请求" />
-          <div v-if="hourlyData" class="chart-legend">
+          <EmptyState v-else text="暂无点数消耗" hint="统计窗口内还没有产生点数的请求" />
+          <div class="chart-legend">
             <span><i class="legend-dot legend-points" />点数</span>
+            <span v-if="stats?.peakDay"
+              >单日最高 {{ fmtPoints(stats.peakDay.points) }} 点（{{
+                stats.peakDay.date.slice(5)
+              }}）</span
+            >
+            <span v-else>活跃 {{ stats?.activeDays ?? 0 }} 天</span>
           </div>
         </article>
         <article class="card">
           <header class="card-head">
             <div>
-              <h2 class="card-title">按模型 / 方案分布</h2>
-              <p class="card-hint">按点数统计，最多各 8 项</p>
+              <h2 class="card-title">点数 Top 榜</h2>
+              <p class="card-hint">按点数排序，最多各 8 项</p>
             </div>
           </header>
-          <div class="table-block">
-            <h3 class="small">模型</h3>
-            <div class="table-wrap">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>模型</th>
-                    <th class="num">点数</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="[model, value] in pointStats.byModel" :key="model">
-                    <td class="mono">{{ model }}</td>
-                    <td class="num">{{ fmtPoints(value) }}</td>
-                  </tr>
-                  <tr v-if="pointStats.byModel.length === 0">
-                    <td colspan="2" class="table-empty">暂无</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
           <div class="table-block">
             <h3 class="small">方案</h3>
             <div class="table-wrap">
@@ -100,16 +107,42 @@
                 <thead>
                   <tr>
                     <th>方案</th>
+                    <th class="num">请求</th>
                     <th class="num">点数</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="[profile, value] in pointStats.byProfile" :key="profile">
-                    <td>{{ profile }}</td>
-                    <td class="num">{{ fmtPoints(value) }}</td>
+                  <tr v-for="row in topProfiles" :key="row.key">
+                    <td>{{ row.name }}</td>
+                    <td class="num">{{ fmtNum(row.requests) }}</td>
+                    <td class="num">{{ fmtPoints(row.points) }}</td>
                   </tr>
-                  <tr v-if="pointStats.byProfile.length === 0">
-                    <td colspan="2" class="table-empty">暂无</td>
+                  <tr v-if="topProfiles.length === 0">
+                    <td colspan="3" class="table-empty">暂无记录</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="table-block">
+            <h3 class="small">模型</h3>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>模型</th>
+                    <th class="num">请求</th>
+                    <th class="num">点数</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in topModels" :key="row.key">
+                    <td class="mono">{{ row.name }}</td>
+                    <td class="num">{{ fmtNum(row.requests) }}</td>
+                    <td class="num">{{ fmtPoints(row.points) }}</td>
+                  </tr>
+                  <tr v-if="topModels.length === 0">
+                    <td colspan="3" class="table-empty">暂无记录</td>
                   </tr>
                 </tbody>
               </table>
@@ -243,13 +276,17 @@
                   :key="plan.suffix"
                   :value="plan.suffix"
                 >
-                  {{ plan.name }}（{{ plan.suffix }}）
+                  {{ plan.name }}（{{ plan.suffix }}）{{ plan.inPeak ? ' · 高峰' : '' }}
                 </option>
               </select>
               <button class="btn btn-sm" :disabled="busy" @click.prevent="savePreferred(protocol)">
                 保存
               </button>
             </div>
+            <p v-if="planMeta(protocol)" class="card-hint pref-meta">{{ planMeta(protocol) }}</p>
+            <p v-if="selectedPlan(protocol)?.directUrl" class="card-hint pref-meta mono">
+              直连 {{ selectedPlan(protocol)?.directUrl }}
+            </p>
           </label>
         </div>
       </article>
@@ -258,13 +295,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
-import type { MyUsageResponse } from '@/api/types'
+import type { MyPointStatEntry, MyPreferredPlan, MyUsageResponse } from '@/api/types'
 import { checkIn, setMyPreferredProfile, submitQuotaRequest } from '@/api/endpoints'
 import { fmtNum, fmtPoints } from '@/utils/format'
-import { HALF_HOUR_LABELS } from '@/utils/time'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -276,6 +312,10 @@ const emit = defineEmits<{ refresh: [] }>()
 const queryClient = useQueryClient()
 
 const points = computed(() => props.usage?.points)
+const stats = computed(() => props.usage?.pointStats)
+const remainingPoints = computed(() =>
+  Math.max(0, (points.value?.budgetPoints ?? 0) - (points.value?.usedPoints ?? 0)),
+)
 const pointsPct = computed(() =>
   points.value ? quotaPct(points.value.usedPoints, points.value.budgetPoints) : 0,
 )
@@ -291,25 +331,55 @@ const quotaRequest = computed(() => props.usage?.quotaRequest)
 const preferred = computed(() => props.usage?.preferredProfiles)
 const protocols = ['anthropic', 'responses'] as const
 
-const pointStats = computed(() => ({
-  byModel: Object.entries(props.usage?.pointStats?.byModel ?? {}).slice(0, 8),
-  byProfile: Object.entries(props.usage?.pointStats?.byProfile ?? {}).slice(0, 8),
-}))
+interface PointRankRow {
+  key: string
+  name: string
+  requests: number
+  points: number
+}
 
-const hourlyData = computed(() => {
-  const hourly = props.usage?.pointHourly ?? {}
-  if (Object.keys(hourly).length === 0) return null
-  const labels = HALF_HOUR_LABELS.filter((slot) => slot in hourly)
-  if (labels.length === 0) return null
+/** topProfiles / topModels 优先用后端排序结果，缺失时退回 byProfile / byModel。 */
+function rankRows(
+  top: MyPointStatEntry[] | undefined,
+  map: Record<string, MyPointStatEntry> | undefined,
+  label: (entry: MyPointStatEntry, key: string) => string,
+): PointRankRow[] {
+  const source = top && top.length > 0 ? top : Object.values(map ?? {})
+  return source
+    .map((entry, index) => ({
+      key: `${entry.profile ?? entry.model ?? index}-${index}`,
+      name: label(entry, `${index}`),
+      requests: entry.requests,
+      points: entry.points,
+    }))
+    .sort((a, b) => b.points - a.points)
+    .slice(0, 8)
+}
+
+const topProfiles = computed(() =>
+  rankRows(stats.value?.topProfiles, stats.value?.byProfile, (entry, key) =>
+    String(entry.name ?? entry.profile ?? key),
+  ),
+)
+const topModels = computed(() =>
+  rankRows(stats.value?.topModels, stats.value?.byModel, (entry, key) => {
+    if (entry.model) return entry.protocol ? `${entry.model} · ${entry.protocol}` : entry.model
+    return String(entry.name ?? key)
+  }),
+)
+
+const dailyData = computed(() => {
+  const daily = stats.value?.daily ?? []
+  if (daily.length === 0) return null
   return {
-    labels,
+    labels: daily.map((day) => day.date.slice(5)),
     datasets: [
       {
         label: '点数',
-        data: labels.map((slot) => hourly[slot] ?? 0),
+        data: daily.map((day) => day.points),
         backgroundColor: '#4a6fa5',
         borderRadius: 3,
-        maxBarThickness: 8,
+        maxBarThickness: 10,
       },
     ],
   }
@@ -333,6 +403,39 @@ const preferredForm = reactive<Record<'anthropic' | 'responses', string>>({
   anthropic: props.usage?.preferredProfiles?.anthropic?.suffix ?? '',
   responses: props.usage?.preferredProfiles?.responses?.suffix ?? '',
 })
+
+// 数据可能在首屏之后才到（preferred 单独请求），到货后回填下拉框。
+watch(
+  () => [
+    props.usage?.preferredProfiles?.anthropic?.suffix ?? '',
+    props.usage?.preferredProfiles?.responses?.suffix ?? '',
+  ],
+  ([anthropic, responses]) => {
+    if (anthropic && !preferredForm.anthropic) preferredForm.anthropic = anthropic
+    if (responses && !preferredForm.responses) preferredForm.responses = responses
+  },
+  { immediate: true },
+)
+
+function selectedPlan(protocol: 'anthropic' | 'responses'): MyPreferredPlan | undefined {
+  const suffix = preferredForm[protocol]
+  if (!suffix) return undefined
+  return (preferred?.value?.plans?.[protocol] ?? []).find((plan) => plan.suffix === suffix)
+}
+
+/** 方案明细：协议 + 倍率 + 额度上限 + 池名，供下拉框下方说明。 */
+function planMeta(protocol: 'anthropic' | 'responses'): string {
+  const plan = selectedPlan(protocol)
+  if (!plan) return ''
+  const parts = [protocol === 'anthropic' ? 'Anthropic' : 'OpenAI']
+  const peak = plan.peak ?? 1
+  const offPeak = plan.offPeak ?? 1
+  parts.push(peak === offPeak ? `倍率 ×${peak}` : `高峰 ×${peak} / 低谷 ×${offPeak}`)
+  if (plan.limit) parts.push(`额度池上限 ${fmtTokens(plan.limit)}`)
+  else if (plan.userLimit) parts.push(`个人上限 ${fmtTokens(plan.userLimit)}`)
+  if (plan.quotaPoolLabel) parts.push(plan.quotaPoolLabel)
+  return parts.join(' · ')
+}
 const busy = ref(false)
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
@@ -444,6 +547,12 @@ async function savePreferred(protocol: 'anthropic' | 'responses'): Promise<void>
   border-radius: 2px;
   background: #4a6fa5;
 }
+.metrics-five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.pref-meta {
+  margin-top: 4px;
+}
 .table-block + .table-block {
   margin-top: 14px;
 }
@@ -486,7 +595,15 @@ async function savePreferred(protocol: 'anthropic' | 'responses'): Promise<void>
   display: block;
   height: 120px;
 }
+@media (max-width: 1180px) {
+  .metrics-five {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (max-width: 760px) {
+  .metrics-five {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .checkin-stats {
     grid-template-columns: minmax(0, 1fr);
   }

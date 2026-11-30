@@ -372,7 +372,9 @@ const protocolOptions = [
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'responses', label: 'OpenAI' },
 ]
-const pendingReview = computed(() => reviewPendingQuery.data.value?.pending ?? 0)
+const pendingReview = computed(
+  () => reviewPendingQuery.data.value?.pending ?? usage.value?.pending ?? 0,
+)
 const noticeItems = computed<NotificationItem[]>(() => noticesQuery.data.value?.items ?? [])
 const noticeUnread = computed(
   () => noticesQuery.data.value?.unread ?? noticeItems.value.filter((item) => !item.read).length,

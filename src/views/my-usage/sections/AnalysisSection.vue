@@ -94,28 +94,91 @@
       </article>
     </div>
 
-    <div class="grid-3">
+    <article class="card">
+      <header class="card-head">
+        <div>
+          <h2 class="card-title">模型与缓存</h2>
+          <p class="card-hint">按方案 + 模型聚合，倍率为生效倍率，计权为计入配额的 Token 数</p>
+        </div>
+        <span v-if="pointsMode" class="badge badge-info">点数模式</span>
+      </header>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>方案</th>
+              <th>模型</th>
+              <th class="num">请求</th>
+              <th class="num">Token</th>
+              <th class="num">缓存读</th>
+              <th class="num">缓存写</th>
+              <th class="num">倍率</th>
+              <th class="num">计权</th>
+              <th v-if="pointsMode" class="num">点数</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in modelStatRows" :key="`${row.profile}:${row.model}`">
+              <td>
+                <strong>{{ row.profileName || row.profile || '—' }}</strong>
+                <span v-if="row.inPeak" class="badge badge-warn">高峰</span>
+              </td>
+              <td class="mono">
+                {{ row.model }}
+                <span v-if="row.protocol" class="muted small"> · {{ row.protocol }}</span>
+              </td>
+              <td class="num">{{ fmtNum(row.requests) }}</td>
+              <td class="num">{{ fmtTokens(row.total) }}</td>
+              <td class="num">{{ fmtTokens(row.cacheRead) }}</td>
+              <td class="num">{{ fmtTokens(row.cacheWrite) }}</td>
+              <td class="num">{{ fmtRatio(row.rate) }}</td>
+              <td class="num">{{ fmtTokens(row.weighted) }}</td>
+              <td v-if="pointsMode" class="num">{{ fmtPoints(row.points) }}</td>
+            </tr>
+            <tr v-if="modelStatRows.length === 0">
+              <td :colspan="pointsMode ? 9 : 8" class="table-empty">暂无</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <div class="grid-2">
       <article class="card">
-        <header class="card-head"><h2 class="card-title">模型分布</h2></header>
+        <header class="card-head">
+          <div>
+            <h2 class="card-title">方案用量</h2>
+            <p class="card-hint">区间与今日分列统计</p>
+          </div>
+        </header>
         <div class="table-wrap">
           <table class="table">
             <thead>
               <tr>
-                <th>模型</th>
+                <th>方案</th>
                 <th class="num">请求</th>
                 <th class="num">Token</th>
-                <th class="num">计权</th>
+                <th v-if="pointsMode" class="num">点数</th>
+                <th class="num">今日请求</th>
+                <th class="num">今日 Token</th>
+                <th v-if="pointsMode" class="num">今日点数</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="[model, row] in modelRows" :key="model">
-                <td class="mono">{{ model }}</td>
+              <tr v-for="row in profileStatRows" :key="row.suffix">
+                <td>
+                  <strong>{{ row.name }}</strong>
+                  <span class="muted small mono">{{ row.suffix }}</span>
+                </td>
                 <td class="num">{{ fmtNum(row.requests) }}</td>
-                <td class="num">{{ fmtTokens(row.total) }}</td>
-                <td class="num">{{ fmtTokens(row.weighted ?? 0) }}</td>
+                <td class="num">{{ fmtTokens(row.tokens) }}</td>
+                <td v-if="pointsMode" class="num">{{ fmtPoints(row.points) }}</td>
+                <td class="num">{{ fmtNum(row.todayRequests) }}</td>
+                <td class="num">{{ fmtTokens(row.todayTokens) }}</td>
+                <td v-if="pointsMode" class="num">{{ fmtPoints(row.todayPoints) }}</td>
               </tr>
-              <tr v-if="modelRows.length === 0">
-                <td colspan="4" class="table-empty">暂无</td>
+              <tr v-if="profileStatRows.length === 0">
+                <td :colspan="pointsMode ? 7 : 5" class="table-empty">暂无</td>
               </tr>
             </tbody>
           </table>
@@ -145,30 +208,6 @@
           </table>
         </div>
       </article>
-      <article class="card">
-        <header class="card-head"><h2 class="card-title">方案用量</h2></header>
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>方案</th>
-                <th class="num">请求</th>
-                <th class="num">Token</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="[suffix, row] in profileRows" :key="suffix">
-                <td>{{ profileName(suffix) }}</td>
-                <td class="num">{{ fmtNum(row.requests) }}</td>
-                <td class="num">{{ fmtTokens(row.total) }}</td>
-              </tr>
-              <tr v-if="profileRows.length === 0">
-                <td colspan="3" class="table-empty">暂无</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </article>
     </div>
 
     <p v-if="loading" class="muted small">正在刷新筛选结果…</p>
@@ -178,8 +217,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { MyUsageResponse } from '@/api/types'
-import { clientLabel, fmtNum } from '@/utils/format'
+import type { MyModelStat, MyUsageResponse } from '@/api/types'
+import { clientLabel, fmtNum, fmtPoints, fmtRatio } from '@/utils/format'
 import { HALF_HOUR_LABELS } from '@/utils/time'
 import type { AnalysisFilters } from '../helpers'
 import { fmtTokens } from '../helpers'
@@ -313,9 +352,59 @@ const hourlyOptions = {
   },
 }
 
-const modelRows = computed(() => Object.entries(props.usage?.models ?? {}).slice(0, 10))
+const pointsMode = computed(() => Boolean(props.usage?.points?.enabled))
+
+/** 旧版模型表：优先用后端 modelRows（含缓存/倍率/点数），缺失时退回 models。 */
+const modelStatRows = computed<MyModelStat[]>(() => {
+  const rows = props.usage?.modelRows
+  if (rows && rows.length > 0) return rows.slice(0, 12)
+  return Object.entries(props.usage?.models ?? {})
+    .slice(0, 12)
+    .map(([model, row]) => ({
+      profile: row.profile ?? '',
+      profileName: row.profile ?? '',
+      model,
+      protocol: undefined,
+      requests: row.requests,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      total: row.total,
+      weighted: row.weighted ?? 0,
+      billingWeightedTokens: row.billingWeighted ?? 0,
+      points: 0,
+      rate: row.rate ?? 1,
+    }))
+})
+
+interface ProfileStatRow {
+  suffix: string
+  name: string
+  requests: number
+  tokens: number
+  points: number
+  todayRequests: number
+  todayTokens: number
+  todayPoints: number
+}
+
+const profileStatRows = computed<ProfileStatRow[]>(() =>
+  Object.entries(props.usage?.profileStats ?? {})
+    .map(([suffix, row]) => ({
+      suffix,
+      name: profileName(suffix),
+      requests: row.requests,
+      tokens: row.tokens ?? row.requests,
+      points: row.points,
+      todayRequests: row.todayRequests ?? 0,
+      todayTokens: row.todayTokens ?? 0,
+      todayPoints: row.todayPoints ?? 0,
+    }))
+    .sort((a, b) => b.points - a.points || b.tokens - a.tokens)
+    .slice(0, 12),
+)
 const clientRows = computed(() => Object.entries(props.usage?.clients ?? {}).slice(0, 10))
-const profileRows = computed(() => Object.entries(props.usage?.profileStats ?? {}).slice(0, 10))
 
 function profileName(suffix: string): string {
   return (
