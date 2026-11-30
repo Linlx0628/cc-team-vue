@@ -159,9 +159,13 @@
           {{ cw.label }}
         </option>
       </datalist>
-      <p class="hint-line">
-        允许模型（自动）：<span class="mono-sm">{{ allowedModels.join('、') || '—' }}</span>
-      </p>
+      <div class="readonly-block">
+        <span class="readonly-label">允许模型（自动）</span>
+        <div class="chip-row">
+          <span v-for="model in allowedModels" :key="model" class="chip mono-sm">{{ model }}</span>
+          <span v-if="!allowedModels.length" class="muted small">— 添加别名后自动生成</span>
+        </div>
+      </div>
     </section>
 
     <section class="form-section">
@@ -333,6 +337,15 @@
           </tbody>
         </table>
       </div>
+      <p class="hint-line">
+        未单独定价的模型按默认倍率：峰 ×{{ form.peakQuotaRate || 1 }} / 谷 ×{{
+          form.offPeakQuotaRate || 1
+        }}
+        <template v-if="unpricedModels.length">
+          （{{ unpricedModels.length }} 个：{{ unpricedModels.join('、') }}）
+        </template>
+        <template v-else>（全部模型均已单独定价）</template>
+      </p>
     </section>
 
     <section class="form-section">
@@ -539,11 +552,25 @@
       </div>
     </div>
   </section>
+
+  <AppDialog :open="exportOpen" title="导出方案分享码" width="560px" @close="exportOpen = false">
+    <p class="muted small">
+      分享码用于在另一套环境重建同名方案；<strong>不含成员分配与额度池，也不含真实上游 Key</strong
+      >，但仍请勿随意外发。
+    </p>
+    <textarea v-model="exportText" class="input code-area" readonly rows="8" spellcheck="false" />
+    <template #footer>
+      <button class="btn btn-sm btn-ghost" @click="exportOpen = false">关闭</button>
+      <button class="btn btn-sm btn-primary" @click="copyExportCode">复制分享码</button>
+    </template>
+  </AppDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
+
+import AppDialog from '@/components/ui/AppDialog.vue'
 
 import {
   cloneProfile as cloneProfileRequest,
@@ -688,6 +715,10 @@ const memberOptions = computed(() => globalUserOptions(props.view))
 const allowedModels = computed(() =>
   Array.from(new Set(aliasRows.value.map((row) => row.model.trim()).filter(Boolean))),
 )
+const unpricedModels = computed(() => {
+  const priced = new Set(quotaRateRows.value.map((row) => row.model.trim()).filter(Boolean))
+  return allowedModels.value.filter((model) => !priced.has(model))
+})
 
 watch(
   () => [props.profileName, props.creating, props.view] as const,
@@ -934,20 +965,59 @@ async function remove(): Promise<void> {
   }
 }
 
+const exportOpen = ref(false)
+const exportText = ref('')
+
 async function exportProfile(): Promise<void> {
   if (!form.value.name) return
   try {
     const result = await exportProfileRequest(form.value.name)
     // cc-team-go 返回 {ok,code,name,suffix,protocol}；分享码优先，兼容旧的 profile 字段。
-    await copyText(result.code ?? JSON.stringify(result.profile ?? result, null, 2))
-    ui.toast(result.code ? '方案分享码已复制' : '方案配置已复制到剪贴板')
+    exportText.value = result.code ?? JSON.stringify(result.profile ?? result, null, 2)
+    exportOpen.value = true
   } catch (err) {
     ui.toast((err as Error).message || '导出失败', 'error')
+  }
+}
+
+async function copyExportCode(): Promise<void> {
+  try {
+    await copyText(exportText.value)
+    ui.toast('方案分享码已复制')
+  } catch {
+    ui.toast('复制失败，请手动全选复制', 'error')
   }
 }
 </script>
 
 <style scoped>
+.readonly-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.readonly-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.code-area {
+  margin-top: 10px;
+  width: 100%;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
 .alias-tools {
   flex-wrap: wrap;
   justify-content: flex-end;
