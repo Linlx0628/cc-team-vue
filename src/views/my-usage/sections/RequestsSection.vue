@@ -62,7 +62,7 @@
                 <th class="num">输出</th>
                 <th class="num">缓存读</th>
                 <th class="num">缓存写</th>
-                <th class="num">计权</th>
+                <th class="num" title="计费计权 = 输入/输出/缓存折算后乘以点数倍率与计费系数；扣点 = 计费计权 ÷ 10000">计费计权</th>
                 <th class="num">扣点</th>
                 <th class="num">倍率</th>
               </tr>
@@ -79,11 +79,11 @@
                 <td class="num">{{ fmtTokens(row.cacheReadTokens ?? 0) }}</td>
                 <td class="num">{{ fmtTokens(row.cacheCreationTokens ?? 0) }}</td>
                 <td class="num">
-                  {{ fmtTokens(row.weightedTokens ?? row.billingWeightedTokens ?? 0) }}
+                  {{ fmtTokens(row.billingWeightedTokens ?? row.weightedTokens ?? 0) }}
                 </td>
                 <td class="num">{{ fmtPoints(row.points ?? 0) }}</td>
                 <td class="num">
-                  {{ row.pointRate === undefined ? '—' : fmtRatio(row.pointRate) }}
+                  {{ row.pointRate === undefined ? '—' : fmtMultiplier(row.pointRate) }}
                 </td>
               </tr>
               <tr v-if="rows.length === 0 && !query.isPending.value">
@@ -109,7 +109,7 @@
         </div>
 
         <p class="card-hint">
-          仅记录点数模式下的成功请求；每次请求按「点数倍率」折算成点并计入当期预算，明细保留
+          仅记录点数模式下的成功请求；扣点 = 计费计权 Token ÷ 10000，计费计权已含点数倍率与计费系数。明细保留
           {{ retentionDays }} 天。额度池模式的请求不产生点数明细。
         </p>
       </template>
@@ -122,7 +122,7 @@ import { computed, ref } from 'vue'
 import { useInfiniteQuery } from '@tanstack/vue-query'
 
 import { getMyRequests } from '@/api/endpoints'
-import { clientLabel, fmtNum, fmtPoints, fmtRatio } from '@/utils/format'
+import { clientLabel, fmtMultiplier, fmtNum, fmtPoints } from '@/utils/format'
 import { todayBJ } from '@/utils/time'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'

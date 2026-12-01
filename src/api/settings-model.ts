@@ -116,10 +116,12 @@ export function memberRows(view: SettingsView | undefined, suffix: string): Memb
   const globals = view?.globalUsers ?? {}
   return Object.entries(assignments).map(([userKey, member]) => {
     const record = member && typeof member === 'object' ? (member as ProfileMember) : undefined
+    const rawKey = record ? String(record.key ?? '') : String(member ?? '')
     return {
       userKey,
       username: globals[userKey]?.username || userKey.slice(0, 12),
-      key: record ? String(record.key ?? '') : String(member ?? ''),
+      // 旧数据可能把虚拟 Key 写进真实 Key；虚拟 Key 永远不能当上游凭证。
+      key: rawKey.trim() === userKey ? '' : rawKey,
       disabled: Boolean(record?.disabled),
       expiresAt: globals[userKey]?.expiresAt ?? null,
       dailyTokenLimit: Number(record?.dailyTokenLimit ?? 0) || 0,

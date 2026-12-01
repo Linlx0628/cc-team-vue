@@ -69,6 +69,12 @@ export function fmtRatio(value: unknown, digits = 1): string {
   return `${(num(value) * 100).toFixed(digits)}%`
 }
 
+/** 倍率：0.8 → "0.8×"，1 → "1×"（点数/配额倍率统一按倍数展示，不用百分数）。 */
+export function fmtMultiplier(value: unknown, digits = 2): string {
+  const n = num(value)
+  return `${parseFloat(n.toFixed(digits))}×`
+}
+
 /** 成本：美元，默认 2 位小数（旧版等值成本页用 2 位，明细可用 4 位）。 */
 export function fmtUSD(value: unknown, digits = 2): string {
   return `$${num(value).toFixed(digits)}`
