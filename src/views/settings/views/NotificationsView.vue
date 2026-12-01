@@ -4,7 +4,7 @@
       <div>
         <h1>通知管理</h1>
         <p class="page-sub">
-          创建 Markdown 站内信：通知进入成员「我的用量 → 通知」；公告还会在成员端顶部横幅提醒。
+          创建 Markdown 站内信：通知进入成员「我的用量 → 通知」；公告会在成员进入用户中心时强制弹窗，仅阅读后关闭。
         </p>
       </div>
       <div class="card-tools">
@@ -128,12 +128,12 @@
             <span class="label">类型</span>
             <select v-model="form.noticeType" class="select">
               <option value="notice">通知（铃铛列表）</option>
-              <option value="announcement">公告（顶部横幅 + 铃铛）</option>
+              <option value="announcement">公告（进入用户中心强制弹窗 + 铃铛）</option>
             </select>
             <small class="hint">
               {{
                 form.noticeType === 'announcement'
-                  ? '公告会在成员端顶部显示横幅，可暂时关闭或标记已读。'
+                  ? '公告会在成员进入用户中心时强制弹窗，只有点击「我已阅读」后不再显示；适合停机通知、制度变更。'
                   : '通知只进入成员的通知铃铛，不打扰页面。'
               }}
             </small>

@@ -86,17 +86,30 @@
             v-for="item in notifications"
             :key="item.id"
             class="notify-item"
-            :class="{ unread: !item.read }"
+            :class="{ unread: !item.read, open: expandedId === String(item.id) }"
+            @click="toggleDetail(item)"
           >
-            <div class="row-between">
+            <div class="row-between notify-head">
               <strong>{{ item.title }}</strong>
-              <span class="muted mono">{{ fmtStamp(item.createdAt) }}</span>
+              <span class="notify-meta">
+                <span class="muted mono">{{ fmtStamp(item.createdAt) }}</span>
+                <span class="notify-toggle">{{ expandedId === String(item.id) ? '收起' : '查看详情' }}</span>
+              </span>
             </div>
             <div
+              v-if="expandedId === String(item.id)"
               class="notify-body md-lite"
-              v-html="renderMarkdownLite(String(item.content ?? item.body ?? ''))"
+              v-html="renderMarkdownLite(detailContent(item))"
             />
-            <button v-if="!item.read" class="btn btn-ghost btn-xs" @click="readOne(item.id)">
+            <p v-else class="notify-preview">{{ previewText(item) }}</p>
+            <div v-if="expandedId === String(item.id) && detailLoadingId === String(item.id)" class="muted small">
+              加载中…
+            </div>
+            <button
+              v-if="!item.read"
+              class="btn btn-ghost btn-xs"
+              @click.stop="readOne(item.id)"
+            >
               标为已读
             </button>
           </li>
@@ -113,6 +126,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import type { MemberNotifyPrefs, NotificationItem } from '@/api/types'
 import {
+  getMyNotification,
   getMyNotifications,
   getMyNotify,
   readMyNotifications,
@@ -145,6 +159,9 @@ const form = reactive<MemberNotifyPrefs>({
 })
 
 const busy = ref(false)
+const expandedId = ref('')
+const detailLoadingId = ref('')
+const details = reactive<Record<string, NotificationItem>>({})
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
 
@@ -217,6 +234,40 @@ async function readAll(): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: ['my-notifications'] })
 }
 
+function detailContent(item: NotificationItem): string {
+  const detail = details[String(item.id)] ?? item
+  return String(detail.content ?? detail.body ?? '')
+}
+
+function previewText(item: NotificationItem): string {
+  const raw = String(item.content ?? item.body ?? '').replace(/\s+/g, ' ').trim()
+  if (!raw) return '点击查看详情'
+  return raw.length > 80 ? `${raw.slice(0, 80)}…` : raw
+}
+
+async function toggleDetail(item: NotificationItem): Promise<void> {
+  const id = String(item.id)
+  if (expandedId.value === id) {
+    expandedId.value = ''
+    return
+  }
+  expandedId.value = id
+  if (!details[id]) {
+    detailLoadingId.value = id
+    try {
+      const result = await getMyNotification(item.id)
+      if (result.item) details[id] = result.item
+    } catch {
+      /* 保留列表已带内容 */
+    } finally {
+      detailLoadingId.value = ''
+    }
+  }
+  if (!item.read) {
+    await readOne(item.id)
+  }
+}
+
 async function readOne(id: number | string): Promise<void> {
   await readMyNotifications({ ids: [id] })
   await queryClient.invalidateQueries({ queryKey: ['my-notifications'] })
@@ -236,6 +287,38 @@ async function readOne(id: number | string): Promise<void> {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.notify-item:hover {
+  border-color: var(--border-strong);
+}
+.notify-item.open {
+  border-color: var(--accent);
+}
+.notify-head {
+  align-items: center;
+}
+.notify-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.notify-toggle {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.notify-preview {
+  margin: 6px 0 0;
+  color: var(--dim);
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .notify-item.unread {
   border-color: var(--accent);
