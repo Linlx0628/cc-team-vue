@@ -207,6 +207,7 @@
         <QuotaRequestsView v-else-if="view === 'quota-requests'" />
         <DiagnosticsView v-else-if="view === 'diagnostics'" />
         <BudgetAlertsView v-else-if="view === 'budget-alerts'" />
+        <ReviewQualityView v-else-if="view === 'review-quality'" />
         <section v-else class="card">
           <h2>未知视图</h2>
           <p class="muted">请从左侧选择设置视图。</p>
@@ -285,6 +286,7 @@ import AuditView from './views/AuditView.vue'
 import QuotaRequestsView from './views/QuotaRequestsView.vue'
 import DiagnosticsView from './views/DiagnosticsView.vue'
 import BudgetAlertsView from './views/BudgetAlertsView.vue'
+import ReviewQualityView from './views/ReviewQualityView.vue'
 
 const route = useRoute()
 const router = useRouter()

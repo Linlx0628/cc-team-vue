@@ -1071,3 +1071,68 @@ export function runBudgetEvaluation(): Promise<{
 export function ackBudgetAlert(id: number): Promise<{ ok: boolean }> {
   return apiPost<{ ok: boolean }>('/api/budget-alerts/ack', { id })
 }
+
+export interface ReviewQualityTotals {
+  runs: number
+  completed: number
+  comments: number
+  resolvedRuns: number
+  unresolvedRuns: number
+  unresolvedComments: number
+  avgCommentsPerRun: number
+  avgResolveHours: number
+}
+
+export interface ReviewQualityPoint {
+  date: string
+  runs: number
+  comments: number
+  resolved: number
+}
+
+export interface ReviewQualityRepo {
+  repoId: string
+  repoName: string
+  runs: number
+  comments: number
+  unresolved: number
+}
+
+export interface ReviewQuality {
+  from: string
+  to: string
+  totals: ReviewQualityTotals
+  points: ReviewQualityPoint[]
+  topTypes: { type: string; count: number }[]
+  topUnresolved: {
+    id: number
+    repoId: string
+    repoName: string
+    branch: string
+    comments: number
+    createdAt: string
+    note?: string
+  }[]
+  repos: ReviewQualityRepo[]
+}
+
+export interface ReviewGateResult {
+  pass: boolean
+  repo: string
+  repoName?: string
+  checkedAt: string
+  gateEnabled: boolean
+  thresholds: { maxUnresolvedRuns: number; maxUnresolvedComments: number }
+  unresolvedRuns: number
+  unresolvedComments: number
+  statusMessage: string
+  blocking: ReviewQuality['topUnresolved']
+}
+
+export function getReviewQuality(days = 30, repo = ''): Promise<ReviewQuality> {
+  return apiGet<ReviewQuality>(`/api/review/quality${qs({ days, repo })}`)
+}
+
+export function getReviewGate(repo: string): Promise<ReviewGateResult> {
+  return apiGet<ReviewGateResult>(`/api/review/gate${qs({ repo })}`)
+}
