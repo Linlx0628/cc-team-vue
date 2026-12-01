@@ -5,7 +5,7 @@
       <div class="card">
         <header class="card-head">
           <div>
-            <h2 class="card-title">{{ isPoints ? '点数价目' : '模型价目表' }}</h2>
+            <h2 class="card-title">{{ isPoints ? '点数价目' : '配额价目' }}</h2>
             <p class="card-hint">
               <template v-if="isPoints">
                 点数按 (新鲜输入 + 缓存读×0.1 + 缓存写×0.01 + 输出) × 当前点数倍率 ÷ 10000

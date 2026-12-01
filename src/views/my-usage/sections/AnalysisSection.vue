@@ -6,26 +6,26 @@
           <h2 class="card-title">筛选条件</h2>
           <p class="card-hint">按协议 / 方案 / 日期范围查看趋势、模型与客户端分布</p>
         </div>
-        <button class="btn btn-ghost btn-sm" :disabled="!hasFilter" @click="reset">清空筛选</button>
       </header>
-      <div class="toolbar filters">
-        <div class="filter-group">
-          <span class="toolbar-label">协议</span>
-          <div class="seg" role="group" aria-label="协议筛选">
+      <div class="af-grid">
+        <div class="af-field">
+          <span class="af-label">协议</span>
+          <div class="seg af-seg" role="group" aria-label="协议筛选">
             <button
               v-for="option in protocolOptions"
               :key="option.value"
-              :class="{ on: filters.protocol === option.value }"
               type="button"
+              class="seg-item"
+              :class="{ 'is-active': filters.protocol === option.value }"
               @click="filters.protocol = option.value"
             >
               {{ option.label }}
             </button>
           </div>
         </div>
-        <label class="field inline">
-          <span class="toolbar-label">方案</span>
-          <select v-model="filters.profile" class="select filter-select">
+        <label class="af-field">
+          <span class="af-label">方案</span>
+          <select v-model="filters.profile" class="select">
             <option value="">全部方案</option>
             <option
               v-for="profile in usage?.availableProfiles ?? []"
@@ -36,26 +36,34 @@
             </option>
           </select>
         </label>
-        <div class="preset-row" role="group" aria-label="日期预设">
-          <button
-            v-for="preset in presets"
-            :key="preset.label"
-            class="btn btn-ghost btn-xs"
-            type="button"
-            :class="{ 'is-active': preset.active }"
-            @click="applyPreset(preset)"
-          >
-            {{ preset.label }}
+        <label class="af-field">
+          <span class="af-label">开始日期</span>
+          <input v-model="filters.start" class="input af-date" type="date" />
+        </label>
+        <label class="af-field">
+          <span class="af-label">结束日期</span>
+          <input v-model="filters.end" class="input af-date" type="date" />
+        </label>
+        <div class="af-field">
+          <span class="af-label">快捷区间</span>
+          <div class="preset-row" role="group" aria-label="日期预设">
+            <button
+              v-for="preset in presets"
+              :key="preset.label"
+              class="btn btn-ghost btn-xs"
+              type="button"
+              :class="{ 'is-active': preset.active }"
+              @click="applyPreset(preset)"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
+        </div>
+        <div class="af-actions">
+          <button class="btn btn-ghost btn-sm" :disabled="!hasFilter" @click="reset">
+            重置筛选
           </button>
         </div>
-        <label class="field inline">
-          <span class="toolbar-label">开始</span>
-          <input v-model="filters.start" class="input date-input" type="date" />
-        </label>
-        <label class="field inline">
-          <span class="toolbar-label">结束</span>
-          <input v-model="filters.end" class="input date-input" type="date" />
-        </label>
       </div>
     </article>
 
@@ -67,15 +75,17 @@
             <p class="card-hint">{{ usage?.usageRange?.label ?? '近 30 天' }}</p>
           </div>
         </header>
-        <ChartCanvas
-          v-if="trendData"
-          type="bar"
-          :data="trendData"
-          :options="trendOptions"
-          height="240px"
-          aria-label="Token 与点数趋势"
-        />
-        <EmptyState v-else text="暂无趋势数据" hint="调整筛选条件或等待数据累积" />
+        <div class="chart-empty">
+          <ChartCanvas
+            v-if="trendData && hasTrendData"
+            type="bar"
+            :data="trendData"
+            :options="trendOptions"
+            height="240px"
+            aria-label="Token 与点数趋势"
+          />
+          <EmptyState v-else text="暂无趋势数据" hint="调整筛选条件或等待数据累积" />
+        </div>
         <div v-if="trendData" class="chart-legend">
           <span><i class="legend-dot" />Token</span>
           <span v-if="trendData.datasets.some((dataset) => dataset.yAxisID === 'y1')">
@@ -90,15 +100,17 @@
             <p class="card-hint">半小时粒度 · 最近有数据的一天</p>
           </div>
         </header>
-        <ChartCanvas
-          v-if="hourlyData"
-          type="bar"
-          :data="hourlyData"
-          :options="hourlyOptions"
-          height="240px"
-          aria-label="24 小时用量"
-        />
-        <EmptyState v-else text="暂无小时数据" hint="小时明细仅保留最近 7 天" />
+        <div class="chart-empty">
+          <ChartCanvas
+            v-if="hourlyData"
+            type="bar"
+            :data="hourlyData"
+            :options="hourlyOptions"
+            height="240px"
+            aria-label="24 小时用量"
+          />
+          <EmptyState v-else text="暂无小时数据" hint="小时明细仅保留最近 7 天" />
+        </div>
         <div v-if="hourlyData" class="chart-legend">
           <span><i class="legend-dot" />Token</span>
           <span><i class="legend-dot legend-points" />请求数</span>
@@ -289,6 +301,11 @@ const trendData = computed(() => {
   }
 })
 
+const hasTrendData = computed(() => {
+  const trend = props.usage?.trend ?? {}
+  return Object.values(trend).some((row) => (row?.total ?? 0) > 0 || (row?.points ?? 0) > 0)
+})
+
 const hourlyData = computed(() => {
   const hourly = props.usage?.hourly ?? {}
   const slots = HALF_HOUR_LABELS.filter((slot) => slot in hourly)
@@ -455,25 +472,62 @@ function applyPreset(preset: { start: string; end: string }): void {
 </script>
 
 <style scoped>
-.filters {
-  align-items: center;
-  gap: 12px 18px;
+.af-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 18px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
 }
-.filter-group {
+.af-field {
+  display: flex;
+  flex: 0 1 220px;
+  max-width: 280px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.af-label {
+  font-size: 11.5px;
+  color: var(--dim);
+  line-height: 1.2;
+}
+.af-field .input,
+.af-field .select {
+  width: 100%;
+  height: 34px;
+}
+.af-date {
+  width: 100%;
+}
+.af-seg {
+  display: inline-flex;
+  height: 34px;
+}
+.af-seg .seg-item {
+  flex: 1;
+  padding: 0 10px;
+}
+.af-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+.preset-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: nowrap;
 }
-.field.inline {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
-.filter-select {
-  width: 190px;
-}
-.date-input {
-  width: 150px;
+.preset-row .btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
 .chart-card {
   display: flex;
@@ -482,6 +536,12 @@ function applyPreset(preset: { start: string; end: string }): void {
 }
 .chart-card .chart-box {
   flex: 1;
+}
+.chart-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 240px;
 }
 .chart-legend {
   display: flex;
@@ -506,13 +566,13 @@ function applyPreset(preset: { start: string; end: string }): void {
   background: #c2604f;
 }
 @media (max-width: 760px) {
-  .field.inline {
+  .af-field {
     flex: 1 1 100%;
+    max-width: none;
   }
-  .filter-select,
-  .date-input {
-    flex: 1;
-    width: auto;
+  .af-actions {
+    margin-left: 0;
+    justify-content: flex-start;
   }
 }
 
