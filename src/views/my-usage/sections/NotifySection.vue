@@ -96,15 +96,16 @@
                 <span class="notify-toggle">{{ expandedId === String(item.id) ? '收起' : '查看详情' }}</span>
               </span>
             </div>
-            <div
-              v-if="expandedId === String(item.id)"
-              class="notify-body md-lite"
-              v-html="renderMarkdownLite(detailContent(item))"
-            />
+            <template v-if="expandedId === String(item.id)">
+              <div v-if="detailLoadingId === String(item.id)" class="muted small">加载中…</div>
+              <div
+                v-else-if="detailContent(item)"
+                class="notify-body md-lite"
+                v-html="renderMarkdownLite(detailContent(item))"
+              />
+              <p v-else class="muted small">该通知只有标题，没有正文。</p>
+            </template>
             <p v-else class="notify-preview">{{ previewText(item) }}</p>
-            <div v-if="expandedId === String(item.id) && detailLoadingId === String(item.id)" class="muted small">
-              加载中…
-            </div>
             <button
               v-if="!item.read"
               class="btn btn-ghost btn-xs"
