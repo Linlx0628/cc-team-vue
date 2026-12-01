@@ -67,7 +67,9 @@
                 <span class="badge badge-plain">{{ categoryLabel(row.category) }}</span>
               </td>
               <td>
-                <span class="mono-sm">{{ row.action ?? '—' }}</span>
+                <span class="audit-action" :title="row.action ?? ''">
+                  {{ actionLabel(row.action) }}
+                </span>
               </td>
               <td class="audit-target">{{ row.target ?? '—' }}</td>
               <td class="audit-detail" :title="row.detail">{{ row.detail ?? '—' }}</td>
@@ -117,8 +119,53 @@ function categoryLabel(value?: string): string {
     system: '系统',
     checkin: '签到',
     request: '请求',
+    member: '成员',
+    review: '代码评审',
+    billing: '计费',
+    data: '数据',
+    proxy: '代理',
+    ratelimit: '限流',
   }
   return value ? (map[value] ?? value) : '—'
+}
+const ACTION_LABELS: Record<string, string> = {
+  'auth.login': '管理员登录',
+  'auth.logout': '退出登录',
+  'admin.login': '管理员登录',
+  'notification.create': '新建通知',
+  'notification.update': '编辑通知',
+  'notification.publish': '发布通知',
+  'notification.unpublish': '下架通知',
+  'notification.delete': '删除通知',
+  'profile.save': '保存方案',
+  'profile.test': '测试连通性',
+  'profile.export': '导出方案',
+  'profile.import': '导入方案',
+  'profile.clone': '克隆方案',
+  'profile.delete': '删除方案',
+  'plan-export.create': '导出方案',
+  'code-review.settings.save': '保存评审设置',
+  'member.checkin': '成员签到',
+  'rate-limit.override': '设置限额到期',
+  'rate-limit.clear': '清理限额',
+  'ratelimit.override': '设置限额到期',
+  'ratelimit.clear': '清理限额',
+  'data.import': '导入数据',
+  'data.export': '导出数据',
+  'data.clear': '清空数据',
+  'upstreamQuota.save': '保存上游额度配置',
+  'upstreamQuota.refresh': '刷新上游额度',
+  'upstreamQuota.probe': '探测上游额度',
+}
+
+function actionLabel(value?: string | null): string {
+  if (!value) return '—'
+  if (ACTION_LABELS[value]) return ACTION_LABELS[value]
+  if (value.startsWith('code-review.repo.')) return '评审仓库操作'
+  if (value.startsWith('code-review.run')) return '代码评审运行'
+  if (value.startsWith('quota.')) return '额度操作'
+  if (value.startsWith('point')) return '点数操作'
+  return value
 }
 
 async function reload(): Promise<void> {
@@ -148,6 +195,10 @@ async function reload(): Promise<void> {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.audit-action {
+  font-weight: 550;
 }
 
 .audit-detail {

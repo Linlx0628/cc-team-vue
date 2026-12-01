@@ -3,7 +3,9 @@
     <header class="page-head">
       <div>
         <h1>通知管理</h1>
-        <p class="page-sub">站内通知：发布后成员在「我的用量 → 通知」中查看。</p>
+        <p class="page-sub">
+          创建 Markdown 站内信：通知进入成员「我的用量 → 通知」；公告还会在成员端顶部横幅提醒。
+        </p>
       </div>
       <div class="card-tools">
         <span class="badge badge-ok">已发布 {{ publishedCount }}</span>
@@ -22,20 +24,37 @@
 
       <div class="table-wrap">
         <table class="table notices-table">
+          <colgroup>
+            <col />
+            <col class="col-type" />
+            <col class="col-target" />
+            <col class="col-status" />
+            <col class="col-time" />
+            <col class="col-ops" />
+          </colgroup>
           <thead>
             <tr>
               <th>标题</th>
-              <th class="nowrap">类型</th>
-              <th class="nowrap">状态</th>
-              <th class="nowrap">创建时间</th>
-              <th class="nowrap right">操作</th>
+              <th>类型</th>
+              <th>目标</th>
+              <th>状态</th>
+              <th>创建时间</th>
+              <th class="right">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in rows" :key="item.id">
               <td class="notice-title" :title="item.title">{{ item.title }}</td>
               <td>
-                <span class="badge badge-plain">{{ typeLabel(item.noticeType ?? item.kind) }}</span>
+                <span
+                  class="badge"
+                  :class="noticeTypeOf(item) === 'announcement' ? 'badge-info' : 'badge-plain'"
+                >
+                  {{ noticeTypeLabel(item) }}
+                </span>
+              </td>
+              <td class="notice-target" :title="targetLabel(item)">
+                {{ targetLabel(item) }}
               </td>
               <td>
                 <span
@@ -74,10 +93,10 @@
               </td>
             </tr>
             <tr v-if="query.isPending.value">
-              <td colspan="5" class="table-empty">正在加载通知…</td>
+              <td colspan="6" class="table-empty">正在加载通知…</td>
             </tr>
             <tr v-else-if="rows.length === 0">
-              <td colspan="5" class="table-empty">
+              <td colspan="6" class="table-empty">
                 还没有通知。点击右上角「新建通知」撰写第一条站内通知。
               </td>
             </tr>
@@ -91,16 +110,59 @@
     <AppDialog
       :open="dialogOpen"
       :title="editingId ? '编辑通知' : '新建通知'"
-      width="640px"
+      width="680px"
       @close="closeDialog"
     >
       <div class="form-stack">
         <label class="field">
-          <span class="label">标题</span>
-          <input v-model="form.title" class="input" placeholder="例如：周末维护窗口" />
+          <span class="label">标题 <em class="req">*</em></span>
+          <input
+            v-model="form.title"
+            class="input"
+            maxlength="100"
+            placeholder="一句话说明这条通知的事"
+          />
         </label>
+        <div class="form-grid two">
+          <label class="field">
+            <span class="label">类型</span>
+            <select v-model="form.noticeType" class="select">
+              <option value="notice">通知（铃铛列表）</option>
+              <option value="announcement">公告（顶部横幅 + 铃铛）</option>
+            </select>
+            <small class="hint">
+              {{
+                form.noticeType === 'announcement'
+                  ? '公告会在成员端顶部显示横幅，可暂时关闭或标记已读。'
+                  : '通知只进入成员的通知铃铛，不打扰页面。'
+              }}
+            </small>
+          </label>
+          <label class="field">
+            <span class="label">接收对象</span>
+            <select v-model="form.targetType" class="select">
+              <option value="all">全员</option>
+              <option value="user">指定成员</option>
+            </select>
+          </label>
+        </div>
+        <div v-if="form.targetType === 'user'" class="field">
+          <span class="label">选择成员 <em class="req">*</em></span>
+          <div class="member-picker">
+            <label v-for="user in users" :key="user.key" class="member-check">
+              <input
+                type="checkbox"
+                :checked="form.targetKeys.includes(user.key ?? '')"
+                @change="toggleTarget(user.key ?? '')"
+              />
+              <span>{{ user.username || user.key }}</span>
+            </label>
+            <span v-if="users.length === 0" class="muted">暂无成员</span>
+          </div>
+          <small class="hint">可多选；保存后修改名单需先下架再编辑。</small>
+        </div>
         <label class="field">
-          <span class="label">正文（Markdown）</span>
+          <span class="label">正文（Markdown） <em class="req">*</em></span>
           <textarea
             v-model="form.content"
             class="textarea"
@@ -108,44 +170,19 @@
             placeholder="支持 Markdown：**加粗**、列表、链接"
           />
         </label>
-        <div class="form-grid two">
-          <label class="field">
-            <span class="label">类型</span>
-            <select v-model="form.noticeType" class="select">
-              <option value="info">普通</option>
-              <option value="maintenance">维护</option>
-              <option value="warning">警告</option>
-            </select>
-          </label>
-          <label class="field">
-            <span class="label">目标</span>
-            <select v-model="form.targetType" class="select">
-              <option value="all">全部成员</option>
-              <option value="selected">指定成员</option>
-            </select>
-          </label>
-        </div>
-        <label v-if="form.targetType === 'selected'" class="field">
-          <span class="label">指定成员（可多选）</span>
-          <select v-model="form.targetKeys" class="select" multiple size="6">
-            <option v-for="user in users" :key="user.key" :value="user.key">
-              {{ user.username }}
-            </option>
-          </select>
-          <small class="hint">按住 ⌘ / Ctrl 可多选；未选择成员时按「全部成员」处理。</small>
-        </label>
         <p v-if="formError" class="notice notice-bad">{{ formError }}</p>
       </div>
       <template #footer>
         <span class="grow" />
         <button class="btn" type="button" @click="closeDialog">取消</button>
         <button class="btn btn-primary" type="button" :disabled="saving" @click="save">
-          {{ saving ? '保存中…' : '保存' }}
+          {{ saving ? '保存中…' : '保存草稿' }}
         </button>
       </template>
     </AppDialog>
   </div>
 </template>
+
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -169,6 +206,10 @@ const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
 const saving = ref(false)
 const formError = ref('')
+
+const query = useQuery({ queryKey: ['notifications'], queryFn: getNotifications })
+const rows = computed(() => query.data.value?.rows ?? [])
+const users = computed(() => query.data.value?.users ?? [])
 const publishedCount = computed(
   () => rows.value.filter((item) => item.status === 'published').length,
 )
@@ -180,40 +221,51 @@ const noticeClass = computed(() =>
       : 'notice-accent',
 )
 
-function typeLabel(value?: string | null): string {
-  const map: Record<string, string> = {
-    info: '普通',
-    maintenance: '维护',
-    warning: '警告',
-  }
-  return value ? (map[value] ?? value) : '普通'
+const userNames = computed(() => {
+  const map = new Map<string, string>()
+  for (const user of users.value) if (user.key) map.set(user.key, user.username || user.key)
+  return map
+})
+
+/** 兼容历史数据：info/maintenance/warning 视为通知。 */
+function noticeTypeOf(item: NotificationItem): 'notice' | 'announcement' {
+  return (item.noticeType ?? item.kind) === 'announcement' ? 'announcement' : 'notice'
 }
 
-function closeDialog(): void {
-  dialogOpen.value = false
-  formError.value = ''
+function noticeTypeLabel(item: NotificationItem): string {
+  return noticeTypeOf(item) === 'announcement' ? '公告' : '通知'
 }
 
-const query = useQuery({ queryKey: ['notifications'], queryFn: getNotifications })
-const rows = computed(() => query.data.value?.rows ?? [])
-const users = computed(() => query.data.value?.users ?? [])
+function targetLabel(item: NotificationItem): string {
+  if ((item.targetType ?? 'all') !== 'user') return '全员'
+  const keys = item.targetKeys ?? []
+  if (keys.length === 0) return '全员'
+  const names = keys.map((key) => userNames.value.get(key) ?? key)
+  return names.length <= 2
+    ? names.join('、')
+    : `${names.slice(0, 2).join('、')} 等 ${names.length} 人`
+}
 
 const form = reactive({
   title: '',
   content: '',
-  noticeType: 'info',
-  targetType: 'all',
+  noticeType: 'notice' as 'notice' | 'announcement',
+  targetType: 'all' as 'all' | 'user',
   targetKeys: [] as string[],
 })
 
-function openCreate(): void {
-  editingId.value = null
+function resetForm(): void {
   form.title = ''
   form.content = ''
-  form.noticeType = 'info'
+  form.noticeType = 'notice'
   form.targetType = 'all'
   form.targetKeys = []
   formError.value = ''
+}
+
+function openCreate(): void {
+  editingId.value = null
+  resetForm()
   dialogOpen.value = true
 }
 
@@ -221,11 +273,22 @@ function openEdit(item: NotificationItem): void {
   editingId.value = item.id
   form.title = item.title
   form.content = item.content ?? item.body ?? ''
-  form.noticeType = item.noticeType ?? 'info'
-  form.targetType = item.targetType ?? 'all'
-  form.targetKeys = item.targetKeys ?? []
+  form.noticeType = noticeTypeOf(item)
+  form.targetType = (item.targetType ?? 'all') === 'user' ? 'user' : 'all'
+  form.targetKeys = [...(item.targetKeys ?? [])]
   formError.value = ''
   dialogOpen.value = true
+}
+
+function toggleTarget(key: string): void {
+  const index = form.targetKeys.indexOf(key)
+  if (index >= 0) form.targetKeys.splice(index, 1)
+  else form.targetKeys.push(key)
+}
+
+function closeDialog(): void {
+  dialogOpen.value = false
+  formError.value = ''
 }
 
 async function save(): Promise<void> {
@@ -235,12 +298,31 @@ async function save(): Promise<void> {
     messageTone.value = 'warn'
     return
   }
+  if (!form.content.trim()) {
+    formError.value = '正文不能为空'
+    message.value = '正文不能为空'
+    messageTone.value = 'warn'
+    return
+  }
+  if (form.targetType === 'user' && form.targetKeys.length === 0) {
+    formError.value = '选择「指定成员」时至少选择一名成员'
+    message.value = formError.value
+    messageTone.value = 'warn'
+    return
+  }
   if (saving.value) return
   saving.value = true
   formError.value = ''
+  const payload = {
+    title: form.title.trim(),
+    content: form.content,
+    noticeType: form.noticeType,
+    targetType: form.targetType,
+    targetKeys: form.targetType === 'user' ? form.targetKeys : [],
+  }
   try {
-    if (editingId.value !== null) await updateNotification({ id: editingId.value, ...form })
-    else await createNotification({ ...form })
+    if (editingId.value !== null) await updateNotification({ id: editingId.value, ...payload })
+    else await createNotification(payload)
     dialogOpen.value = false
     message.value = '通知已保存'
     messageTone.value = 'ok'
@@ -279,47 +361,70 @@ async function invalidate(): Promise<void> {
 <style scoped>
 .notices-table {
   table-layout: fixed;
+  min-width: 700px;
 }
-
-.notices-table th:nth-child(2),
-.notices-table th:nth-child(3) {
-  width: 96px;
+.col-type {
+  width: 76px;
 }
-
-.notices-table th:nth-child(4) {
-  width: 148px;
+.col-target {
+  width: 120px;
 }
-
-.notices-table th:nth-child(5) {
-  width: 232px;
+.col-status {
+  width: 72px;
 }
-
-.notice-title {
+.col-time {
+  width: 120px;
+}
+.col-ops {
+  width: 196px;
+}
+.notice-title,
+.notice-target {
   overflow: hidden;
-  font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
+.notice-title {
+  font-weight: 550;
+}
 .row-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 4px;
 }
-
 .notice-msg {
   margin-top: 12px;
 }
-
 .form-stack {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-
-@media (width < 1024px) {
-  .form-grid.two {
-    grid-template-columns: minmax(0, 1fr);
+.req {
+  color: var(--red);
+  font-style: normal;
+}
+.member-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  max-height: 156px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.member-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (max-width: 1024px) {
+  .notices-table {
+    min-width: 680px;
   }
 }
 </style>

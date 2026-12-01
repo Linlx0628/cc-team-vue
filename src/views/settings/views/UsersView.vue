@@ -36,7 +36,7 @@
           </thead>
           <tbody>
             <tr v-for="row in rows" :key="row.key">
-              <td class="mono-sm">{{ row.key }}</td>
+              <td class="mono-sm users-key-cell" :title="row.key">{{ row.key }}</td>
               <td>
                 <input
                   v-model="row.username"
@@ -210,7 +210,13 @@ async function invalidate(): Promise<void> {
 }
 
 .users-table th:nth-child(1) {
-  width: 200px;
+  width: 236px;
+}
+
+.users-key-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .users-table th:nth-child(3) {

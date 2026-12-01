@@ -151,58 +151,7 @@
         </article>
       </div>
 
-      <div class="grid-2">
-        <article class="card">
-          <header class="card-head">
-            <div>
-              <h2 class="card-title">{{ checkinPointsMode ? '点数签到' : '额度签到' }}</h2>
-              <p class="card-hint">
-                {{
-                  checkinPointsMode ? '签到获得的点数计入本期预算' : '签到获得的额度计入当日额度'
-                }}
-              </p>
-            </div>
-            <span v-if="checkin?.checkedInToday" class="badge badge-ok">今日已签到</span>
-          </header>
-          <template v-if="checkin">
-            <div class="checkin-stats">
-              <div>
-                <span>连续签到</span><strong>{{ checkin.streak }} 天</strong>
-              </div>
-              <div>
-                <span>累计签到</span><strong>{{ checkin.totalCheckIns }} 次</strong>
-              </div>
-              <div>
-                <span>累计获得</span>
-                <strong>{{
-                  checkinPointsMode
-                    ? `${fmtPoints(checkin.totalPoints ?? 0)} 点`
-                    : `${fmtTokens(checkin.totalTokens)} Token`
-                }}</strong>
-              </div>
-            </div>
-            <p class="card-hint">
-              <template v-if="checkinPointsMode">
-                每次随机 {{ fmtPoints(checkin.minPoints ?? 0) }} ~
-                {{ fmtPoints(checkin.maxPoints ?? 0) }} 点，1 点 =
-                {{ fmtNum(points?.unitTokens ?? 10000) }} Token。
-              </template>
-              <template v-else>
-                每次随机 {{ fmtTokens(checkin.minTokens) }} ~
-                {{ fmtTokens(checkin.maxTokens) }} Token，直接计入当日额度。
-              </template>
-            </p>
-            <button
-              class="btn btn-primary"
-              :disabled="!checkin.available || checkin.checkedInToday || busy"
-              @click="doCheckin"
-            >
-              {{ checkin.checkedInToday ? '今日已签到' : '立即签到' }}
-            </button>
-          </template>
-          <EmptyState v-else text="暂未开启签到" hint="签到功能未开启或当前 Key 暂无可签到方案" />
-        </article>
-
+      <div v-if="!points?.enabled" class="grid-2">
         <article v-if="!points?.enabled" class="card">
           <header class="card-head">
             <div>
@@ -255,7 +204,6 @@
       <p v-if="message" class="notice" :class="messageTone === 'ok' ? '' : `notice-${messageTone}`">
         {{ message }}
       </p>
-
     </template>
   </section>
 </template>
@@ -265,7 +213,7 @@ import { computed, reactive, ref } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
 import type { MyPointStatEntry, MyUsageResponse } from '@/api/types'
-import { checkIn, submitQuotaRequest } from '@/api/endpoints'
+import { submitQuotaRequest } from '@/api/endpoints'
 import { fmtNum, fmtPoints } from '@/utils/format'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
@@ -284,14 +232,6 @@ const remainingPoints = computed(() =>
 )
 const pointsPct = computed(() =>
   points.value ? quotaPct(points.value.usedPoints, points.value.budgetPoints) : 0,
-)
-const checkin = computed(() => props.usage?.checkin)
-/** 点数模式下签到发点数，额度模式下签到发额度。 */
-const checkinPointsMode = computed(
-  () =>
-    checkin.value?.mode === 'points' ||
-    Boolean(points.value?.enabled) ||
-    checkin.value?.minPoints !== undefined,
 )
 const quotaRequest = computed(() => props.usage?.quotaRequest)
 
@@ -379,25 +319,6 @@ async function refresh(): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: ['my-usage'] })
 }
 
-async function doCheckin(): Promise<void> {
-  busy.value = true
-  try {
-    const result = await checkIn()
-    if (result.mode === 'points' || checkinPointsMode.value) {
-      message.value = `签到成功，获得 ${fmtPoints(result.amount)} 点，已计入本期预算。`
-    } else {
-      message.value = `签到成功，获得 ${fmtTokens(result.amount)} Token，已计入当日额度。`
-    }
-    messageTone.value = 'ok'
-    await refresh()
-  } catch (err) {
-    message.value = (err as Error).message
-    messageTone.value = 'bad'
-  } finally {
-    busy.value = false
-  }
-}
-
 async function submitRequest(): Promise<void> {
   if (!requestForm.pool) {
     message.value = '请选择额度池'
@@ -423,7 +344,6 @@ async function submitRequest(): Promise<void> {
     busy.value = false
   }
 }
-
 </script>
 
 <style scoped>
@@ -469,29 +389,6 @@ async function submitRequest(): Promise<void> {
 .table-block .small {
   margin-bottom: 6px;
 }
-.checkin-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin: 10px 0 12px;
-}
-.checkin-stats > div {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-}
-.checkin-stats span {
-  display: block;
-  color: var(--dim);
-  font-size: 11.5px;
-}
-.checkin-stats strong {
-  display: block;
-  margin-top: 3px;
-  font-size: 16px;
-  font-weight: 650;
-}
 .skeleton-block {
   display: block;
   height: 120px;
@@ -504,9 +401,6 @@ async function submitRequest(): Promise<void> {
 @media (max-width: 760px) {
   .metrics-five {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .checkin-stats {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

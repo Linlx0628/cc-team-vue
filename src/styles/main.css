@@ -88,6 +88,14 @@ button {
   font-family: inherit;
 }
 
+/* 文本按钮：去掉浏览器默认按钮外观（通知弹层/表格内链式按钮） */
+button.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+}
+
 code,
 pre,
 .mono {
