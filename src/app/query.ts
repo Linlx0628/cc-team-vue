@@ -6,6 +6,8 @@ export const queryClient = new QueryClient({
     queries: {
       retry: 1,
       refetchOnWindowFocus: false,
+      // 控制面快照以 30s 轮询为基准，切页/切工作区时 10s 内复用缓存，避免重复拉取。
+      staleTime: 10_000,
     },
   },
 })
