@@ -186,8 +186,25 @@
           :usage="usage"
           :loading="usageQuery.isPending.value"
           @refresh="refetchUsage"
-        />
-        <PointsSection v-else-if="section === 'points'" :usage="usage" @refresh="refetchUsage" />
+        >
+          <template #preferred>
+            <PreferredSection
+              v-if="pointsMode && usage?.preferredProfiles"
+              :preferred="usage.preferredProfiles"
+              :points-mode="pointsMode"
+              @saved="refetchUsage"
+            />
+          </template>
+        </OverviewSection>
+        <template v-else-if="section === 'points'">
+          <PreferredSection
+            v-if="pointsMode && usage?.preferredProfiles"
+            :preferred="usage.preferredProfiles"
+            :points-mode="pointsMode"
+            @saved="refetchUsage"
+          />
+          <PointsSection :usage="usage" @refresh="refetchUsage" />
+        </template>
         <RatesSection v-else-if="section === 'rates'" :usage="usage" />
         <AnalysisSection
           v-else-if="section === 'analysis'"
@@ -202,16 +219,6 @@
         <NotifySection v-else-if="section === 'notify'" />
         <AgentSection v-else-if="section === 'agent'" :vk="vk" :username="username" />
 
-        <PreferredSection
-          v-if="
-            pointsMode &&
-            (section === 'overview' || section === 'points') &&
-            usage?.preferredProfiles
-          "
-          :preferred="usage?.preferredProfiles"
-          :points-mode="pointsMode"
-          @saved="refetchUsage"
-        />
       </div>
     </template>
 

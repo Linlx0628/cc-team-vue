@@ -181,6 +181,8 @@
         </article>
       </div>
 
+      <slot name="preferred" />
+
       <article v-if="production" class="card">
         <header class="card-head">
           <div>
