@@ -672,9 +672,9 @@ async function doCheckin(): Promise<void> {
   --area-ink: var(--accent-ink, var(--accent));
 }
 .checkin-hero--quota {
-  --area: var(--info);
-  --area-soft: var(--info-soft);
-  --area-ink: var(--info);
+  --area: var(--accent);
+  --area-soft: var(--accent-soft);
+  --area-ink: var(--accent-ink);
 }
 .hero-copy {
   display: flex;
@@ -856,7 +856,7 @@ async function doCheckin(): Promise<void> {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
-  align-items: stretch;
+  align-items: start;
 }
 .chart-card {
   display: flex;
@@ -872,10 +872,8 @@ async function doCheckin(): Promise<void> {
 }
 .heatmap-frame {
   display: flex;
-  flex: none;
   flex-direction: column;
-  justify-content: center;
-  height: 300px;
+  justify-content: flex-start;
   min-height: 0;
 }
 .metrics-four {
@@ -973,7 +971,7 @@ async function doCheckin(): Promise<void> {
   }
   .chart-body,
   .heatmap-frame {
-    height: 240px;
+    min-height: 0;
   }
 }
 @media (max-width: 760px) {

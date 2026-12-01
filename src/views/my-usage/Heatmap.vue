@@ -5,7 +5,7 @@
         v-for="(month, index) in monthSpans"
         :key="index"
         class="heatmap-month"
-        :style="{ width: `${month.span * 14 - 3}px` }"
+        :style="{ flexGrow: month.span, flexBasis: 0 }"
       >
         {{ month.span >= 2 ? month.label : '' }}
       </span>
@@ -195,27 +195,30 @@ function cellTitle(cell: Cell): string {
 .heatmap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 4px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding-bottom: 2px;
 }
 .heatmap-months {
   display: flex;
   gap: 3px;
   margin-left: 22px;
-  min-width: max-content;
+  min-width: 0;
 }
 .heatmap-month {
-  flex: none;
+  min-width: 0;
   font-size: 10px;
   line-height: 12px;
   color: var(--dim2);
   white-space: nowrap;
-  overflow: visible;
+  overflow: hidden;
 }
 .heatmap-body {
   display: flex;
   gap: 6px;
+  width: 100%;
+  min-width: 0;
 }
 .heatmap-weekdays {
   display: flex;
@@ -233,17 +236,20 @@ function cellTitle(cell: Cell): string {
 .heatmap-grid {
   display: flex;
   gap: 3px;
-  min-width: max-content;
+  flex: 1;
+  min-width: 0;
 }
 .heatmap-week {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  flex: 1;
+  min-width: 0;
 }
 .heatmap-cell {
-  width: 11px;
-  height: 11px;
-  flex: none;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
   border-radius: 2px;
   background: #e9e9e3;
   display: inline-block;
@@ -273,6 +279,7 @@ function cellTitle(cell: Cell): string {
 .heat-legend .heatmap-cell {
   width: 10px;
   height: 10px;
+  aspect-ratio: auto;
 }
 .heatmap-note {
   color: var(--dim2);
