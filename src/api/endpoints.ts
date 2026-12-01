@@ -1177,3 +1177,57 @@ export async function downloadCostAttribution(dimension: CostDimension, from: st
   const match = /filename="([^"]+)"/.exec(disposition)
   return { blob: await res.blob(), filename: match?.[1] ?? `cost-attribution-${dimension}.csv` }
 }
+
+export interface CacheInsightModel {
+  profile: string
+  model: string
+  requests: number
+  inputTokens: number
+  outputTokens: number
+  cacheCreation: number
+  cacheRead: number
+  hitRate: number
+  cacheWriteCost: number
+  cacheSavedCost: number
+  cacheROI: number
+  paybackReadTokens: number
+  priced: boolean
+}
+
+export interface CacheInsightMember {
+  userKey: string
+  name: string
+  inputTokens: number
+  cacheRead: number
+  cacheCreation: number
+  requests: number
+  hitRate: number
+}
+
+export interface CacheInsightSession {
+  session: string
+  title?: string
+  userKey: string
+  name: string
+  profile: string
+  inputTokens: number
+  cacheRead: number
+  cacheCreation: number
+  hitRate: number
+}
+
+export interface CacheInsightsReport {
+  from: string
+  to: string
+  totals: { requests: number; inputTokens: number; outputTokens: number; cacheCreation: number; cacheRead: number; hitRate: number }
+  models: CacheInsightModel[]
+  members: CacheInsightMember[]
+  sessions: CacheInsightSession[]
+  suggestions: string[]
+  unpriced: string[]
+  note: string
+}
+
+export function getCacheInsights(days: number): Promise<CacheInsightsReport> {
+  return apiGet<CacheInsightsReport>(`/api/cache-insights${qs({ days })}`)
+}

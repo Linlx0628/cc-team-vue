@@ -209,6 +209,7 @@
         <BudgetAlertsView v-else-if="view === 'budget-alerts'" />
         <ReviewQualityView v-else-if="view === 'review-quality'" />
         <CostAttributionView v-else-if="view === 'cost-attribution'" />
+        <CacheInsightsView v-else-if="view === 'cache-insights'" />
         <section v-else class="card">
           <h2>未知视图</h2>
           <p class="muted">请从左侧选择设置视图。</p>
@@ -289,6 +290,7 @@ import DiagnosticsView from './views/DiagnosticsView.vue'
 import BudgetAlertsView from './views/BudgetAlertsView.vue'
 import ReviewQualityView from './views/ReviewQualityView.vue'
 import CostAttributionView from './views/CostAttributionView.vue'
+import CacheInsightsView from './views/CacheInsightsView.vue'
 
 const route = useRoute()
 const router = useRouter()
