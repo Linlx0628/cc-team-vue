@@ -142,22 +142,29 @@
           </div>
         </header>
 
-        <p
+        <div
           v-if="announcementOpen && announcement"
-          class="notice notice-accent announcement-banner"
-          role="status"
+          class="announcement-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="announcement-title"
         >
-          <span class="announcement-text">
-            <strong>公告 · {{ announcement.title || '请阅读' }}</strong>
-            <span class="announcement-body">{{ announcement.content || announcement.body || '' }}</span>
-          </span>
-          <span class="announcement-actions">
-            <button class="link" type="button" @click="dismissAnnouncement(false)">暂时关闭</button>
-            <button class="btn btn-xs btn-primary" type="button" @click="dismissAnnouncement(true)">
-              我已阅读
-            </button>
-          </span>
-        </p>
+          <section class="announcement-dialog">
+            <p class="eyebrow">管理员公告</p>
+            <h2 id="announcement-title" class="announcement-title">
+              {{ announcement.title || '请阅读公告' }}
+            </h2>
+            <div class="announcement-body">
+              {{ announcement.content || announcement.body || '' }}
+            </div>
+            <footer class="announcement-foot">
+              <span class="muted small">阅读后该公告不再弹出</span>
+              <button class="btn btn-primary btn-sm" type="button" @click="dismissAnnouncement()">
+                我已阅读
+              </button>
+            </footer>
+          </section>
+        </div>
 
         <section
           v-if="section === 'overview'"
@@ -478,27 +485,9 @@ function resetFilters(): void {
   filters.protocol = ''
 }
 
-// ── 管理员公告：未读公告自动弹出，可暂时关闭或阅读后不再弹出 ──
-const ANNOUNCEMENT_KEY = 'cc-team-announcement-dismissed'
+// ── 管理员公告：进入用户中心即弹窗；只有“我已阅读”会持久隐藏 ──
 const announcement = ref<NotificationItem>()
 const announcementOpen = ref(false)
-
-function dismissedAnnouncementIds(): Set<string> {
-  try {
-    const raw = sessionStorage.getItem(ANNOUNCEMENT_KEY)
-    return new Set(
-      Array.isArray(JSON.parse(raw ?? '[]')) ? (JSON.parse(raw ?? '[]') as string[]) : [],
-    )
-  } catch {
-    return new Set()
-  }
-}
-
-function rememberAnnouncement(id: string): void {
-  const ids = dismissedAnnouncementIds()
-  ids.add(id)
-  sessionStorage.setItem(ANNOUNCEMENT_KEY, JSON.stringify([...ids]))
-}
 
 async function openAnnouncement(item: NotificationItem): Promise<void> {
   announcement.value = item
@@ -515,23 +504,17 @@ async function openAnnouncement(item: NotificationItem): Promise<void> {
 
 watch(noticesQuery.data, (data) => {
   if (!data || announcementOpen.value || !vk.value) return
-  const dismissed = dismissedAnnouncementIds()
-  const item = data.items.find(
-    (row) => !row.read && row.noticeType === 'announcement' && !dismissed.has(String(row.id)),
-  )
+  const item = data.items.find((row) => !row.read && row.noticeType === 'announcement')
   if (item) void openAnnouncement(item)
 })
 
-function dismissAnnouncement(markRead: boolean): void {
+async function dismissAnnouncement(): Promise<void> {
   const item = announcement.value
   announcementOpen.value = false
   announcement.value = undefined
   if (!item) return
-  if (markRead) {
-    void readMyNotifications({ ids: [item.id] }).then(() => noticesQuery.refetch())
-  } else {
-    rememberAnnouncement(String(item.id))
-  }
+  await readMyNotifications({ ids: [item.id] })
+  await noticesQuery.refetch()
 }
 
 async function readAllNotices(): Promise<void> {
@@ -1161,33 +1144,60 @@ function refetchUsage(): void {
 </style>
 
 <style scoped>
-.announcement-banner {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 0;
+.announcement-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(18 24 20 / 45%);
+  backdrop-filter: blur(2px);
 }
-.announcement-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+.announcement-dialog {
+  width: min(560px, 100%);
+  max-height: min(78vh, 640px);
+  overflow: auto;
+  padding: 28px 30px 22px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 24px 60px rgb(18 24 20 / 22%);
+}
+.announcement-dialog .eyebrow {
+  margin: 0 0 6px;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+.announcement-title {
+  margin: 0 0 14px;
+  font-size: 22px;
+  line-height: 1.35;
 }
 .announcement-body {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.75;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.announcement-actions {
+.announcement-foot {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex: 0 0 auto;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
 }
 @media (max-width: 900px) {
-  .announcement-banner {
+  .announcement-dialog {
+    padding: 22px 20px 18px;
+  }
+  .announcement-foot {
+    align-items: flex-end;
     flex-direction: column;
   }
 }
