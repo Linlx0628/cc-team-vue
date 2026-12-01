@@ -5,7 +5,7 @@
         <p class="brand-line">CC TEAM · CONTROL</p>
         <h1>接入指南</h1>
         <p class="page-sub">
-          按三步把 Claude Code 或 Codex 指向 CC Team 网关：选择客户端、复制 Key
+          按三步把 Claude Code 或 Codex 指向 CC-Team AI网关系统：选择客户端、复制 Key
           与命令、发送测试请求。
         </p>
       </div>
@@ -104,7 +104,7 @@
             {{ generating ? '生成中…' : '生成安装命令' }}
           </button>
           <span class="card-hint">
-            网关地址用于生成手动配置与一键链接；脚本由当前 CC Team 服务生成，Key 不会上传。
+            网关地址用于生成手动配置与一键链接；脚本由当前 CC-Team AI网关系统生成，Key 不会上传。
           </span>
         </div>
 
@@ -283,7 +283,7 @@
     </section>
 
     <footer class="public-foot">
-      <span class="card-hint">CC Team · AI 编码网关与管理后台</span>
+      <span class="card-hint">CC-Team AI网关系统 · AI 编码网关与管理后台</span>
       <RouterLink class="link" to="/login">管理员登录</RouterLink>
     </footer>
   </div>

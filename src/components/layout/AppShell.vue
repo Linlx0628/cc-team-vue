@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { isMockActive } from '@/api/client'
+import BrandMark from '@/components/brand/BrandMark.vue'
 import ThemePicker from '@/components/ui/ThemePicker.vue'
 import { useSessionStore } from '@/stores/session'
 
@@ -30,10 +31,10 @@ async function handleSignOut(): Promise<void> {
   <div class="shell">
     <aside class="sidebar">
       <RouterLink to="/dashboard/overview" class="brand">
-        <span class="brand-logo">CC</span>
+        <BrandMark :size="32" />
         <span>
-          <span class="brand-name">CC Team</span>
-          <span class="brand-tag">CONTROL PLANE</span>
+          <span class="brand-name">CC-Team</span>
+          <span class="brand-tag">AI网关系统</span>
         </span>
       </RouterLink>
 
@@ -80,8 +81,7 @@ async function handleSignOut(): Promise<void> {
         </RouterLink>
       </nav>
 
-      <nav class="nav-section area-blue" aria-label="成员">
-        <div class="nav-title">成员</div>
+      <nav class="nav-section nav-utility" aria-label="辅助入口">
         <RouterLink
           to="/my-usage/overview"
           class="nav-link"
@@ -156,7 +156,7 @@ async function handleSignOut(): Promise<void> {
     <main class="main">
       <header class="topbar">
         <div class="page-title">
-          <span class="crumb">CC Team / {{ crumb }}</span>
+          <span class="crumb">CC-Team AI网关系统 / {{ crumb }}</span>
         </div>
         <div class="topbar-tools">
           <router-link

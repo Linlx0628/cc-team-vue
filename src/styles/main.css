@@ -234,6 +234,28 @@ pre,
   font-size: 11.5px;
 }
 
+.hero-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.hero-brand-text {
+  display: flex;
+  flex-direction: column;
+  color: #f4f3ee;
+}
+.hero-brand-text b {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.hero-brand-text small {
+  color: rgb(244 243 238 / 62%);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+}
+
 .eyebrow {
   margin-bottom: 4px;
   color: var(--dim2);
@@ -338,6 +360,13 @@ pre,
   gap: 2px;
 }
 
+/* 辅助入口（我的用量 / 接入指南 / 使用手册）沉到侧栏底部，不再单独显示「成员」分组标题 */
+.nav-utility {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 .nav-title {
   padding: 0 8px 6px;
   color: var(--dim2);
@@ -375,9 +404,9 @@ pre,
 }
 
 .sidebar-foot {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+  margin-top: 0;
+  padding-top: 10px;
+  border-top: 0;
   color: var(--dim2);
   font-size: 11px;
 }
@@ -1355,6 +1384,11 @@ table.table {
   .sidebar-foot {
     display: none;
   }
+  .nav-utility {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
 
   .main {
     padding: 0 16px 40px;
@@ -1536,9 +1570,9 @@ h3 {
 .brand-tag {
   display: block;
   color: var(--dim2);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.04em;
 }
 
 .nav-link {

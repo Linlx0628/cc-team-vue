@@ -3,8 +3,13 @@
     <header class="member-head">
       <div class="member-head-inner">
         <div class="member-brand">
-          <RouterLink to="/my-usage/overview" class="brand-mark">CC Team</RouterLink>
-          <span class="brand-sub">成员用量</span>
+          <RouterLink to="/my-usage/overview" class="brand-lockup">
+            <BrandMark :size="28" />
+            <span>
+              <b class="brand-mark">CC-Team</b>
+              <small class="brand-sub">AI网关系统 · 成员用量</small>
+            </span>
+          </RouterLink>
         </div>
         <nav class="member-nav" aria-label="成员页分区">
           <RouterLink
@@ -226,13 +231,14 @@
 
 
     <footer class="member-foot">
-      <span class="muted">CC Team · 数据时区北京时间（UTC+8）</span>
+      <span class="muted">CC-Team AI网关系统 · 数据时区北京时间（UTC+8）</span>
       <span v-if="isMockActive()" class="badge badge-plain">演示数据</span>
     </footer>
   </div>
 </template>
 
 <script setup lang="ts">
+import BrandMark from '@/components/brand/BrandMark.vue'
 import ThemePicker from '@/components/ui/ThemePicker.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -679,19 +685,34 @@ function refetchUsage(): void {
 }
 .member-brand {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   flex: none;
+  margin-right: 16px;
 }
-.brand-mark {
-  font-weight: 650;
-  letter-spacing: 0.06em;
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   color: var(--text);
   text-decoration: none;
 }
+.brand-lockup > span {
+  display: flex;
+  flex-direction: column;
+}
+.brand-mark {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
 .brand-sub {
-  font-size: 12px;
-  color: var(--dim);
+  display: block;
+  margin-top: 1px;
+  font-size: 10.5px;
+  color: var(--dim2);
+  letter-spacing: 0.02em;
 }
 .member-nav {
   display: flex;

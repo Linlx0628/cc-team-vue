@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { isMockActive } from '@/api/client'
+import BrandMark from '@/components/brand/BrandMark.vue'
 import { useSessionStore } from '@/stores/session'
 
 const route = useRoute()
@@ -40,7 +41,14 @@ function backToUsage(): void {
   <main class="login-page">
     <section class="login-hero">
       <div>
-        <p class="eyebrow">CC TEAM · CONTROL PLANE</p>
+        <div class="hero-brand">
+          <BrandMark :size="36" inverse />
+          <span class="hero-brand-text">
+            <b>CC-Team</b>
+            <small>AI网关系统</small>
+          </span>
+        </div>
+        <p class="eyebrow">AI GATEWAY · CONTROL PLANE</p>
         <h1>一个网关，<br />管好团队的 AI 编码用量。</h1>
         <p>
           Claude Code 与 Codex 共用同一套虚拟
