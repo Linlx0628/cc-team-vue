@@ -1,13 +1,41 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { THEMES, type ThemeId } from '@/theme/themes'
 import { useThemeStore } from '@/stores/theme'
 
 const theme = useThemeStore()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
+const triggerRef = ref<HTMLButtonElement | null>(null)
+const popRef = ref<HTMLElement | null>(null)
+const popStyle = ref<Record<string, string>>({})
 
 const current = computed(() => theme.theme())
+
+function positionPopover() {
+  const trigger = triggerRef.value
+  if (!trigger) return
+  const rect = trigger.getBoundingClientRect()
+  const width = Math.min(300, window.innerWidth - 24)
+  const height = popRef.value?.offsetHeight || 330
+  const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12)
+  let top = rect.bottom + 8
+  if (top + height > window.innerHeight - 12) top = Math.max(12, rect.top - height - 8)
+  popStyle.value = { left: `${left}px`, top: `${top}px` }
+}
+
+function toggle() {
+  open.value = !open.value
+  if (open.value) void nextTick(positionPopover)
+}
+
+function close() {
+  open.value = false
+}
+
+function onViewportChange() {
+  if (open.value) positionPopover()
+}
 
 function choose(id: ThemeId) {
   theme.setTheme(id)
@@ -17,28 +45,45 @@ function choose(id: ThemeId) {
 function onDocumentClick(event: MouseEvent) {
   if (!open.value) return
   const target = event.target as Node | null
-  if (root.value && target && !root.value.contains(target)) open.value = false
+  if (root.value && target && !root.value.contains(target) && !(popRef.value && popRef.value.contains(target))) close()
 }
 
-onMounted(() => document.addEventListener('mousedown', onDocumentClick))
-onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentClick))
+onMounted(() => {
+  document.addEventListener('mousedown', onDocumentClick)
+  window.addEventListener('resize', onViewportChange)
+  window.addEventListener('scroll', onViewportChange, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', onDocumentClick)
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange, true)
+})
 </script>
 
 <template>
   <div ref="root" class="theme-picker">
     <button
+      ref="triggerRef"
       class="theme-trigger"
       type="button"
       :aria-expanded="open"
       aria-label="切换主题配色"
-      @click="open = !open"
+      @click="toggle"
     >
       <span class="theme-dot" :style="{ background: current.swatch }" />
       <span class="theme-label">{{ current.name }}</span>
       <span class="theme-caret" aria-hidden="true">▾</span>
     </button>
 
-    <div v-if="open" class="theme-pop" role="menu" aria-label="选择主题">
+    <Teleport to="body">
+      <div
+        v-if="open"
+        ref="popRef"
+        class="theme-pop"
+        :style="popStyle"
+        role="menu"
+        aria-label="选择主题"
+      >
       <div class="theme-pop-head">
         <strong>主题配色</strong>
         <span>仅影响当前浏览器</span>
@@ -62,8 +107,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentClick)
           <i v-for="level in [100, 300, 500, 700]" :key="level" :style="{ background: item.levels[level as 100 | 300 | 500 | 700] }" />
         </span>
         <span v-if="item.id === theme.current" class="theme-check">✓</span>
-      </button>
-    </div>
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -79,8 +125,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentClick)
 .theme-dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%); }
 .theme-caret { color: var(--dim); font-size: 10px; }
 .theme-pop {
-  position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 60;
-  width: 300px; padding: 10px; border-radius: 12px;
+  position: fixed; z-index: 90;
+  width: 300px; max-width: calc(100vw - 24px); padding: 10px; border-radius: 12px;
   border: 1px solid var(--border); background: var(--surface);
   box-shadow: var(--shadow-pop);
 }

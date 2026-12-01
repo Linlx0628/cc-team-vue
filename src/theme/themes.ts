@@ -21,8 +21,8 @@ export const THEMES: ThemeDefinition[] = [
   },
   {
     id: 'baby-blue',
-    name: '婴儿蓝',
-    description: '干净、理智，偏工具感',
+    name: '湖泊蓝',
+    description: '干净、清透，像湖面一样安静',
     swatch: '#1D4ED8',
     levels: {
       50: '#EEF6FF', 100: '#DBEAFE', 200: '#BFDBFE', 300: '#93C5FD', 400: '#60A5FA',

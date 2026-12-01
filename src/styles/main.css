@@ -37,91 +37,163 @@
 
 /* --- theme palettes: only tokens change, layout stays identical --- */
 :root[data-theme="sage"] {
-  --canvas: #f4fbf2;
-  --surface-subtle: #e7f4e1;
-  --surface-hover: #d2eac9;
-  --border: #d9e6d5;
-  --border-strong: #bfd5ba;
-  --accent: #3f7a3d;
-  --accent-soft: #e7f4e1;
-  --accent-ink: #214b21;
-  --ring: rgb(63 122 61 / 18%);
-  --blue: #6aa565;
-  --green: #3f7a3d;
+  --canvas: #F4FBF2;
+  --surface: color-mix(in srgb, #ffffff 74%, #E7F4E1);
+  --surface-subtle: #E7F4E1;
+  --surface-hover: #D2EAC9;
+  --border: #D2EAC9;
+  --border-strong: #A8CBA0;
+  --text: #1d1f1c;
+  --dim: #30612F;
+  --dim2: #52924F;
+  --accent: #3F7A3D;
+  --accent-soft: #E7F4E1;
+  --accent-ink: #214B21;
+  --ring: rgb(63 122 61 / 20%);
+  --blue: #52924F;
+  --green: #3F7A3D;
+  --primary: #3F7A3D;
+  --primary-ink: #214B21;
+  --primary-soft: #E7F4E1;
+  --primary-line: #A8CBA0;
+  --tone-100: #E7F4E1;
+  --tone-400: #86B97D;
+  --tone-500: #6AA565;
+  --tone-600: #52924F;
+  --tone-700: #3F7A3D;
+  --tone-900: #214B21;
+}
 
-  --primary: #3f7a3d;
-  --primary-ink: #214b21;
-  --primary-soft: #e7f4e1;
-  --primary-line: #bfd5ba;}
 :root[data-theme="baby-blue"] {
-  --canvas: #eef6ff;
-  --surface-subtle: #dbeafe;
-  --surface-hover: #bfdbfe;
-  --border: #d4e6fb;
-  --border-strong: #b6d4f8;
-  --accent: #1d4ed8;
-  --accent-soft: #dbeafe;
-  --blue: #2563eb;
-  --green: #3b82f6;
-  --accent-ink: #1E40AF;
-  --ring: rgb(37 99 235 / 18%);
-
-  --primary: #1d4ed8;
+  --canvas: #EEF6FF;
+  --surface: color-mix(in srgb, #ffffff 74%, #DBEAFE);
+  --surface-subtle: #DBEAFE;
+  --surface-hover: #BFDBFE;
+  --border: #BFDBFE;
+  --border-strong: #93C5FD;
+  --text: #1d1f1c;
+  --dim: #1E40AF;
+  --dim2: #2563EB;
+  --accent: #1D4ED8;
+  --accent-soft: #DBEAFE;
+  --accent-ink: #172554;
+  --ring: rgb(29 78 216 / 20%);
+  --blue: #2563EB;
+  --green: #1D4ED8;
+  --primary: #1D4ED8;
   --primary-ink: #172554;
-  --primary-soft: #dbeafe;
-  --primary-line: #b6d4f8;}
+  --primary-soft: #DBEAFE;
+  --primary-line: #93C5FD;
+  --tone-100: #DBEAFE;
+  --tone-400: #60A5FA;
+  --tone-500: #3B82F6;
+  --tone-600: #2563EB;
+  --tone-700: #1D4ED8;
+  --tone-900: #172554;
+}
+
 :root[data-theme="rose"] {
-  --canvas: #fef2f6;
-  --surface-subtle: #fde1ec;
-  --surface-hover: #fccadc;
-  --border: #f7d6e2;
-  --border-strong: #f2b9cd;
-  --accent: #c92866;
-  --accent-soft: #fde1ec;
-  --blue: #ec5e94;
-  --green: #c92866;
+  --canvas: #FEF2F6;
+  --surface: color-mix(in srgb, #ffffff 74%, #FDE1EC);
+  --surface-subtle: #FDE1EC;
+  --surface-hover: #FCCADC;
+  --border: #FCCADC;
+  --border-strong: #F9A8C4;
+  --text: #1d1f1c;
+  --dim: #A91F54;
+  --dim2: #DC3D7C;
+  --accent: #C92866;
+  --accent-soft: #FDE1EC;
   --accent-ink: #86193F;
-  --ring: rgb(201 40 102 / 18%);
+  --ring: rgb(201 40 102 / 20%);
+  --blue: #DC3D7C;
+  --green: #C92866;
+  --primary: #C92866;
+  --primary-ink: #86193F;
+  --primary-soft: #FDE1EC;
+  --primary-line: #F9A8C4;
+  --tone-100: #FDE1EC;
+  --tone-400: #F482A9;
+  --tone-500: #EC5E94;
+  --tone-600: #DC3D7C;
+  --tone-700: #C92866;
+  --tone-900: #86193F;
+}
 
-  --primary: #c92866;
-  --primary-ink: #86193f;
-  --primary-soft: #fde1ec;
-  --primary-line: #f2b9cd;}
 :root[data-theme="amber"] {
-  --canvas: #fff9eb;
-  --surface-subtle: #fff1d6;
-  --surface-hover: #ffe7b8;
-  --border: #f4e4c6;
-  --border-strong: #ecd3a6;
-  --accent: #c97415;
-  --accent-soft: #fff1d6;
-  --blue: #e6891d;
-  --green: #c97415;
+  --canvas: #FFF9EB;
+  --surface: color-mix(in srgb, #ffffff 74%, #FFF1D6);
+  --surface-subtle: #FFF1D6;
+  --surface-hover: #FFE7B8;
+  --border: #FFE7B8;
+  --border-strong: #FFD28A;
+  --text: #1d1f1c;
+  --dim: #C98518;
+  --dim2: #F59E2B;
+  --accent: #C97415;
+  --accent-soft: #FFF1D6;
   --accent-ink: #9B5A0E;
-  --ring: rgb(201 116 21 / 18%);
+  --ring: rgb(201 116 21 / 20%);
+  --blue: #F59E2B;
+  --green: #C97415;
+  --primary: #C97415;
+  --primary-ink: #9B5A0E;
+  --primary-soft: #FFF1D6;
+  --primary-line: #FFD28A;
+  --tone-100: #FFF1D6;
+  --tone-400: #FFC464;
+  --tone-500: #FFB340;
+  --tone-600: #F59E2B;
+  --tone-700: #C97415;
+  --tone-900: #9B5A0E;
+}
 
-  --primary: #c97415;
-  --primary-ink: #9b5a0e;
-  --primary-soft: #fff1d6;
-  --primary-line: #ecd3a6;}
 :root[data-theme="lavender"] {
-  --canvas: #f6f4ff;
-  --surface-subtle: #eee8ff;
-  --surface-hover: #e3d9ff;
-  --border: #e2dbf7;
-  --border-strong: #cfc4f0;
-  --accent: #7d57e3;
-  --accent-soft: #eee8ff;
-  --blue: #9675f4;
-  --green: #7d57e3;
+  --canvas: #F6F4FF;
+  --surface: color-mix(in srgb, #ffffff 74%, #EEE8FF);
+  --surface-subtle: #EEE8FF;
+  --surface-hover: #E3D9FF;
+  --border: #E3D9FF;
+  --border-strong: #D8C9FF;
+  --text: #1d1f1c;
+  --dim: #623FCA;
+  --dim2: #9675F4;
+  --accent: #7D57E3;
+  --accent-soft: #EEE8FF;
   --accent-ink: #4C2E9E;
-  --ring: rgb(125 87 227 / 18%);
+  --ring: rgb(125 87 227 / 20%);
+  --blue: #9675F4;
+  --green: #7D57E3;
+  --primary: #7D57E3;
+  --primary-ink: #4C2E9E;
+  --primary-soft: #EEE8FF;
+  --primary-line: #D8C9FF;
+  --tone-100: #EEE8FF;
+  --tone-400: #C6B3FF;
+  --tone-500: #AE95FF;
+  --tone-600: #9675F4;
+  --tone-700: #7D57E3;
+  --tone-900: #4C2E9E;
+}
 
-  --primary: #7d57e3;
-  --primary-ink: #4c2e9e;
-  --primary-soft: #eee8ff;
-  --primary-line: #cfc4f0;}
-
+/* 功能区图标在主题内统一到同一色系，避免灰底上混色违和 */
+:root[data-theme] .area-teal,
+:root[data-theme] .area-blue,
+:root[data-theme] .area-cyan {
+  --area: var(--tone-600);
+  --area-soft: var(--tone-100);
+  --area-ink: var(--tone-900);
+}
+:root[data-theme] .area-amber {
+  --area: var(--tone-500);
+  --area-soft: var(--tone-100);
+  --area-ink: var(--tone-900);
+}
+:root[data-theme] .area-purple {
+  --area: var(--tone-700);
+  --area-soft: var(--tone-100);
+  --area-ink: var(--tone-900);
+}
 * {
   box-sizing: border-box;
 }
@@ -1443,8 +1515,7 @@ table.table {
 body {
   font-size: 14px;
   line-height: 1.6;
-  background:
-    radial-gradient(1200px 600px at 100% -10%, #fbfaf6 0%, transparent 60%), var(--canvas);
+  background: var(--canvas);
 }
 
 h1,
@@ -2546,4 +2617,4 @@ body .member-foot {
 }
 
 /* Theme picker inside page headers opens downward (sidebar one opens up). */
-.page-head-actions .theme-pop { top: calc(100% + 8px); bottom: auto; }
+
