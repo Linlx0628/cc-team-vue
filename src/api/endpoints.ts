@@ -1231,3 +1231,22 @@ export interface CacheInsightsReport {
 export function getCacheInsights(days: number): Promise<CacheInsightsReport> {
   return apiGet<CacheInsightsReport>(`/api/cache-insights${qs({ days })}`)
 }
+
+export interface ReportConfig {
+  enabled: boolean
+  weeklyDay: number
+  weeklyHour: number
+  monthlyDay: number
+}
+
+export function getReportSettings(): Promise<{ reports: ReportConfig }> {
+  return apiGet<{ reports: ReportConfig }>('/api/report-settings')
+}
+
+export function saveReportSettings(config: ReportConfig): Promise<{ ok: boolean; reports: ReportConfig }> {
+  return apiPost<{ ok: boolean; reports: ReportConfig }>('/api/report-settings', config)
+}
+
+export function runReport(kind: 'weekly' | 'monthly'): Promise<{ ok: boolean; sent: boolean; kind: string }> {
+  return apiPost<{ ok: boolean; sent: boolean; kind: string }>(`/api/reports/run?kind=${kind}`)
+}
