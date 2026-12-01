@@ -1909,3 +1909,542 @@ h3 {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   设计系统 v3 · 语义色 / 功能区配色 / 布局修复
+   1) 语义色 token 与功能区弱强调（方案=青绿、成员=蓝、通知=琥珀、系统=紫、数据=青）
+   2) 按钮/徽章语义收敛（主操作深绿实心；危险仅 hover 变红）
+   3) 修复 .seg 分段控件类名（组件用 .seg-item / .is-active，基础样式只覆盖 button.on）
+   4) 看板筛选条 12 列比例 grid、宽屏内容 1760 拉伸、图表 grid 自适应
+   5) 页面容器去掉固定 1440/1520 宽
+   6) AppShell 侧栏分组标题与图标的区域着色、选中左色条
+   ───────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  /* 语义色：主操作 / 信息 / 成功 / 警告 / 危险 */
+  --primary: #245c45;
+  --primary-ink: #173d2d;
+  --primary-soft: #e8f1ec;
+  --primary-line: #bcd5c8;
+  --info: #3b6ea8;
+  --info-soft: #eaf0f8;
+  --info-line: #c5d4e8;
+  --success: #2f7d4f;
+  --success-soft: #e9f3ec;
+  --success-line: #bfdbc9;
+  --warning: #a1680a;
+  --warning-soft: #faf1e0;
+  --warning-line: #ecd9b4;
+  --danger: #b42318;
+  --danger-soft: #fbeae7;
+  --danger-line: #ecc5bf;
+  --system: #6b5aa6;
+  --system-soft: #f0edf8;
+  --system-line: #d5cdea;
+  --data: #2f7d8c;
+  --data-soft: #e7f3f5;
+  --data-line: #bfdde2;
+  /* 主色沿用 accent 变量，方便旧组件平滑过渡 */
+  --accent: var(--primary);
+  --accent-soft: var(--primary-soft);
+  --accent-ink: var(--primary-ink);
+  --ring: rgb(36 92 69 / 18%);
+}
+
+/* ── 功能区弱强调（只表达归属：图标底色 / 组标题 / 选中浅底 / 3px 左条） ── */
+
+.area-teal {
+  --area: var(--primary);
+  --area-soft: var(--primary-soft);
+  --area-ink: var(--primary-ink);
+  --area-line: var(--primary-line);
+}
+.area-blue {
+  --area: var(--info);
+  --area-soft: var(--info-soft);
+  --area-ink: #274a72;
+  --area-line: var(--info-line);
+}
+.area-amber {
+  --area: var(--warning);
+  --area-soft: var(--warning-soft);
+  --area-ink: #6f4708;
+  --area-line: var(--warning-line);
+}
+.area-purple {
+  --area: var(--system);
+  --area-soft: var(--system-soft);
+  --area-ink: #473a75;
+  --area-line: var(--system-line);
+}
+.area-cyan {
+  --area: var(--data);
+  --area-soft: var(--data-soft);
+  --area-ink: #1f5b66;
+  --area-line: var(--data-line);
+}
+
+/* ── 侧栏：分组标题 + 图标底色 + 选中左色条 ────────────────────────────── */
+
+.nav-section {
+  --area: var(--primary);
+  --area-soft: var(--primary-soft);
+  --area-ink: var(--primary-ink);
+}
+.nav-section .nav-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--area-ink);
+}
+.nav-section .nav-title::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--area);
+  box-shadow: 0 0 0 3px var(--area-soft);
+}
+.nav-link {
+  position: relative;
+}
+.nav-link .nav-ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--area-soft);
+  color: var(--area);
+}
+.nav-link .nav-icon {
+  width: 14px;
+  height: 14px;
+}
+.nav-link:hover .nav-ico {
+  background: var(--area);
+  color: #fff;
+}
+.nav-link.active {
+  background: var(--area-soft);
+  color: var(--area-ink);
+  font-weight: 600;
+}
+.nav-link.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--area);
+}
+.nav-link.active .nav-ico {
+  background: var(--area);
+  color: #fff;
+}
+
+/* ── 按钮语义：主操作深绿实心 / 次操作白底描边 / 幽灵透明 / 危险仅 hover 红 ── */
+
+.btn-primary,
+.btn-accent {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 1px 2px rgb(23 61 45 / 14%);
+}
+.btn-primary:hover,
+.btn-accent:hover {
+  border-color: var(--primary-ink);
+  background: var(--primary-ink);
+}
+.btn-primary:focus-visible,
+.btn-accent:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+.btn-danger {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--dim);
+}
+.btn-danger:hover,
+.btn-danger:focus-visible {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ── 徽章语义色（ok=成功 / info=信息 / warn=警告 / bad=危险 / plain=中性） ── */
+
+.badge-ok {
+  border-color: var(--success-line);
+  background: var(--success-soft);
+  color: var(--success);
+}
+.badge-info {
+  border-color: var(--info-line);
+  background: var(--info-soft);
+  color: var(--info);
+}
+.badge-warn {
+  border-color: var(--warning-line);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.badge-bad {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.badge-plain {
+  border-color: var(--border);
+  background: var(--surface-subtle);
+  color: var(--dim);
+}
+.metric-card.tone-warn .metric-value {
+  color: var(--warning);
+}
+.metric-card.tone-bad .metric-value {
+  color: var(--danger);
+}
+.metric-card.tone-ok .metric-value {
+  color: var(--success);
+}
+/* 看板 6 卡并排时按视口收缩数值字号，避免 "121.7M Token" 折行 */
+.page.dashboard-page .metric-value {
+  font-size: clamp(17px, 1.35vw, 24px);
+  letter-spacing: -0.025em;
+}
+.page.dashboard-page .metric-card {
+  min-width: 0;
+}
+
+/* ── 分段控件：修复 .seg-item / .is-active 类名不生效 ──────────────────── */
+
+.seg .seg-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: transparent;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    color var(--transition);
+}
+.seg .seg-item:last-child {
+  border-right: 0;
+}
+.seg .seg-item:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+.seg .seg-item.is-active {
+  background: var(--primary);
+  color: #fff;
+}
+.seg.seg-block {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.seg.seg-block .seg-item {
+  border-right: 1px solid var(--border);
+}
+.seg.seg-block .seg-item:last-child {
+  border-right: 0;
+}
+
+/* ── 页面与看板布局：去掉固定 1440/1520 宽，看板宽屏拉伸 ───────────────── */
+
+.page {
+  max-width: none;
+}
+.page.dashboard-page {
+  width: 100%;
+  max-width: 1760px;
+  margin: 0 auto;
+  padding-top: 20px;
+}
+@media (min-width: 1880px) {
+  .page.dashboard-page {
+    max-width: 1800px;
+  }
+}
+
+/* 图表 grid：允许随可用宽度拉伸，窄屏回落单列 */
+.grid-chart {
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+}
+.page.dashboard-page .grid-2,
+.page.dashboard-page .grid-3 {
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+}
+@media (max-width: 900px) {
+  .grid-chart {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── 看板筛选条：12 列比例 grid（协议2 | 周期1.5 | 指标1.5 | 方案2 | 用户1.5 | 开始1.5 | 结束1.5 | 操作 auto） ── */
+
+.filter-card {
+  padding: 14px 16px 10px;
+}
+.filter-grid {
+  display: grid;
+  /* 12 列比例：协议2 | 周期1.3 | 指标1.4 | 方案1.7 | 用户1.3 | 开始1.7 | 结束1.7 | 操作 auto */
+  grid-template-columns: 2fr 1.3fr 1.4fr 1.7fr 1.3fr 1.7fr 1.7fr minmax(150px, auto);
+  align-items: end;
+  gap: 12px 14px;
+}
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.filter-field > span {
+  padding-left: 2px;
+  color: var(--dim2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.filter-field .select,
+.filter-field .input {
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+}
+.filter-field .seg {
+  display: flex;
+  height: 34px;
+  align-items: stretch;
+}
+.filter-field .seg .seg-item {
+  flex: 1 1 auto;
+  padding: 0 7px;
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+}
+/* 协议三键较长，单独收紧内边距，保证 1280 单行时仍完整 */
+.filter-field--protocol .seg .seg-item {
+  padding: 0 5px;
+  font-size: 11px;
+}
+@media (max-width: 1360px) {
+  .filter-field--protocol .seg .seg-item {
+    padding: 0 4px;
+    font-size: 10.5px;
+  }
+}
+.filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 34px;
+}
+.filter-actions .btn {
+  height: 34px;
+}
+.filter-hint {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  color: var(--dim2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+@media (max-width: 1279px) {
+  /* 6 列两行：协议(2)+周期+指标+方案(2) / 用户+开始+结束+操作(3) */
+  .filter-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .filter-field--protocol,
+  .filter-field--profile {
+    grid-column: span 2;
+  }
+  .filter-actions {
+    grid-column: span 3;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 899px) {
+  .filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .filter-field--protocol,
+  .filter-field--profile {
+    grid-column: auto;
+  }
+  .filter-actions {
+    grid-column: auto;
+    justify-content: flex-start;
+  }
+}
+
+/* ── 设置左栏：分组标题与导航条目区域着色，选区左色条 ────────────────── */
+
+.nav-group {
+  --area: var(--primary);
+  --area-soft: var(--primary-soft);
+  --area-ink: var(--primary-ink);
+}
+.nav-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--area-ink);
+}
+.nav-group-title::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--area);
+}
+.settings-nav-item {
+  position: relative;
+}
+.settings-nav-item .nav-ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--area-soft);
+  color: var(--area);
+}
+.settings-nav-item .nav-icon {
+  width: 14px;
+  height: 14px;
+}
+.settings-nav-label {
+  flex: none;
+  white-space: nowrap;
+}
+.settings-nav-item small {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+.settings-nav-item:hover .nav-ico {
+  background: var(--area);
+  color: #fff;
+}
+.settings-nav-item.is-active .nav-ico {
+  background: var(--area);
+  color: #fff;
+}
+.settings-nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--area);
+}
+
+/* ── 其他页容器去固定宽（scoped 样式特异性更高，这里用 !important 覆盖） ── */
+
+body .member-content,
+body .member-head-inner,
+body .member-foot {
+  max-width: none !important;
+}
+
+/* 兼容旧模板的简写按钮类名（ghost / accent / sm / xs / block） */
+.btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--dim);
+}
+.btn.ghost:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+.btn.accent {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.btn.accent:hover {
+  border-color: var(--primary-ink);
+  background: var(--primary-ink);
+}
+.btn.sm {
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+.btn.xs {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+.btn.block {
+  width: 100%;
+}
+
+/* v3 响应式收尾：v2 后置 .shell 声明会覆盖基础 <900 规则，这里恢复窄屏顶部导航 */
+@media (max-width: 900px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+  }
+  .brand {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .nav-section {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .nav-section .nav-title,
+  .sidebar-foot {
+    display: none;
+  }
+  .nav-link {
+    padding: 6px 8px;
+  }
+  .main {
+    padding: 0 16px 40px;
+  }
+  .topbar {
+    margin: 0 -16px 16px;
+    padding: 10px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg .seg-item,
+  .btn,
+  .nav-link {
+    transition: none;
+  }
+}

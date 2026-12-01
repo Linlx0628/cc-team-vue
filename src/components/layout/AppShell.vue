@@ -36,22 +36,24 @@ async function handleSignOut(): Promise<void> {
         </span>
       </RouterLink>
 
-      <nav class="nav-section" aria-label="运营">
+      <nav class="nav-section area-teal" aria-label="运营">
         <div class="nav-title">运营</div>
         <RouterLink
           to="/dashboard/overview"
           class="nav-link"
           :class="{ active: route.name === 'dashboard' }"
         >
-          <svg
-            class="nav-icon"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-          >
-            <path d="M3 3h6v7H3zM11 3h6v4h-6zM11 9h6v8h-6zM3 12h6v5H3z" stroke-linejoin="round" />
-          </svg>
+          <span class="nav-ico">
+            <svg
+              class="nav-icon"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+            >
+              <path d="M3 3h6v7H3zM11 3h6v4h-6zM11 9h6v8h-6zM3 12h6v5H3z" stroke-linejoin="round" />
+            </svg>
+          </span>
           <span>数据看板</span>
         </RouterLink>
         <RouterLink
@@ -59,70 +61,78 @@ async function handleSignOut(): Promise<void> {
           class="nav-link"
           :class="{ active: route.name === 'settings' }"
         >
-          <svg
-            class="nav-icon"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-          >
-            <path d="M4 6h12M4 10h12M4 14h12" stroke-linecap="round" />
-            <circle cx="7" cy="6" r="1.6" fill="var(--surface)" />
-            <circle cx="13" cy="10" r="1.6" fill="var(--surface)" />
-            <circle cx="8" cy="14" r="1.6" fill="var(--surface)" />
-          </svg>
+          <span class="nav-ico">
+            <svg
+              class="nav-icon"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+            >
+              <path d="M4 6h12M4 10h12M4 14h12" stroke-linecap="round" />
+              <circle cx="7" cy="6" r="1.6" fill="var(--surface)" />
+              <circle cx="13" cy="10" r="1.6" fill="var(--surface)" />
+              <circle cx="8" cy="14" r="1.6" fill="var(--surface)" />
+            </svg>
+          </span>
           <span>设置</span>
         </RouterLink>
       </nav>
 
-      <nav class="nav-section" aria-label="成员">
+      <nav class="nav-section area-blue" aria-label="成员">
         <div class="nav-title">成员</div>
         <RouterLink
           to="/my-usage/overview"
           class="nav-link"
           :class="{ active: route.name === 'my-usage' }"
         >
-          <svg
-            class="nav-icon"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-          >
-            <circle cx="10" cy="7" r="3" />
-            <path d="M4 16.5c.7-3 3.1-4.5 6-4.5s5.3 1.5 6 4.5" stroke-linecap="round" />
-          </svg>
+          <span class="nav-ico">
+            <svg
+              class="nav-icon"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+            >
+              <circle cx="10" cy="7" r="3" />
+              <path d="M4 16.5c.7-3 3.1-4.5 6-4.5s5.3 1.5 6 4.5" stroke-linecap="round" />
+            </svg>
+          </span>
           <span>我的用量</span>
         </RouterLink>
         <RouterLink to="/setup" class="nav-link" :class="{ active: route.name === 'setup' }">
-          <svg
-            class="nav-icon"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-          >
-            <path
-              d="M7 7L3.5 10 7 13M13 7l3.5 3-3.5 3M11.5 4l-3 12"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+          <span class="nav-ico">
+            <svg
+              class="nav-icon"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+            >
+              <path
+                d="M7 7L3.5 10 7 13M13 7l3.5 3-3.5 3M11.5 4l-3 12"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
           <span>接入指南</span>
         </RouterLink>
         <a class="nav-link" href="/wiki/" target="_blank" rel="noopener">
-          <svg
-            class="nav-icon"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-          >
-            <path
-              d="M4 4.5c3 0 4.5 1 6 2.5 1.5-1.5 3-2.5 6-2.5v10c-3 0-4.5 1-6 2.5-1.5-1.5-3-2.5-6-2.5z"
-              stroke-linejoin="round"
-            />
-          </svg>
+          <span class="nav-ico">
+            <svg
+              class="nav-icon"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+            >
+              <path
+                d="M4 4.5c3 0 4.5 1 6 2.5 1.5-1.5 3-2.5 6-2.5v10c-3 0-4.5 1-6 2.5-1.5-1.5-3-2.5-6-2.5z"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
           <span>使用手册</span>
         </a>
       </nav>

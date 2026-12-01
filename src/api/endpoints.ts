@@ -953,6 +953,14 @@ export function setMyPreferredProfile(
   return apiPost('/api/my-preferred-profile', { protocol, suffix })
 }
 
+/**
+ * 手动设置方案的限流到期时间（管理员）。
+ * until 为北京时间 "YYYY-MM-DD HH:mm"；置空/省略表示清除手动到期时间。
+ */
+export function overrideRateLimit(suffix: string, until: string): Promise<OkResult> {
+  return apiPost('/api/rate-limit/override', { suffix, until })
+}
+
 export function getSetupScript(
   kind: 'claude' | 'codex',
   win: boolean,

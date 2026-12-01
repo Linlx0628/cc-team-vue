@@ -901,6 +901,11 @@ export class MockBackend {
       this.audit('admin', '清理缓存', pathname, '清理运行时缓存')
       return ok({ ok: true, cleared: 12 })
     }
+    if (pathname === '/api/rate-limit/override' && m === 'POST') {
+      const payload = (body ?? {}) as { suffix?: string; until?: string }
+      this.audit('admin', '限流', payload.suffix ?? '', `设置限额到期：${payload.until || '清除'}`)
+      return ok({ ok: true, suffix: payload.suffix ?? '', until: payload.until ?? '' })
+    }
     if (pathname === '/api/data-import/preview' && m === 'POST') {
       const counts = { daily: 744, dailyModels: 1_820, sessions: 96, errors: 14 }
       state.importPreview = { sourceHash: `hash-${Date.now()}`, counts }
@@ -1493,11 +1498,27 @@ export class MockBackend {
         (profile) =>
           profile.protocol === protocolKey &&
           (state.config.profiles[profile.name]?.users ?? {})[member.key],
-      ).map((profile) => ({
+      ).map((profile, index) => ({
         suffix: profile.suffix,
         name: profile.display,
+        protocol: protocolKey,
         active: true,
         tags: state.config.profiles[profile.name]?.pointTags,
+        isDefault: index === 0,
+        billingType: state.config.profiles[profile.name]?.billingType ?? 'coding_plan',
+        pointsEligible: state.config.profiles[profile.name]?.pointsEligible !== false,
+        peak: 1,
+        offPeak: 0.5,
+        pointPeak: 1.5,
+        pointOffPeak: 0.8,
+        cacheReadQuotaRate: 0.1,
+        limit: 2_000_000,
+        userLimit: index === 0 ? 1_000_000 : 0,
+        quotaPool: 'GLM',
+        quotaPoolLabel: 'GLM 额度池',
+        directConnect: index === 0,
+        inGroup: true,
+        inPeak: index === 0,
       }))
     const preferredProfiles = {
       selfSelect: state.config.pointSettings.allowSelfSelect,

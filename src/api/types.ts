@@ -1056,6 +1056,8 @@ export interface ProfileConfig {
   responsesPath?: string
   /** "auto"（默认）| "always" | "off"，旧版三态兼容策略 */
   toolPatternCompat?: string
+  /** 允许点数成员直连（/后缀/ 绕过方案组调度） */
+  allowDirectConnect?: boolean
   contextWindow?: number
 }
 
@@ -1343,6 +1345,8 @@ export interface SettingsProfileDetail extends SettingsProfileSummary {
   pointModelRates?: Record<string, { peak?: number | null; offPeak?: number | null }>
   pointsBillingFactor?: number
   cacheReadQuotaRate?: number
+  /** 允许点数成员直连（/后缀/ 绕过方案组调度） */
+  allowDirectConnect?: boolean
   configured?: boolean
   inDefaultGroup?: boolean
   groupOrder?: number
@@ -1752,6 +1756,10 @@ export interface MyPreferredPlan extends PreferredProfileInfo {
   tags?: string[]
   /** 直连地址，形如 https://host/suffix */
   directUrl?: string
+  /** 该方案是否显式开放了 /后缀/ 直连（额度池模式） */
+  directConnect?: boolean
+  /** 方案是否在方案组内（点数模式下组内方案默认未开放直连） */
+  inGroup?: boolean
 }
 
 /** 点数统计里的一行（按模型 / 按方案）。 */

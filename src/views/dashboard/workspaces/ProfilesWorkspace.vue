@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { ChartOptions } from 'chart.js'
 import { computed, ref, watch } from 'vue'
 
-import { getExportPeriods, getPlanModelAnalysis, startExport } from '@/api/endpoints'
+import {
+  clearRateLimit,
+  getExportPeriods,
+  getPlanModelAnalysis,
+  overrideRateLimit,
+  startExport,
+} from '@/api/endpoints'
 import type { ProfileSummary, StatsPayload } from '@/api/types'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
 import AppDialog from '@/components/ui/AppDialog.vue'
@@ -23,6 +29,7 @@ import {
 const props = defineProps<{ stats?: StatsPayload; filters: DashboardFilters }>()
 
 const ui = useUiStore()
+const queryClient = useQueryClient()
 
 /** 运行态字段由 `/api/stats` 的 profileSummaries 下发（旧后端可能缺省）。 */
 interface ProfileRow extends ProfileAggregate {
@@ -237,6 +244,86 @@ function statusOf(row: ProfileRow): StatusView | null {
 
 function showToast(message: string, kind: 'ok' | 'error' = 'ok'): void {
   ui.toast(message, kind)
+}
+
+// ───────────────────────────── 限额到期时间（手动覆盖 /api/rate-limit/override） ─────────────────────────────
+
+const limitOpen = ref(false)
+const limitTarget = ref<ProfileRow | null>(null)
+const limitUntil = ref('')
+const limitBusy = ref(false)
+const limitError = ref('')
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+/** 默认到期时间：北京时间 now + 15 分钟（datetime-local 需要「北京墙上时间」）。 */
+function defaultLimitUntil(): string {
+  const shifted = new Date(Date.now() + 15 * 60_000 + 8 * 3_600_000)
+  const date = `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(
+    shifted.getUTCDate(),
+  )}`
+  const time = `${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`
+  return `${date}T${time}`
+}
+
+function openLimitDialog(row: ProfileRow): void {
+  limitTarget.value = row
+  limitUntil.value = defaultLimitUntil()
+  limitError.value = ''
+  limitOpen.value = true
+}
+
+/** datetime-local 的值 → 后端契约的北京时间 "YYYY-MM-DD HH:mm"；空串表示清除。 */
+function limitUntilPayload(): string {
+  const text = limitUntil.value.trim().replace('T', ' ')
+  return text.length >= 16 ? text.slice(0, 16) : text
+}
+
+async function refreshDashboard(): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] })
+}
+
+async function submitLimitOverride(): Promise<void> {
+  const target = limitTarget.value
+  if (!target) return
+  limitBusy.value = true
+  limitError.value = ''
+  try {
+    await overrideRateLimit(target.suffix, limitUntilPayload())
+    showToast(
+      limitUntilPayload()
+        ? `已设置「${target.name}」限额到期时间：${limitUntilPayload().replace('T', ' ')}`
+        : `已清除「${target.name}」的手动到期时间`,
+    )
+    limitOpen.value = false
+    await refreshDashboard()
+  } catch (error) {
+    limitError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    limitBusy.value = false
+  }
+}
+
+async function clearLimitOverride(): Promise<void> {
+  const target = limitTarget.value
+  if (!target) return
+  if (!window.confirm('确认清空全部方案的限额状态（含临时加量）？此操作只影响当前限流状态。')) {
+    return
+  }
+  limitBusy.value = true
+  limitError.value = ''
+  try {
+    await clearRateLimit()
+    showToast('已清空全部方案的限额状态')
+    limitOpen.value = false
+    await refreshDashboard()
+  } catch (error) {
+    limitError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    limitBusy.value = false
+  }
 }
 
 // ───────────────────────────── 导出（复用 /api/plan-export） ─────────────────────────────
@@ -528,12 +615,14 @@ function effRateText(row: { effRate?: number }): string {
                     <button type="button" class="btn btn-xs" @click="openAnalysis(row)">
                       分析
                     </button>
-                    <span
-                      class="ops-disabled"
-                      title="后端待实现：缺少 /api/rate-limit/override（旧版 setExpiry）"
+                    <button
+                      type="button"
+                      class="btn btn-xs"
+                      :title="`手动设置「${row.name}」的限额到期时间`"
+                      @click="openLimitDialog(row)"
                     >
-                      <button type="button" class="btn btn-xs" disabled>设到期</button>
-                    </span>
+                      设到期
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -744,6 +833,44 @@ function effRateText(row: { effRate?: number }): string {
       </div>
       <template #footer>
         <button type="button" class="btn" @click="analysisTarget = null">关闭</button>
+      </template>
+    </AppDialog>
+
+    <AppDialog :open="limitOpen" title="设置限额到期时间" width="520px" @close="limitOpen = false">
+      <div class="stack">
+        <p class="small muted">
+          方案：<strong>{{ limitTarget?.name }}</strong
+          >（{{ limitTarget?.suffix }}）
+        </p>
+        <p v-if="limitTarget?.rateLimit" class="small muted">
+          当前状态：限额中 · {{ formatResume(limitTarget.rateLimit.resumeAt) }}恢复
+          <span v-if="limitTarget.rateLimit.source === 'manual'" class="badge badge-plain">
+            手动
+          </span>
+        </p>
+        <label class="field">
+          <span>到期时间（北京时间）</span>
+          <input v-model="limitUntil" type="datetime-local" class="input" />
+        </label>
+        <p class="small muted">
+          到期后该方案的限流状态自动恢复；留空保存表示清除手动到期时间。默认 now + 15 分钟。
+        </p>
+        <p v-if="limitError" class="notice notice-bad">{{ limitError }}</p>
+      </div>
+      <template #footer>
+        <button type="button" class="btn btn-ghost" :disabled="limitBusy" @click="clearLimitOverride">
+          清空限额
+        </button>
+        <span class="grow" />
+        <button type="button" class="btn" @click="limitOpen = false">取消</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="limitBusy"
+          @click="submitLimitOverride"
+        >
+          {{ limitBusy ? '保存中…' : '保存' }}
+        </button>
       </template>
     </AppDialog>
   </div>

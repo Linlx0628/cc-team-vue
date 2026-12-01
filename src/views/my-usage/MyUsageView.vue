@@ -142,6 +142,7 @@
 
           <div class="member-actions">
             <button
+              v-if="!pointsMode"
               class="btn btn-sm"
               type="button"
               :disabled="!canCheckIn || checkBusy"
@@ -151,6 +152,7 @@
               {{ checkBusy ? '签到中…' : checkinLabel }}
             </button>
             <button
+              v-if="!pointsMode"
               class="btn btn-sm"
               type="button"
               :disabled="!quotaRequest"
@@ -199,6 +201,17 @@
         <ReviewSection v-else-if="section === 'review'" />
         <NotifySection v-else-if="section === 'notify'" />
         <AgentSection v-else-if="section === 'agent'" :vk="vk" :username="username" />
+
+        <PreferredSection
+          v-if="
+            pointsMode &&
+            (section === 'overview' || section === 'points') &&
+            usage?.preferredProfiles
+          "
+          :preferred="usage?.preferredProfiles"
+          :points-mode="pointsMode"
+          @saved="refetchUsage"
+        />
       </div>
     </template>
 
@@ -272,6 +285,7 @@ import QuotaRequestDialog from './QuotaRequestDialog.vue'
 import AppDialog from '@/components/ui/AppDialog.vue'
 import OverviewSection from './sections/OverviewSection.vue'
 import PointsSection from './sections/PointsSection.vue'
+import PreferredSection from './sections/PreferredSection.vue'
 import RatesSection from './sections/RatesSection.vue'
 import AnalysisSection from './sections/AnalysisSection.vue'
 import RequestsSection from './sections/RequestsSection.vue'
@@ -375,7 +389,9 @@ const quotaRequestQuery = useQuery({
 const preferredQuery = useQuery({
   queryKey: ['my-preferred-profile'],
   queryFn: () => getPreferredProfile(),
-  enabled: computed(() => Boolean(vk.value) && section.value === 'points'),
+  enabled: computed(
+    () => Boolean(vk.value) && ['overview', 'points'].includes(section.value),
+  ),
   staleTime: 60_000,
 })
 

@@ -211,6 +211,7 @@ function adaptProfileDetail(name: string, raw: Raw): SettingsProfileDetail {
     >,
     pointsBillingFactor: n(raw.pointsBillingFactor, 1),
     cacheReadQuotaRate: n(raw.cacheReadQuotaRate, 0),
+    allowDirectConnect: Boolean(raw.allowDirectConnect),
     configured: true,
     users: members,
   }
@@ -1194,6 +1195,8 @@ function adaptPlan(value: unknown): MyPreferredPlan | null {
   if (raw.inPeak !== undefined) plan.inPeak = Boolean(raw.inPeak)
   if (raw.isDefault !== undefined) plan.isDefault = Boolean(raw.isDefault)
   if (raw.pointsEligible !== undefined) plan.pointsEligible = Boolean(raw.pointsEligible)
+  if (raw.directConnect !== undefined) plan.directConnect = Boolean(raw.directConnect)
+  if (raw.inGroup !== undefined) plan.inGroup = Boolean(raw.inGroup)
   return plan
 }
 
@@ -1384,7 +1387,6 @@ export function adaptMyUsage(
     ? rec(rec(extras.points).pointsSection)
     : rec(extras.points)
   const quotaRequestRaw = rec(extras.quotaRequest)
-  const preferredRaw = rec(extras.preferred)
 
   const quota = adaptQuota(rec(raw.quota))
   const pools = list(rec(raw.quota).pools)
@@ -1429,27 +1431,60 @@ export function adaptMyUsage(
   const fallbackPlans: MyPreferredPlan[] = availableProfiles.map((item) => ({
     name: item.name,
     suffix: item.suffix,
+    ...(item.protocol === 'anthropic' || item.protocol === 'responses'
+      ? { protocol: item.protocol }
+      : {}),
   }))
-  // 后端 plans 明细优先（含名称/协议/倍率/直连地址）；缺失时退回已授权方案列表。
+  // 后端 plans 明细优先（含名称/协议/倍率/直连地址）；可能按协议分组，也可能是平铺数组。
+  // 两者都兼容，最后退回已授权方案列表。
+  const preferSource =
+    extras.preferred ?? rec((rawValue as Record<string, unknown>).preferredProfiles)
+  const preferRaw = rec(preferSource)
+  const flatPlans = Array.isArray(preferRaw.plans)
+    ? (preferRaw.plans as unknown[])
+        .map(adaptPlan)
+        .filter((plan): plan is MyPreferredPlan => Boolean(plan))
+    : []
   const plansFor = (protocol: 'anthropic' | 'responses'): MyPreferredPlan[] => {
-    const parsed = list(rec(preferredRaw.plans)[protocol])
+    const keyed = list(rec(preferRaw.plans)[protocol])
       .map(adaptPlan)
       .filter((plan): plan is MyPreferredPlan => Boolean(plan))
-    return parsed.length > 0 ? parsed : fallbackPlans
+    if (keyed.length > 0) {
+      return keyed.map((plan) => ({ ...plan, protocol: plan.protocol ?? protocol }))
+    }
+    if (flatPlans.length > 0) {
+      return flatPlans
+        .filter((plan) => plan.protocol === undefined || plan.protocol === protocol)
+        .map((plan) => ({ ...plan, protocol: plan.protocol ?? protocol }))
+    }
+    return fallbackPlans.filter(
+      (plan) => plan.protocol === undefined || plan.protocol === protocol,
+    )
   }
   const preferredInfo = (protocol: 'anthropic' | 'responses') => {
-    const preferred = rec(preferredRaw.preferred)
+    const preferred = rec(preferRaw.preferred)
     const suffix = s(preferred[protocol])
     const plan = plansFor(protocol).find((item) => item.suffix === suffix)
     return { suffix, name: plan?.name ?? suffix, active: Boolean(suffix) }
   }
+  const autoFor = (protocol: 'anthropic' | 'responses') => {
+    const autoRaw = rec(rec(preferRaw.auto)[protocol])
+    return {
+      available: Boolean(autoRaw.available),
+      groupName: s(autoRaw.groupName) || undefined,
+      headName: s(autoRaw.headName) || undefined,
+      inPeak: autoRaw.inPeak === undefined ? undefined : Boolean(autoRaw.inPeak),
+    }
+  }
+  const selfSelectRaw = preferRaw.allowSelfSelect ?? preferRaw.selfSelect
 
-  const preferred: MyPreferredProfiles | undefined = extras.preferred
+  const preferred: MyPreferredProfiles | undefined = preferSource
     ? {
-        selfSelect: Boolean(preferredRaw.allowSelfSelect),
+        selfSelect: Boolean(selfSelectRaw),
         anthropic: preferredInfo('anthropic'),
         responses: preferredInfo('responses'),
         plans: { anthropic: plansFor('anthropic'), responses: plansFor('responses') },
+        auto: { anthropic: autoFor('anthropic'), responses: autoFor('responses') },
       }
     : undefined
 

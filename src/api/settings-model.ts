@@ -72,6 +72,7 @@ export function blankProfile(name = ''): SettingsProfileDetail {
     pointModelRates: {},
     pointsBillingFactor: 1,
     cacheReadQuotaRate: 0,
+    allowDirectConnect: false,
     pointTags: [],
     quotaPool: '',
     responsesPath: '/v1/responses',
@@ -245,6 +246,7 @@ export function profileSavePayload(profile: SettingsProfileDetail): Record<strin
     pointModelRates: profile.pointModelRates ?? {},
     pointsBillingFactor: Number(profile.pointsBillingFactor ?? 1) || 1,
     cacheReadQuotaRate: Number(profile.cacheReadQuotaRate ?? 0) || 0,
+    allowDirectConnect: profile.allowDirectConnect === true,
     toolPatternCompat: profile.toolPatternCompat || 'auto',
   }
 }
@@ -271,6 +273,7 @@ export function toSettingsView(config: AppConfig, activeName?: string): Settings
       protocol: raw.protocol ?? 'anthropic',
       billingType: raw.billingType ?? 'on_demand',
       pointsEligible: raw.pointsEligible !== false,
+      allowDirectConnect: raw.allowDirectConnect === true,
       pointTags: raw.pointTags ?? [],
       upstream: raw.upstream ?? '',
       responsesPath: raw.responsesPath ?? '/v1/responses',

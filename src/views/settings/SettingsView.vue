@@ -10,11 +10,12 @@
         <button
           v-for="item in protocolTabs"
           :key="item.value"
-          class="seg-item"
+          class="seg-item proto-tab"
           :class="{ 'is-active': protocol === item.value }"
           @click="selectProtocol(item.value)"
         >
-          {{ item.label }}
+          <span class="proto-name">{{ item.name }}</span>
+          <span class="proto-path">{{ item.path }}</span>
         </button>
       </div>
 
@@ -32,9 +33,7 @@
             <option value="__new">＋ 新建方案…</option>
           </select>
         </label>
-        <button class="btn ghost sm block" type="button" @click="importOpen = true">
-          ⇩ 导入方案
-        </button>
+        <button class="btn btn-block" type="button" @click="importOpen = true">导入方案</button>
       </div>
 
       <details class="settings-group" :open="scheduleActive">
@@ -127,7 +126,12 @@
       </details>
 
       <nav class="settings-nav">
-        <div v-for="group in NAV_GROUPS" :key="group.title" class="nav-group">
+        <div
+          v-for="group in NAV_GROUPS"
+          :key="group.title"
+          class="nav-group"
+          :class="groupArea(group.title)"
+        >
           <div class="nav-group-title">{{ group.title }}</div>
           <RouterLink
             v-for="item in group.items"
@@ -136,7 +140,22 @@
             class="settings-nav-item"
             :class="{ 'is-active': view === item.key }"
           >
-            <span>{{ item.label }}</span>
+            <span class="nav-ico" aria-hidden="true">
+              <svg
+                class="nav-icon"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+              >
+                <path
+                  :d="NAV_ICONS[item.key] ?? NAV_ICONS.profiles"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="settings-nav-label">{{ item.label }}</span>
             <small class="muted">{{ item.hint }}</small>
           </RouterLink>
         </div>
@@ -268,10 +287,37 @@ const router = useRouter()
 const queryClient = useQueryClient()
 const ui = useUiStore()
 
-const protocolTabs: { value: Protocol; label: string }[] = [
-  { value: 'anthropic', label: 'Anthropic · /v1' },
-  { value: 'responses', label: 'OpenAI · /v1/responses' },
+const protocolTabs: { value: Protocol; name: string; path: string }[] = [
+  { value: 'anthropic', name: 'Anthropic', path: '/v1' },
+  { value: 'responses', name: 'OpenAI', path: '/v1/responses' },
 ]
+
+/** 设置导航图标（20x20 线性图标路径，按视觉语义分组内保持一致）。 */
+const NAV_ICONS: Record<string, string> = {
+  profiles: 'M4 6h12M4 10h8M4 14h10M15 9.5l2 2 2.5-3',
+  'quota-pools': 'M3.5 7.5h13v8h-13zM3.5 7.5l2-3h9l2 3M8 11h4',
+  'point-budgets': 'M10 2.8l6.2 3.6v7.2L10 17.2 3.8 13.6V6.4zM10 7.2v4.4M8 9.6h4',
+  schedule: 'M4 5h12v11H4zM4 8.5h12M7 3v3M13 3v3M7.5 12h2M11.5 12h1.5',
+  'global-proxy':
+    'M10 3a7 7 0 100 14 7 7 0 000-14zM3.5 10h13M10 3c2 2.2 2.8 4.6 2.8 7s-.8 4.8-2.8 7c-2-2.2-2.8-4.6-2.8-7S8 5.2 10 3z',
+  review: 'M4 4.5h8.5L16 8v7.5H4zM12 4.5V8h3.5M6.5 11h7M6.5 13.5h5',
+  users:
+    'M7.5 8.2a2.7 2.7 0 100-5.4 2.7 2.7 0 000 5.4zM2.8 16.5c.6-2.7 2.4-4.1 4.7-4.1s4.1 1.4 4.7 4.1M13.5 8.5a2.2 2.2 0 100-4.4M13.2 12.6c1.8.3 3 1.6 3.5 3.9',
+  notifications: 'M10 3.5a4 4 0 014 4v3l1.5 2.5h-11L6 10.5v-3a4 4 0 014-4zM8.5 15.5h3',
+  notifier: 'M4.5 13.5V7a5.5 5.5 0 0111 0v6.5M4.5 13.5l-1.5 2h14l-1.5-2M10 3v2.5',
+  upstream: 'M10 3.5v9M10 3.5l-3 3M10 3.5l3 3M4 12v4.5h12V12',
+  data: 'M10 3.5c3 0 5 1 5 2.2S13 8 10 8 5 7 5 5.7 7 3.5 10 3.5zM5 5.7v8.6C5 15.5 7 16.5 10 16.5s5-1 5-2.2V5.7',
+  audit:
+    'M6 3.5h8a1 1 0 011 1v12l-2.5-1.6L10 16.5l-2.5-1.6L5 16.5v-12a1 1 0 011-1zM7.8 7.5h4.4M7.8 10h4.4M7.8 12.5h3',
+  'quota-requests': 'M10 3v10M10 13l-3-3M10 13l3-3M4 16.5h12',
+}
+
+/** 设置导航分组的区域配色：方案额度=青绿、成员通知=蓝、系统运维=紫。 */
+function groupArea(title: string): string {
+  if (title.includes('方案')) return 'area-teal'
+  if (title.includes('成员')) return 'area-blue'
+  return 'area-purple'
+}
 
 const protocol = ref<Protocol>('anthropic')
 const creating = ref(false)
@@ -473,11 +519,11 @@ watch(
 }
 .settings-side {
   position: sticky;
-  top: 16px;
+  top: 72px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-height: calc(100vh - 32px);
+  max-height: calc(100vh - 88px);
   padding: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -495,7 +541,29 @@ watch(
 }
 .seg-block {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+}
+.seg-block .seg-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-height: 40px;
+  padding: 5px 9px;
+  white-space: normal;
+  line-height: 1.15;
+  text-align: left;
+}
+.proto-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+.proto-path {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  opacity: 0.78;
 }
 .settings-profiles {
   display: flex;
@@ -531,7 +599,7 @@ watch(
 .settings-group > summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   padding: 7px 8px;
   border-radius: 7px;
@@ -557,6 +625,9 @@ watch(
   background: var(--surface-hover);
   color: var(--text);
 }
+.settings-group > summary small {
+  margin-left: auto;
+}
 .settings-group[open] > summary {
   margin-bottom: 6px;
   color: var(--text);
@@ -571,10 +642,11 @@ watch(
   gap: 2px;
 }
 .settings-group li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
+  min-width: 0;
 }
 .settings-group h3 .muted {
   margin-left: 4px;
@@ -583,14 +655,24 @@ watch(
   text-transform: none;
 }
 .group-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .group-actions {
   display: flex;
   align-items: center;
-  flex-shrink: 0;
+  flex: none;
+  gap: 2px;
+}
+.group-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
+  font-size: 11px;
 }
 .group-add,
 .group-save {
@@ -691,6 +773,11 @@ watch(
   }
   to {
     background-position: -200% 0;
+  }
+}
+@media (max-width: 1280px) {
+  .settings-page {
+    grid-template-columns: 240px minmax(0, 1fr);
   }
 }
 @media (max-width: 1080px) {

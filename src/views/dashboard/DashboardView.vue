@@ -258,23 +258,17 @@ function jobLabel(state: string): string {
 <template>
   <div class="page dashboard-page">
     <header class="page-head">
-      <div>
+      <div class="page-head-main">
         <h1 class="page-title">数据看板</h1>
         <p class="page-sub">
           数据总览与配额运营 · 全部时间口径为北京时间
           <span v-if="generatedAt"> · 更新于 {{ generatedAt }}</span>
         </p>
-        <p class="page-meta muted small">
-          <span>方案：{{ filters.profile === 'all' ? '全部方案' : profileLabel }}</span>
-          <span>协议：{{ filters.protocol === 'all' ? '全部协议' : filters.protocol }}</span>
-          <span v-if="upstreamHost">上游：{{ upstreamHost }}</span>
-          <span>刷新：每 30 秒</span>
-        </p>
       </div>
       <div class="row" style="gap: 8px">
         <button class="btn btn-sm" type="button" @click="openExport">导出报表</button>
         <button
-          class="btn btn-sm"
+          class="btn btn-sm btn-primary"
           type="button"
           :disabled="statsQuery.isFetching.value"
           @click="refresh"
@@ -296,26 +290,30 @@ function jobLabel(state: string): string {
       </RouterLink>
     </nav>
 
-    <section v-if="FILTER_WORKSPACES.has(workspace)" class="card toolbar-card">
-      <div class="toolbar">
-        <div class="seg" role="group" aria-label="协议筛选">
-          <button
-            v-for="option in [
-              { value: 'all', label: '全部协议' },
-              { value: 'anthropic', label: 'Anthropic' },
-              { value: 'responses', label: 'OpenAI' },
-            ]"
-            :key="option.value"
-            type="button"
-            class="seg-item"
-            :class="{ 'is-active': filters.protocol === option.value }"
-            @click="filters.protocol = option.value as DashboardFilters['protocol']"
-          >
-            {{ option.label }}
-          </button>
+    <section v-if="FILTER_WORKSPACES.has(workspace)" class="card filter-card" aria-label="筛选条件">
+      <div class="filter-grid">
+        <div class="filter-field filter-field--protocol">
+          <span>协议</span>
+          <div class="seg" role="group" aria-label="协议筛选">
+            <button
+              v-for="option in [
+                { value: 'all', label: '全部' },
+                { value: 'anthropic', label: 'Anthropic' },
+                { value: 'responses', label: 'OpenAI' },
+              ]"
+              :key="option.value"
+              type="button"
+              class="seg-item"
+              :class="{ 'is-active': filters.protocol === option.value }"
+              :title="option.value === 'all' ? '全部协议' : option.label"
+              @click="filters.protocol = option.value as DashboardFilters['protocol']"
+            >
+              {{ option.label }}
+            </button>
+          </div>
         </div>
 
-        <label class="field field-inline">
+        <label class="filter-field">
           <span>周期</span>
           <select v-model="filters.period" class="select">
             <option v-for="item in periodOptions" :key="item.value" :value="item.value">
@@ -324,26 +322,29 @@ function jobLabel(state: string): string {
           </select>
         </label>
 
-        <div class="seg" role="group" aria-label="指标">
-          <button
-            type="button"
-            class="seg-item"
-            :class="{ 'is-active': filters.metric === 'tokens' }"
-            @click="filters.metric = 'tokens'"
-          >
-            Token
-          </button>
-          <button
-            type="button"
-            class="seg-item"
-            :class="{ 'is-active': filters.metric === 'requests' }"
-            @click="filters.metric = 'requests'"
-          >
-            请求数
-          </button>
+        <div class="filter-field filter-field--metric">
+          <span>指标</span>
+          <div class="seg" role="group" aria-label="指标">
+            <button
+              type="button"
+              class="seg-item"
+              :class="{ 'is-active': filters.metric === 'tokens' }"
+              @click="filters.metric = 'tokens'"
+            >
+              Token
+            </button>
+            <button
+              type="button"
+              class="seg-item"
+              :class="{ 'is-active': filters.metric === 'requests' }"
+              @click="filters.metric = 'requests'"
+            >
+              请求数
+            </button>
+          </div>
         </div>
 
-        <label class="field field-inline">
+        <label class="filter-field filter-field--profile">
           <span>方案</span>
           <select v-model="filters.profile" class="select">
             <option value="all">全部方案</option>
@@ -353,7 +354,7 @@ function jobLabel(state: string): string {
           </select>
         </label>
 
-        <label class="field field-inline">
+        <label class="filter-field">
           <span>用户</span>
           <select v-model="filters.user" class="select">
             <option value="all">全部用户</option>
@@ -363,8 +364,8 @@ function jobLabel(state: string): string {
           </select>
         </label>
 
-        <label class="field field-inline">
-          <span>开始</span>
+        <label class="filter-field">
+          <span>开始日期</span>
           <input
             v-model="filters.start"
             class="input"
@@ -372,8 +373,9 @@ function jobLabel(state: string): string {
             :max="filters.end || todayBJ()"
           />
         </label>
-        <label class="field field-inline">
-          <span>结束</span>
+
+        <label class="filter-field">
+          <span>结束日期</span>
           <input
             v-model="filters.end"
             class="input"
@@ -383,16 +385,19 @@ function jobLabel(state: string): string {
           />
         </label>
 
-        <label class="check">
-          <input v-model="polling" type="checkbox" />
-          <span>自动刷新（30s）</span>
-        </label>
-        <button class="btn btn-sm btn-ghost" type="button" @click="resetFilters">重置</button>
+        <div class="filter-actions">
+          <label class="check">
+            <input v-model="polling" type="checkbox" />
+            <span>自动刷新（30s）</span>
+          </label>
+          <button class="btn btn-sm btn-ghost" type="button" @click="resetFilters">重置</button>
+        </div>
       </div>
-      <p class="small muted" style="margin: 8px 2px 0">
-        {{ workspaceLabel(workspace) }} · 当前筛选仅作用于数据类工作区；趋势图默认展示最近 30 个{{
-          PERIOD_LABELS[filters.period]
-        }}桶，设置日期范围可查看更早数据。
+      <p class="filter-hint">
+        {{ workspaceLabel(workspace) }} · 当前筛选仅作用于数据类工作区；趋势图默认展示最近 30
+        个数据桶（当前粒度：{{ PERIOD_LABELS[filters.period] }}），设置日期范围可查看更早数据。
+        <template v-if="filters.profile !== 'all'"> · 方案：{{ profileLabel }}</template>
+        <template v-if="upstreamHost"> · 上游：{{ upstreamHost }}</template>
       </p>
     </section>
 

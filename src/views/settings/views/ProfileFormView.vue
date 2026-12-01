@@ -93,6 +93,13 @@
           <input v-model="pointsEligible" type="checkbox" />
           参与点数计费（关闭则只走额度池配额）
         </label>
+        <label class="check span-2">
+          <input v-model="allowDirectConnect" type="checkbox" />
+          允许点数成员直连（/后缀/ 可绕过方案组调度）
+        </label>
+        <p class="card-hint span-2">
+          仅对启用点数预算且已分配真实 Key 的成员生效；组内方案默认只走 /v1 组调度。
+        </p>
       </div>
     </section>
 
@@ -666,6 +673,7 @@ function emptyProfile(): SettingsProfileDetail {
     offPeakQuotaRate: 1,
     modelQuotaRates: {},
     pointsEligible: true,
+    allowDirectConnect: false,
     pointPeakRate: null,
     pointOffPeakRate: null,
     pointModelRates: {},
@@ -689,6 +697,12 @@ const pointsEligible = computed({
   get: () => form.value.pointsEligible !== false,
   set: (value: boolean) => {
     form.value.pointsEligible = value
+  },
+})
+const allowDirectConnect = computed({
+  get: () => form.value.allowDirectConnect === true,
+  set: (value: boolean) => {
+    form.value.allowDirectConnect = value
   },
 })
 const pointPeakRate = computed({

@@ -203,7 +203,7 @@
           <EmptyState v-else text="暂未开启签到" hint="签到功能未开启或当前 Key 暂无可签到方案" />
         </article>
 
-        <article class="card">
+        <article v-if="!points?.enabled" class="card">
           <header class="card-head">
             <div>
               <h2 class="card-title">申请加量</h2>
@@ -256,50 +256,16 @@
         {{ message }}
       </p>
 
-      <article v-if="preferred?.selfSelect" class="card">
-        <header class="card-head">
-          <div>
-            <h2 class="card-title">偏好方案</h2>
-            <p class="card-hint">请求未指定 suffix 时优先使用偏好方案</p>
-          </div>
-        </header>
-        <div class="grid-2">
-          <label v-for="protocol in protocols" :key="protocol" class="field">
-            <span>{{
-              protocol === 'anthropic' ? 'Anthropic（Claude Code）' : 'OpenAI（Codex）'
-            }}</span>
-            <div class="pref-row">
-              <select v-model="preferredForm[protocol]" class="select">
-                <option value="">自动（按方案组调度）</option>
-                <option
-                  v-for="plan in preferred?.plans?.[protocol] ?? []"
-                  :key="plan.suffix"
-                  :value="plan.suffix"
-                >
-                  {{ plan.name }}（{{ plan.suffix }}）{{ plan.inPeak ? ' · 高峰' : '' }}
-                </option>
-              </select>
-              <button class="btn btn-sm" :disabled="busy" @click.prevent="savePreferred(protocol)">
-                保存
-              </button>
-            </div>
-            <p v-if="planMeta(protocol)" class="card-hint pref-meta">{{ planMeta(protocol) }}</p>
-            <p v-if="selectedPlan(protocol)?.directUrl" class="card-hint pref-meta mono">
-              直连 {{ selectedPlan(protocol)?.directUrl }}
-            </p>
-          </label>
-        </div>
-      </article>
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
-import type { MyPointStatEntry, MyPreferredPlan, MyUsageResponse } from '@/api/types'
-import { checkIn, setMyPreferredProfile, submitQuotaRequest } from '@/api/endpoints'
+import type { MyPointStatEntry, MyUsageResponse } from '@/api/types'
+import { checkIn, submitQuotaRequest } from '@/api/endpoints'
 import { fmtNum, fmtPoints } from '@/utils/format'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
@@ -328,8 +294,6 @@ const checkinPointsMode = computed(
     checkin.value?.minPoints !== undefined,
 )
 const quotaRequest = computed(() => props.usage?.quotaRequest)
-const preferred = computed(() => props.usage?.preferredProfiles)
-const protocols = ['anthropic', 'responses'] as const
 
 interface PointRankRow {
   key: string
@@ -399,43 +363,6 @@ const chartOptions = {
 }
 
 const requestForm = reactive({ pool: '', reason: '' })
-const preferredForm = reactive<Record<'anthropic' | 'responses', string>>({
-  anthropic: props.usage?.preferredProfiles?.anthropic?.suffix ?? '',
-  responses: props.usage?.preferredProfiles?.responses?.suffix ?? '',
-})
-
-// 数据可能在首屏之后才到（preferred 单独请求），到货后回填下拉框。
-watch(
-  () => [
-    props.usage?.preferredProfiles?.anthropic?.suffix ?? '',
-    props.usage?.preferredProfiles?.responses?.suffix ?? '',
-  ],
-  ([anthropic, responses]) => {
-    if (anthropic && !preferredForm.anthropic) preferredForm.anthropic = anthropic
-    if (responses && !preferredForm.responses) preferredForm.responses = responses
-  },
-  { immediate: true },
-)
-
-function selectedPlan(protocol: 'anthropic' | 'responses'): MyPreferredPlan | undefined {
-  const suffix = preferredForm[protocol]
-  if (!suffix) return undefined
-  return (preferred?.value?.plans?.[protocol] ?? []).find((plan) => plan.suffix === suffix)
-}
-
-/** 方案明细：协议 + 倍率 + 额度上限 + 池名，供下拉框下方说明。 */
-function planMeta(protocol: 'anthropic' | 'responses'): string {
-  const plan = selectedPlan(protocol)
-  if (!plan) return ''
-  const parts = [protocol === 'anthropic' ? 'Anthropic' : 'OpenAI']
-  const peak = plan.peak ?? 1
-  const offPeak = plan.offPeak ?? 1
-  parts.push(peak === offPeak ? `倍率 ×${peak}` : `高峰 ×${peak} / 低谷 ×${offPeak}`)
-  if (plan.limit) parts.push(`额度池上限 ${fmtTokens(plan.limit)}`)
-  else if (plan.userLimit) parts.push(`个人上限 ${fmtTokens(plan.userLimit)}`)
-  if (plan.quotaPoolLabel) parts.push(plan.quotaPoolLabel)
-  return parts.join(' · ')
-}
 const busy = ref(false)
 const message = ref('')
 const messageTone = ref<'ok' | 'warn' | 'bad'>('ok')
@@ -497,20 +424,6 @@ async function submitRequest(): Promise<void> {
   }
 }
 
-async function savePreferred(protocol: 'anthropic' | 'responses'): Promise<void> {
-  busy.value = true
-  try {
-    await setMyPreferredProfile(protocol, preferredForm[protocol])
-    message.value = '偏好方案已更新'
-    messageTone.value = 'ok'
-    await refresh()
-  } catch (err) {
-    message.value = (err as Error).message
-    messageTone.value = 'bad'
-  } finally {
-    busy.value = false
-  }
-}
 </script>
 
 <style scoped>
@@ -550,9 +463,6 @@ async function savePreferred(protocol: 'anthropic' | 'responses'): Promise<void>
 .metrics-five {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-.pref-meta {
-  margin-top: 4px;
-}
 .table-block + .table-block {
   margin-top: 14px;
 }
@@ -582,15 +492,6 @@ async function savePreferred(protocol: 'anthropic' | 'responses'): Promise<void>
   font-size: 16px;
   font-weight: 650;
 }
-.pref-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.pref-row .select {
-  flex: 1;
-  min-width: 0;
-}
 .skeleton-block {
   display: block;
   height: 120px;
@@ -606,12 +507,6 @@ async function savePreferred(protocol: 'anthropic' | 'responses'): Promise<void>
   }
   .checkin-stats {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .pref-row {
-    flex-wrap: wrap;
-  }
-  .pref-row .select {
-    flex: 1 1 100%;
   }
 }
 </style>
