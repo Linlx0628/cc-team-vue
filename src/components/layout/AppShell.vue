@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { isMockActive } from '@/api/client'
+import ThemePicker from '@/components/ui/ThemePicker.vue'
 import { useSessionStore } from '@/stores/session'
 
 const route = useRoute()
@@ -138,6 +139,7 @@ async function handleSignOut(): Promise<void> {
       </nav>
 
       <div class="sidebar-foot">
+        <div class="theme-row"><ThemePicker /></div>
         <div class="row" style="gap: 9px">
           <span class="avatar">{{ initial }}</span>
           <span class="grow">

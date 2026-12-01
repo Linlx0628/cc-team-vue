@@ -95,6 +95,7 @@
           </div>
           <div class="page-head-actions">
             <span class="muted small updated-at">{{ updatedLabel }}</span>
+            <ThemePicker />
             <NoticeBell
               :unread="noticeUnread"
               :items="noticeItems"
@@ -232,6 +233,7 @@
 </template>
 
 <script setup lang="ts">
+import ThemePicker from '@/components/ui/ThemePicker.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
