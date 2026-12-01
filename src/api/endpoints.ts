@@ -719,6 +719,26 @@ export function getAuditLog(
   return apiGet<AuditLogResponse>(`/api/audit-log${qs(query)}`)
 }
 
+export async function downloadDiagnostics(): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch('/api/diagnostics', { credentials: 'include' })
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`
+    try {
+      const body = (await res.json()) as { error?: string }
+      if (body.error) detail = body.error
+    } catch {
+      /* ignore */
+    }
+    throw new Error(`生成诊断包失败：${detail}`)
+  }
+  const disposition = res.headers.get('Content-Disposition') ?? ''
+  const match = /filename="([^"]+)"/.exec(disposition)
+  return {
+    blob: await res.blob(),
+    filename: match?.[1] ?? 'cc-team-diagnostics.zip',
+  }
+}
+
 export interface QuotaRequestsQuery {
   limit?: number
   status?: string
