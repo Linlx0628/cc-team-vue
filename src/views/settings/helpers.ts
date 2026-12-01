@@ -51,6 +51,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   { key: 'data', label: '数据管理', hint: '导入 / 清理 / 备份' },
   { key: 'audit', label: '操作日志', hint: '审计记录' },
   { key: 'diagnostics', label: '诊断工具', hint: '一键排障包' },
+  { key: 'budget-alerts', label: '预算告警', hint: '月度预算 / 用量异常' },
   { key: 'quota-requests', label: '加量申请', hint: '成员申请处理' },
 ]
 

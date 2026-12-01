@@ -1000,3 +1000,74 @@ export function pingHealth(): Promise<{ status: string; role?: string; version?:
 export const httpPut = apiPut
 export const httpDelete = apiDelete
 export type { LoginResponse }
+
+export interface BudgetRule {
+  id: string
+  scope: 'member' | 'profile'
+  target: string
+  label: string
+  limitTokens: number
+  period: string
+}
+
+export interface BudgetAlert {
+  id: number
+  kind: string
+  scope: string
+  target: string
+  label?: string
+  level: string
+  threshold: number
+  periodKey: string
+  used: number
+  limitTokens: number
+  message: string
+  status: string
+  createdAt: string
+  ackedAt?: string
+  ackedBy?: string
+}
+
+export interface BudgetAlertsPayload {
+  enabled: boolean
+  checkIntervalMinutes: number
+  thresholds: number[]
+  anomalyEnabled: boolean
+  anomalyMultiplier: number
+  anomalyMinTokens: number
+  rules: BudgetRule[]
+  alerts: BudgetAlert[]
+}
+
+export interface BudgetConfigPayload {
+  enabled: boolean
+  checkIntervalMinutes: number
+  thresholds: number[]
+  anomalyEnabled: boolean
+  anomalyMultiplier: number
+  anomalyMinTokens: number
+  rules: BudgetRule[]
+}
+
+export function getBudgetAlerts(
+  query: { limit?: number; status?: string } = {},
+): Promise<BudgetAlertsPayload> {
+  return apiGet<BudgetAlertsPayload>(`/api/budget-alerts${qs(query)}`)
+}
+
+export function saveBudgetConfig(payload: BudgetConfigPayload): Promise<{ ok: boolean }> {
+  return apiPost<{ ok: boolean }>('/api/budget-alerts/config', payload)
+}
+
+export function runBudgetEvaluation(): Promise<{
+  checked: number
+  created: number
+  notified: number
+  problems?: string[]
+}> {
+  return apiPost('/api/budget-alerts/run')
+}
+
+export function ackBudgetAlert(id: number): Promise<{ ok: boolean }> {
+  return apiPost<{ ok: boolean }>('/api/budget-alerts/ack', { id })
+}
