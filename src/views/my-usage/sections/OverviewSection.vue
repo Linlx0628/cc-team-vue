@@ -8,59 +8,6 @@
 
     <template v-else-if="usage">
       <div class="overview-top">
-      <!-- 1. 签到行动卡：进入页面第一块，两种计费模式都展示 -->
-      <section
-        class="card checkin-hero"
-        :class="pointsMode ? 'checkin-hero--points' : 'checkin-hero--quota'"
-        aria-label="每日签到"
-      >
-        <div class="hero-copy">
-          <span class="hero-kicker">
-            {{ pointsMode ? '点数模式 · 每日签到' : '额度池模式 · 每日签到' }}
-          </span>
-          <h2 class="hero-title">{{ heroTitle }}</h2>
-          <p class="hero-sub">{{ heroSub }}</p>
-          <div class="hero-actions">
-            <button
-              class="btn btn-primary hero-btn"
-              type="button"
-              :disabled="!canCheckIn || checkBusy"
-              @click="doCheckin"
-            >
-              {{
-                checkBusy
-                  ? '签到中…'
-                  : checkin?.checkedInToday
-                    ? '今日已签到'
-                    : pointsMode
-                      ? '签到领点数'
-                      : '签到领额度'
-              }}
-            </button>
-            <span class="hero-state" :class="checkin?.checkedInToday ? 'is-done' : ''">
-              {{ heroState }}
-            </span>
-          </div>
-          <p v-if="message" class="hero-message" :class="messageTone === 'ok' ? 'is-ok' : 'is-bad'">
-            {{ message }}
-          </p>
-        </div>
-        <div class="hero-stats">
-          <div class="hero-stat">
-            <span>连续签到</span>
-            <strong>{{ checkin?.streak ?? 0 }} 天</strong>
-          </div>
-          <div class="hero-stat">
-            <span>今日已领</span>
-            <strong>{{ todayGainLabel }}</strong>
-          </div>
-          <div class="hero-stat">
-            <span>累计签到</span>
-            <strong>{{ checkin?.totalCheckIns ?? 0 }} 次</strong>
-          </div>
-        </div>
-      </section>
-
       <!-- 2. 账户状态卡：只展示当前模式的一本账 -->
       <article
         class="card account-card"
@@ -69,18 +16,28 @@
         <header class="card-head">
           <div>
             <h2 class="card-title">{{ pointsMode ? '点数账户' : '额度账户' }}</h2>
-            <p class="card-hint">
-              {{
-                pointsMode
-                  ? '点数模式：本周期按点数扣费，扫描下方进度可查看预算消耗'
-                  : '额度池模式：按加权 Token 计入额度池，不消耗点数'
-              }}
-            </p>
           </div>
-          <span class="badge" :class="pointsMode ? 'badge-info' : 'badge-ok'">
-            {{ pointsMode ? '点数计费' : '额度池计费' }}
-          </span>
+          <div class="account-head-side">
+            <span class="badge" :class="pointsMode ? 'badge-info' : 'badge-ok'">
+              {{ pointsMode ? '点数计费' : '额度池计费' }}
+            </span>
+            <span v-if="checkin?.checkedInToday" class="checkin-done">
+              今日已签到 · {{ todayGainLabel }}
+            </span>
+            <button
+              v-else
+              class="btn btn-primary btn-sm"
+              type="button"
+              :disabled="!canCheckIn || checkBusy"
+              @click="doCheckin"
+            >
+              {{ checkBusy ? '签到中…' : pointsMode ? '签到领点数' : '签到领额度' }}
+            </button>
+          </div>
         </header>
+        <p v-if="message" class="account-message" :class="messageTone === 'ok' ? 'is-ok' : 'is-bad'">
+          {{ message }}
+        </p>
 
         <div v-if="pointsMode" class="account-body">
           <div class="account-main">
@@ -167,7 +124,9 @@
               查看配额价目 →
             </RouterLink>
           </div>
-          <div v-if="usage.profileQuotas?.length" class="pool-strip">
+          <details v-if="usage.profileQuotas?.length" class="pool-fold">
+            <summary>额度池 {{ usage.profileQuotas.length }} 个</summary>
+            <div class="pool-strip">
             <span class="pool-strip-label">额度池</span>
             <span
               v-for="pool in usage.profileQuotas"
@@ -183,7 +142,8 @@
                 }}
               </span>
             </span>
-          </div>
+            </div>
+          </details>
         </div>
         <div v-if="usage.quotaNotice?.length" class="notice-stack notice-stack--inline">
           <p
@@ -447,37 +407,6 @@ const todayGainLabel = computed(() => {
     : fmtCheckinAmount(info.todayAmount, 'quota')
 })
 
-const heroTitle = computed(() => {
-  const info = checkin.value
-  if (!info?.enabled) return '签到暂未开放'
-  if (info.checkedInToday) return pointsMode.value ? '今日点数已领取' : '今日额度已领取'
-  return pointsMode.value ? '签到领点数' : '签到领额度'
-})
-
-const heroSub = computed(() => {
-  const info = checkin.value
-  if (!info?.enabled) {
-    return '当前账户未开启签到。用量与账户状态仍可在下方查看，功能开放后会在这里出现。'
-  }
-  if (info.checkedInToday) {
-    return `今天已领取 ${todayGainLabel.value}，已计入当前周期。明天再来可继续累积连续签到。`
-  }
-  const range =
-    info.mode === 'points'
-      ? `${fmtPoints(info.minPoints ?? 0)}–${fmtPoints(info.maxPoints ?? 0)} 点`
-      : `${fmtTokens(info.minTokens ?? 0)}–${fmtTokens(info.maxTokens ?? 0)} Token`
-  return info.mode === 'points'
-    ? `每天可领 ${range}，签到后直接计入本期点数预算；连续签到还有额外累积。`
-    : `每天可领 ${range}，签到后计入当日额度池；连续签到还有额外累积。`
-})
-
-const heroState = computed(() => {
-  const info = checkin.value
-  if (!info?.enabled) return '暂不可用'
-  if (info.checkedInToday) return '今日已领取'
-  return canCheckIn.value ? '可领取' : '稍后再试'
-})
-
 interface KpiItem {
   label: string
   value: string
@@ -658,34 +587,78 @@ async function doCheckin(): Promise<void> {
 }
 
 .overview-top {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 20px;
-  align-items: stretch;
-}
-.overview-top .checkin-hero {
+  display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 20px;
+  gap: 14px;
 }
-.overview-top .hero-stats {
-  align-self: stretch;
-  padding: 12px 0 0;
-  border-left: 0;
-  border-top: 1px solid color-mix(in srgb, var(--area) 22%, transparent);
+.checkin-strip {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 18px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
 }
-.overview-top .hero-stat {
-  flex: 1;
+.cs-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   min-width: 0;
-  padding: 0 8px;
+  flex-wrap: wrap;
 }
-.overview-top .notice-stack--inline {
-  margin-top: 14px;
+.cs-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-ink, var(--accent));
 }
-@media (max-width: 1100px) {
-  .overview-top {
-    grid-template-columns: minmax(0, 1fr);
+.cs-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.cs-state {
+  font-size: 12px;
+  color: var(--dim);
+}
+.cs-state.is-done {
+  color: var(--success, var(--accent));
+}
+.cs-stats {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.cs-stats b {
+  color: var(--text);
+  font-size: 13px;
+}
+.cs-actions {
+  flex: none;
+}
+.cs-message {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 11.5px;
+}
+.cs-message.is-ok {
+  color: var(--success, var(--accent));
+}
+.cs-message.is-bad {
+  color: var(--red);
+}
+@media (max-width: 900px) {
+  .checkin-strip {
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+  .cs-stats {
+    margin-left: 0;
+    order: 3;
   }
 }
 
@@ -788,6 +761,69 @@ async function doCheckin(): Promise<void> {
 }
 
 /* ── 账户状态卡 ─────────────────────────────────────────── */
+.account-card {
+  padding: 14px 18px;
+}
+.account-head-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.checkin-done {
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.account-message {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+}
+.account-message.is-ok {
+  color: var(--success, var(--accent));
+}
+.account-message.is-bad {
+  color: var(--red);
+}
+.account-card .card-head {
+  margin-bottom: 6px;
+}
+.account-card .account-body {
+  margin-top: 0;
+}
+.account-card .account-number {
+  font-size: 26px;
+}
+.account-card .account-side {
+  gap: 6px;
+}
+.pool-fold {
+  margin-top: 8px;
+}
+.pool-fold summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--dim);
+  list-style: none;
+}
+.pool-fold summary::-webkit-details-marker {
+  display: none;
+}
+.account-card .pool-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.account-card .pool-strip-label,
+.account-card .pool-chip {
+  flex: 0 0 auto;
+}
+.account-card .pool-strip-label {
+  white-space: nowrap;
+}
+.account-card .pool-strip::-webkit-scrollbar {
+  display: none;
+}
 .account-body {
   display: flex;
   flex-wrap: wrap;

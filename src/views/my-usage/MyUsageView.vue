@@ -834,26 +834,31 @@ function refetchUsage(): void {
   white-space: nowrap;
 }
 .member-filter-card {
-  padding: 12px 16px;
+  padding: 8px 12px;
 }
 .mf-grid {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 14px 18px;
+  align-items: center;
+  gap: 10px 16px;
 }
 .mf-field {
   display: flex;
-  flex: 0 1 240px;
-  max-width: 280px;
-  flex-direction: column;
-  gap: 6px;
+  flex: 0 0 auto;
+  max-width: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 .mf-label {
   font-size: 11.5px;
   color: var(--dim);
   line-height: 1.2;
+  white-space: nowrap;
+}
+.mf-field .select {
+  width: 190px;
 }
 .mf-field .input,
 .mf-field .select {
