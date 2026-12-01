@@ -35,17 +35,8 @@
 }
 
 
-/* --- theme palettes: only tokens change, layout stays identical --- */
+/* --- theme palettes: accents only; page background/cards/borders stay neutral --- */
 :root[data-theme="sage"] {
-  --canvas: #F4FBF2;
-  --surface: color-mix(in srgb, #ffffff 74%, #E7F4E1);
-  --surface-subtle: #E7F4E1;
-  --surface-hover: #D2EAC9;
-  --border: #D2EAC9;
-  --border-strong: #A8CBA0;
-  --text: #161714;
-  --dim: #5f615a;
-  --dim2: #8b8d84;
   --accent: #3F7A3D;
   --accent-soft: #E7F4E1;
   --accent-ink: #214B21;
@@ -65,15 +56,6 @@
 }
 
 :root[data-theme="baby-blue"] {
-  --canvas: #EEF6FF;
-  --surface: color-mix(in srgb, #ffffff 74%, #DBEAFE);
-  --surface-subtle: #DBEAFE;
-  --surface-hover: #BFDBFE;
-  --border: #BFDBFE;
-  --border-strong: #93C5FD;
-  --text: #161714;
-  --dim: #5f615a;
-  --dim2: #8b8d84;
   --accent: #1D4ED8;
   --accent-soft: #DBEAFE;
   --accent-ink: #172554;
@@ -93,15 +75,6 @@
 }
 
 :root[data-theme="rose"] {
-  --canvas: #FEF2F6;
-  --surface: color-mix(in srgb, #ffffff 74%, #FDE1EC);
-  --surface-subtle: #FDE1EC;
-  --surface-hover: #FCCADC;
-  --border: #FCCADC;
-  --border-strong: #F9A8C4;
-  --text: #161714;
-  --dim: #5f615a;
-  --dim2: #8b8d84;
   --accent: #C92866;
   --accent-soft: #FDE1EC;
   --accent-ink: #86193F;
@@ -121,15 +94,6 @@
 }
 
 :root[data-theme="amber"] {
-  --canvas: #FFF9EB;
-  --surface: color-mix(in srgb, #ffffff 74%, #FFF1D6);
-  --surface-subtle: #FFF1D6;
-  --surface-hover: #FFE7B8;
-  --border: #FFE7B8;
-  --border-strong: #FFD28A;
-  --text: #161714;
-  --dim: #5f615a;
-  --dim2: #8b8d84;
   --accent: #C97415;
   --accent-soft: #FFF1D6;
   --accent-ink: #9B5A0E;
@@ -149,15 +113,6 @@
 }
 
 :root[data-theme="lavender"] {
-  --canvas: #F6F4FF;
-  --surface: color-mix(in srgb, #ffffff 74%, #EEE8FF);
-  --surface-subtle: #EEE8FF;
-  --surface-hover: #E3D9FF;
-  --border: #E3D9FF;
-  --border-strong: #D8C9FF;
-  --text: #161714;
-  --dim: #5f615a;
-  --dim2: #8b8d84;
   --accent: #7D57E3;
   --accent-soft: #EEE8FF;
   --accent-ink: #4C2E9E;
@@ -176,7 +131,7 @@
   --tone-900: #4C2E9E;
 }
 
-/* 功能区图标在主题内统一到同一色系，避免灰底上混色违和 */
+/* 功能区图标统一到当前主题色系（仅强调色，不改变页面底色） */
 :root[data-theme] .area-teal,
 :root[data-theme] .area-blue,
 :root[data-theme] .area-cyan {
