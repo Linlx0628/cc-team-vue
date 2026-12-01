@@ -4,7 +4,9 @@ import { computed, onMounted, ref } from 'vue'
 import {
   analyzeLegacyMigration,
   getLegacyMigrationInfo,
+  importLegacyConfig,
   importLegacyMigration,
+  type LegacyConfigImportResult,
   type LegacyMigrationInfo,
   type LegacyMigrationReport,
 } from '@/api/endpoints'
@@ -23,6 +25,10 @@ const error = ref('')
 const backupConfirmed = ref(false)
 const confirmText = ref('')
 const dragOver = ref(false)
+const configOnlyFile = ref<File | null>(null)
+const configOnlyImporting = ref(false)
+const configOnlyResult = ref<LegacyConfigImportResult | null>(null)
+const configOnlyError = ref('')
 
 const canPreview = computed(() => !!dataFile.value && !analyzing.value && !importing.value)
 const canImport = computed(
@@ -69,6 +75,31 @@ function pickConfig(event: Event) {
   const file = input.files?.[0]
   if (file) configFile.value = file
   input.value = ''
+}
+
+function pickConfigOnly(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file) {
+    configOnlyFile.value = file
+    configOnlyResult.value = null
+    configOnlyError.value = ''
+  }
+  input.value = ''
+}
+
+async function runConfigOnlyImport() {
+  if (!configOnlyFile.value || configOnlyImporting.value) return
+  configOnlyImporting.value = true
+  configOnlyError.value = ''
+  try {
+    configOnlyResult.value = await importLegacyConfig(configOnlyFile.value)
+    await loadInfo()
+  } catch (err) {
+    configOnlyError.value = errorMessage(err)
+  } finally {
+    configOnlyImporting.value = false
+  }
 }
 
 function onDrop(event: DragEvent) {
@@ -172,6 +203,8 @@ onMounted(loadInfo)
         <div><span>连接（脱敏）</span><b class="mono">{{ info.dsnMasked || '—' }}</b></div>
         <div><span>支持迁移表</span><b>{{ info.tables }} 张</b></div>
         <div><span>单文件上限</span><b>{{ info.maxUploadMB }} MB</b></div>
+        <div><span>当前方案数</span><b>{{ info.profiles ?? '—' }}</b></div>
+        <div><span>当前成员数</span><b>{{ info.users ?? '—' }}</b></div>
         <div class="wide"><span>当前配置文件</span><b class="mono">{{ info.configPath || '内存配置（不会保存 config.json）' }}</b></div>
       </div>
       <p class="hint line">{{ info?.hint }}</p>
@@ -336,6 +369,36 @@ onMounted(loadInfo)
       <div class="step-actions">
         <button class="btn" type="button" @click="reset">再迁移一次</button>
         <router-link class="btn btn-accent" to="/dashboard/overview">去数据看板核对</router-link>
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <div class="card-title">只恢复方案配置 · 导入旧 config.json</div>
+          <div class="card-hint">
+            数据已经在库里、只缺方案/成员/额度池时用它：不重跑 ETL，直接把旧 config.json 合并进当前配置文件（导入前自动备份当前配置，管理员口令与数据库连接保留）。
+          </div>
+        </div>
+        <span class="badge">可选</span>
+      </header>
+      <div class="import-form">
+        <label class="config-pick">
+          <input type="file" accept=".json,application/json" @change="pickConfigOnly" />
+          <span class="muted">{{ configOnlyFile ? configOnlyFile.name : '选择旧版 config.json' }}</span>
+        </label>
+        <div class="step-actions">
+          <button class="btn btn-accent" type="button" :disabled="!configOnlyFile || configOnlyImporting" @click="runConfigOnlyImport">
+            {{ configOnlyImporting ? '导入中…' : '仅导入配置' }}
+          </button>
+        </div>
+        <p v-if="configOnlyError" class="alert alert-warn">{{ configOnlyError }}</p>
+        <div v-if="configOnlyResult" class="result-grid">
+          <div><span>导入结果</span><b>{{ configOnlyResult.applied ? '已应用' : '未应用' }}</b></div>
+          <div><span>方案数</span><b>{{ configOnlyResult.profiles }}</b></div>
+          <div><span>成员数</span><b>{{ configOnlyResult.users }}</b></div>
+          <div v-if="configOnlyResult.backup" class="wide"><span>原配置备份</span><b class="mono">{{ configOnlyResult.backup }}</b></div>
+        </div>
       </div>
     </section>
 

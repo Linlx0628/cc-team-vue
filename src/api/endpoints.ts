@@ -747,6 +747,8 @@ export interface LegacyMigrationInfo {
   tables: number
   maxUploadMB: number
   configPath: string
+  profiles?: number
+  users?: number
   hint: string
 }
 
@@ -796,6 +798,20 @@ export async function importLegacyMigration(
   form.append('backupConfirmed', options.backupConfirmed ? '1' : '0')
   if (options.configFile) form.append('config', options.configFile)
   return postMultipart<LegacyMigrationReport>('/api/migrations/legacy/import', form)
+}
+
+export interface LegacyConfigImportResult {
+  applied: boolean
+  backup?: string
+  configPath?: string
+  profiles: number
+  users: number
+}
+
+export async function importLegacyConfig(file: File): Promise<LegacyConfigImportResult> {
+  const form = new FormData()
+  form.append('config', file)
+  return postMultipart<LegacyConfigImportResult>('/api/migrations/legacy/config', form)
 }
 
 export interface QuotaRequestsQuery {
