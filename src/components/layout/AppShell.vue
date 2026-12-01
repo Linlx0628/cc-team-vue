@@ -146,7 +146,7 @@ async function handleSignOut(): Promise<void> {
             <strong style="display: block; color: var(--text); font-size: 12.5px">{{
               session.username || 'admin'
             }}</strong>
-            <span class="foot-sub" style="font-size: 11px">管理员 · UTC+8</span>
+            <span class="foot-sub" style="font-size: 11px">管理员</span>
           </span>
           <span v-if="isMockActive()" class="badge badge-warn">演示</span>
         </div>

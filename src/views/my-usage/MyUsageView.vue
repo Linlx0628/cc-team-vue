@@ -1,5 +1,79 @@
 <template>
   <div class="member-shell">
+
+    <div v-if="!vk || invalidKey" class="member-auth">
+      <aside class="auth-hero">
+        <div class="auth-brand">
+          <BrandMark :size="36" inverse />
+          <span>
+            <b>CC-Team</b>
+            <small>AI网关系统</small>
+          </span>
+        </div>
+        <p class="auth-eyebrow">AI GATEWAY · MEMBER ACCESS</p>
+        <h1 class="auth-title">一个网关，<br />看清自己的 AI 编码用量。</h1>
+        <p class="auth-copy">
+          虚拟 Key 由管理员分配。登录后可查看额度/点数、请求明细、会话、评审与接入指南；
+          Key 只保存在当前浏览器，不会写入 URL。
+        </p>
+        <div class="auth-tags">
+          <span>配额与点数</span>
+          <span>用量与成本</span>
+          <span>代码评审</span>
+          <span>接入指南</span>
+        </div>
+        <div class="auth-foot">单成员视图 ｜ 数据留存于本地服务器</div>
+      </aside>
+      <main class="auth-panel">
+        <div class="auth-box">
+          <template v-if="!invalidKey">
+            <p class="eyebrow">成员登录</p>
+            <h2 class="auth-box-title">输入虚拟 Key</h2>
+            <p class="auth-box-sub">虚拟 Key 由管理员在「设置 · 用户管理」中分配。</p>
+            <form class="auth-form" @submit.prevent="submitKey">
+              <label class="auth-label" for="member-key">虚拟 Key</label>
+              <input
+                id="member-key"
+                v-model.trim="keyInput"
+                class="input"
+                type="password"
+                autocomplete="off"
+                placeholder="粘贴虚拟 Key（jx-…）"
+              />
+              <button class="btn btn-primary auth-submit" type="submit">进入我的用量</button>
+            </form>
+            <p v-if="keyError" class="notice notice-bad">{{ keyError }}</p>
+            <p v-if="isMockActive()" class="notice notice-accent">
+              演示模式：可直接使用
+              <button class="link" type="button" @click="useDemoKey">演示 Key（林晓）</button>
+              登录。
+            </p>
+            <p class="auth-hint">
+              旧链接 <code>/my-usage?key=xxx</code> 与 <code>/usage/xxx</code> 仍然兼容。
+            </p>
+          </template>
+          <template v-else>
+            <p class="eyebrow">成员登录</p>
+            <h2 class="auth-box-title">这个 Key 无效或已停用</h2>
+            <p class="auth-box-sub">可能已被管理员重置、禁用或删除。请确认后重新输入虚拟 Key。</p>
+            <div class="auth-form">
+              <button class="btn btn-primary auth-submit" type="button" @click="changeKey">
+                重新输入 Key
+              </button>
+              <a class="btn btn-ghost auth-submit" href="/wiki/?scope=member" target="_blank" rel="noreferrer">
+                查看使用手册
+              </a>
+            </div>
+          </template>
+          <div class="auth-switch">
+            <RouterLink to="/login">管理员登录 →</RouterLink>
+            <a href="/wiki/?scope=member" target="_blank" rel="noreferrer">使用手册</a>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <template v-else>
     <header class="member-head">
       <div class="member-head-inner">
         <div class="member-brand">
@@ -40,51 +114,6 @@
       </div>
     </header>
 
-    <div v-if="!vk" class="member-content">
-      <section class="card key-gate">
-        <p class="eyebrow">Access</p>
-        <h1 class="key-gate-title">输入虚拟 Key 查看我的用量</h1>
-        <p class="muted">
-          虚拟 Key 由管理员在「设置 · 用户管理」中分配。Key 只保存在当前浏览器本地，不会写入 URL。
-        </p>
-        <form class="key-form" @submit.prevent="submitKey">
-          <input
-            v-model.trim="keyInput"
-            class="input"
-            type="password"
-            autocomplete="off"
-            placeholder="粘贴虚拟 Key"
-            aria-label="虚拟 Key"
-          />
-          <button class="btn btn-primary" type="submit">查看用量</button>
-        </form>
-        <p v-if="keyError" class="notice notice-bad">{{ keyError }}</p>
-        <p v-if="isMockActive()" class="notice notice-accent">
-          演示模式：可直接使用
-          <button class="link" type="button" @click="useDemoKey">演示 Key（林晓）</button>
-          登录。
-        </p>
-        <p class="muted small">
-          旧链接 <code>/my-usage?key=xxx</code> 与 <code>/usage/xxx</code> 仍然兼容。
-        </p>
-      </section>
-    </div>
-
-    <div v-else-if="invalidKey" class="member-content">
-      <section class="card key-gate">
-        <p class="eyebrow">Access</p>
-        <h1 class="key-gate-title">这个链接里的 Key 无效或已停用</h1>
-        <p class="muted">可能已被管理员重置、禁用或删除。请向管理员确认后重新输入虚拟 Key。</p>
-        <div class="key-form key-form-actions">
-          <button class="btn btn-primary" type="button" @click="changeKey">重新输入 Key</button>
-          <a class="btn btn-ghost" href="/wiki/?scope=member" target="_blank" rel="noreferrer">
-            查看使用手册
-          </a>
-        </div>
-      </section>
-    </div>
-
-    <template v-else>
       <div class="member-content page">
         <header class="page-head member-page-head">
           <div class="page-head-copy">
@@ -230,8 +259,8 @@
     />
 
 
-    <footer class="member-foot">
-      <span class="muted">CC-Team AI网关系统 · 数据时区北京时间（UTC+8）</span>
+    <footer v-if="vk && !invalidKey" class="member-foot">
+      <span class="muted">CC-Team AI网关系统</span>
       <span v-if="isMockActive()" class="badge badge-plain">演示数据</span>
     </footer>
   </div>
@@ -847,6 +876,160 @@ function refetchUsage(): void {
   min-width: 0;
   margin-left: auto;
 }
+
+.member-auth {
+  display: flex;
+  min-height: 100vh;
+  background: var(--surface);
+}
+.auth-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  width: 48%;
+  min-width: 420px;
+  padding: 56px 52px;
+  color: #f4f3ee;
+  background:
+    radial-gradient(1000px 500px at 90% -10%, rgb(255 255 255 / 8%), transparent 60%),
+    linear-gradient(150deg, #0f3b2c 0%, #1e5c43 62%, #276b4f 100%);
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.auth-brand > span {
+  display: flex;
+  flex-direction: column;
+}
+.auth-brand b {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.auth-brand small {
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: rgb(244 243 238 / 62%);
+}
+.auth-eyebrow {
+  margin: 40px 0 12px;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: rgb(244 243 238 / 55%);
+}
+.auth-title {
+  margin: 0 0 20px;
+  font-size: 36px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+.auth-copy {
+  max-width: 460px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.8;
+  color: rgb(244 243 238 / 72%);
+}
+.auth-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 28px;
+}
+.auth-tags span {
+  padding: 5px 12px;
+  border: 1px solid rgb(244 243 238 / 24%);
+  border-radius: 999px;
+  font-size: 12px;
+  color: rgb(244 243 238 / 78%);
+}
+.auth-foot {
+  margin-top: 18px;
+  font-size: 11.5px;
+  color: rgb(244 243 238 / 45%);
+}
+.auth-panel {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 56px 32px;
+}
+.auth-box {
+  width: 100%;
+  max-width: 380px;
+}
+.auth-box-title {
+  margin: 6px 0 8px;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+.auth-box-sub {
+  margin: 0 0 26px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.auth-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+}
+.auth-submit {
+  width: 100%;
+  height: 40px;
+  justify-content: center;
+}
+.auth-hint {
+  margin-top: 18px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--dim2);
+}
+.auth-switch {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.auth-switch a {
+  color: var(--accent);
+  text-decoration: none;
+}
+@media (max-width: 900px) {
+  .member-auth {
+    flex-direction: column;
+  }
+  .auth-hero {
+    width: auto;
+    min-width: 0;
+    padding: 32px 26px;
+  }
+  .auth-panel {
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 28px 22px 48px;
+  }
+  .auth-title {
+    font-size: 26px;
+  }
+  .auth-tags,
+  .auth-foot {
+    display: none;
+  }
+}
+
 .key-gate {
   max-width: 680px;
   margin: 56px auto 0;

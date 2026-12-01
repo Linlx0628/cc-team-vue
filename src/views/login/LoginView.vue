@@ -63,7 +63,7 @@ function backToUsage(): void {
           <span>用量看板</span>
         </div>
       </div>
-      <div class="hero-foot">北京时间 · UTC+8 ｜ 单管理员控制面 ｜ 数据本地留存</div>
+      <div class="hero-foot">单管理员控制面 ｜ 数据本地留存</div>
     </section>
 
     <div class="login-form-wrap">
