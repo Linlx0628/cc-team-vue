@@ -1166,12 +1166,22 @@ export interface CostAttributionReport {
 
 export type CostDimension = 'project' | 'repo' | 'member'
 
-export function getCostAttribution(dimension: CostDimension, from: string, to: string): Promise<CostAttributionReport> {
+export function getCostAttribution(
+  dimension: CostDimension,
+  from: string,
+  to: string,
+): Promise<CostAttributionReport> {
   return apiGet<CostAttributionReport>(`/api/cost-attribution${qs({ dimension, from, to })}`)
 }
 
-export async function downloadCostAttribution(dimension: CostDimension, from: string, to: string): Promise<{ blob: Blob; filename: string }> {
-  const res = await fetch(`/api/cost-attribution${qs({ dimension, from, to, format: 'csv' })}`, { credentials: 'include' })
+export async function downloadCostAttribution(
+  dimension: CostDimension,
+  from: string,
+  to: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`/api/cost-attribution${qs({ dimension, from, to, format: 'csv' })}`, {
+    credentials: 'include',
+  })
   if (!res.ok) throw new Error(`导出失败：HTTP ${res.status}`)
   const disposition = res.headers.get('Content-Disposition') ?? ''
   const match = /filename="([^"]+)"/.exec(disposition)
@@ -1219,7 +1229,14 @@ export interface CacheInsightSession {
 export interface CacheInsightsReport {
   from: string
   to: string
-  totals: { requests: number; inputTokens: number; outputTokens: number; cacheCreation: number; cacheRead: number; hitRate: number }
+  totals: {
+    requests: number
+    inputTokens: number
+    outputTokens: number
+    cacheCreation: number
+    cacheRead: number
+    hitRate: number
+  }
   models: CacheInsightModel[]
   members: CacheInsightMember[]
   sessions: CacheInsightSession[]
@@ -1243,10 +1260,47 @@ export function getReportSettings(): Promise<{ reports: ReportConfig }> {
   return apiGet<{ reports: ReportConfig }>('/api/report-settings')
 }
 
-export function saveReportSettings(config: ReportConfig): Promise<{ ok: boolean; reports: ReportConfig }> {
+export function saveReportSettings(
+  config: ReportConfig,
+): Promise<{ ok: boolean; reports: ReportConfig }> {
   return apiPost<{ ok: boolean; reports: ReportConfig }>('/api/report-settings', config)
 }
 
-export function runReport(kind: 'weekly' | 'monthly'): Promise<{ ok: boolean; sent: boolean; kind: string }> {
+export function runReport(
+  kind: 'weekly' | 'monthly',
+): Promise<{ ok: boolean; sent: boolean; kind: string }> {
   return apiPost<{ ok: boolean; sent: boolean; kind: string }>(`/api/reports/run?kind=${kind}`)
+}
+
+export interface SmartRoutingSettings {
+  mode: 'off' | 'observe' | 'active'
+  windowSeconds: number
+  weightLatency: number
+  weightErrors: number
+}
+
+export interface RouteSignal {
+  suffix: string
+  success: number
+  failure: number
+  errorRate: number
+  latencyMs: number
+  score: number
+}
+
+export interface SmartRoutingPayload {
+  config: SmartRoutingSettings
+  signals?: RouteSignal[]
+  scores?: Record<string, number>
+  updatedAt?: number
+}
+
+export async function getSmartRouting(): Promise<SmartRoutingPayload> {
+  return apiGet<SmartRoutingPayload>('/api/smart-routing')
+}
+
+export async function saveSmartRouting(
+  payload: SmartRoutingSettings,
+): Promise<{ ok: boolean; config: SmartRoutingSettings }> {
+  return apiPost('/api/smart-routing', payload)
 }

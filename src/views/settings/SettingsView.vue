@@ -208,6 +208,7 @@
         <DiagnosticsView v-else-if="view === 'diagnostics'" />
         <BudgetAlertsView v-else-if="view === 'budget-alerts'" />
         <ReviewQualityView v-else-if="view === 'review-quality'" />
+        <SmartRoutingView v-else-if="view === 'smart-routing'" />
         <CostAttributionView v-else-if="view === 'cost-attribution'" />
         <CacheInsightsView v-else-if="view === 'cache-insights'" />
         <ReportSettingsView v-else-if="view === 'report-settings'" />
@@ -290,6 +291,7 @@ import QuotaRequestsView from './views/QuotaRequestsView.vue'
 import DiagnosticsView from './views/DiagnosticsView.vue'
 import BudgetAlertsView from './views/BudgetAlertsView.vue'
 import ReviewQualityView from './views/ReviewQualityView.vue'
+import SmartRoutingView from './views/SmartRoutingView.vue'
 import CostAttributionView from './views/CostAttributionView.vue'
 import CacheInsightsView from './views/CacheInsightsView.vue'
 import ReportSettingsView from './views/ReportSettingsView.vue'
