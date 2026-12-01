@@ -347,6 +347,9 @@ async function submitRequest(): Promise<void> {
 </script>
 
 <style scoped>
+.metrics {
+  margin-bottom: 18px;
+}
 .card :deep(.quota) {
   max-width: 100%;
   min-width: 0;

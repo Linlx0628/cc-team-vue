@@ -7,17 +7,7 @@
     </div>
 
     <template v-else-if="usage">
-      <div v-if="usage.quotaNotice?.length" class="notice-stack">
-        <p
-          v-for="notice in usage.quotaNotice"
-          :key="notice.kind"
-          class="notice"
-          :class="noticeClass(notice.tone)"
-        >
-          <strong>{{ notice.title }}</strong> · {{ notice.text }}
-        </p>
-      </div>
-
+      <div class="overview-top">
       <!-- 1. 签到行动卡：进入页面第一块，两种计费模式都展示 -->
       <section
         class="card checkin-hero"
@@ -195,7 +185,18 @@
             </span>
           </div>
         </div>
+        <div v-if="usage.quotaNotice?.length" class="notice-stack notice-stack--inline">
+          <p
+            v-for="notice in usage.quotaNotice"
+            :key="notice.kind"
+            class="notice"
+            :class="noticeClass(notice.tone)"
+          >
+            <strong>{{ notice.title }}</strong> · {{ notice.text }}
+          </p>
+        </div>
       </article>
+      </div>
 
       <!-- 3. 点数模式：KPI 之后展示请求方案（决策点在数据之后） -->
 
@@ -653,7 +654,39 @@ async function doCheckin(): Promise<void> {
 .overview-section {
   display: flex;
   flex-direction: column;
+  gap: 24px;
+}
+
+.overview-top {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 20px;
+  align-items: stretch;
+}
+.overview-top .checkin-hero {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 20px;
+}
+.overview-top .hero-stats {
+  align-self: stretch;
+  padding: 12px 0 0;
+  border-left: 0;
+  border-top: 1px solid color-mix(in srgb, var(--area) 22%, transparent);
+}
+.overview-top .hero-stat {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+}
+.overview-top .notice-stack--inline {
+  margin-top: 14px;
+}
+@media (max-width: 1100px) {
+  .overview-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ── 签到行动卡 ─────────────────────────────────────────── */

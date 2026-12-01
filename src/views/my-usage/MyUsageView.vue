@@ -746,7 +746,7 @@ function refetchUsage(): void {
 .member-nav {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   flex: 1;
   min-width: 0;
   overflow-x: auto;
@@ -756,7 +756,7 @@ function refetchUsage(): void {
   display: none;
 }
 .member-tab {
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: 13px;
@@ -809,7 +809,7 @@ function refetchUsage(): void {
   padding: 20px 28px 0;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 .member-page-head {
   align-items: flex-start;
@@ -834,7 +834,7 @@ function refetchUsage(): void {
   white-space: nowrap;
 }
 .member-filter-card {
-  padding: 16px 18px;
+  padding: 12px 16px;
 }
 .mf-grid {
   display: flex;

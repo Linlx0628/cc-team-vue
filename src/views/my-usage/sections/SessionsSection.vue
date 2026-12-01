@@ -195,6 +195,9 @@ function formatTime(value?: string): string {
 </script>
 
 <style scoped>
+.metrics {
+  margin-bottom: 18px;
+}
 .skeleton-table {
   display: block;
   height: 160px;

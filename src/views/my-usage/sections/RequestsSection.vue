@@ -165,6 +165,9 @@ function turnKindLabel(kind?: string): string {
 .date-input {
   width: 150px;
 }
+.metrics {
+  margin-bottom: 18px;
+}
 .table-wrap.table-scroll {
   margin-bottom: 12px;
 }
