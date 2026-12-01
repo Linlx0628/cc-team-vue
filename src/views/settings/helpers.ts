@@ -53,6 +53,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   { key: 'diagnostics', label: '诊断工具', hint: '一键排障包' },
   { key: 'budget-alerts', label: '预算告警', hint: '月度预算 / 用量异常' },
   { key: 'review-quality', label: '评审质量', hint: '趋势 / 门禁' },
+  { key: 'cost-attribution', label: '成本归因', hint: '项目 / 仓库 / 成员' },
   { key: 'quota-requests', label: '加量申请', hint: '成员申请处理' },
 ]
 

@@ -1136,3 +1136,44 @@ export function getReviewQuality(days = 30, repo = ''): Promise<ReviewQuality> {
 export function getReviewGate(repo: string): Promise<ReviewGateResult> {
   return apiGet<ReviewGateResult>(`/api/review/gate${qs({ repo })}`)
 }
+
+export interface CostAttributionRow {
+  key: string
+  name: string
+  runs?: number
+  requests: number
+  inputTokens: number
+  outputTokens: number
+  cacheCreation: number
+  cacheRead: number
+  weightedTokens: number
+  cost: number
+  priced: boolean
+  unresolved?: number
+}
+
+export interface CostAttributionReport {
+  from: string
+  to: string
+  dimension: 'project' | 'repo' | 'member'
+  rows: CostAttributionRow[]
+  totalCost: number
+  totalWeightedTokens: number
+  unpriced: string[]
+  generatedAt: string
+  note: string
+}
+
+export type CostDimension = 'project' | 'repo' | 'member'
+
+export function getCostAttribution(dimension: CostDimension, from: string, to: string): Promise<CostAttributionReport> {
+  return apiGet<CostAttributionReport>(`/api/cost-attribution${qs({ dimension, from, to })}`)
+}
+
+export async function downloadCostAttribution(dimension: CostDimension, from: string, to: string): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`/api/cost-attribution${qs({ dimension, from, to, format: 'csv' })}`, { credentials: 'include' })
+  if (!res.ok) throw new Error(`导出失败：HTTP ${res.status}`)
+  const disposition = res.headers.get('Content-Disposition') ?? ''
+  const match = /filename="([^"]+)"/.exec(disposition)
+  return { blob: await res.blob(), filename: match?.[1] ?? `cost-attribution-${dimension}.csv` }
+}
