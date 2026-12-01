@@ -49,6 +49,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   { key: 'notifier', label: '通知设置', hint: 'Webhook / 邮件' },
   { key: 'upstream', label: '上游额度', hint: '余额巡检' },
   { key: 'data', label: '数据管理', hint: '导入 / 清理 / 备份' },
+  { key: 'migration', label: '数据迁移', hint: '从旧版 Node 导入' },
   { key: 'audit', label: '操作日志', hint: '审计记录' },
   { key: 'diagnostics', label: '诊断工具', hint: '一键排障包' },
   { key: 'budget-alerts', label: '预算告警', hint: '月度预算 / 用量异常' },
@@ -86,6 +87,6 @@ export const NAV_GROUPS: SettingsNavGroup[] = [
   },
   {
     title: '系统与运维',
-    items: navItems(['global-proxy', 'upstream', 'review', 'data', 'audit', 'diagnostics']),
+    items: navItems(['global-proxy', 'upstream', 'review', 'data', 'migration', 'audit', 'diagnostics']),
   },
 ]

@@ -281,6 +281,39 @@ export function apiText(path: string): Promise<string> {
 }
 
 /** 兼容旧版：以表单（_csrf 字段）提交设置。新后端同时接受 JSON，这里统一用 JSON。 */
+/**
+ * postMultipart 上传文件类表单（如旧版数据迁移）。复用 CSRF、错误体解析与
+ * 401 处理，但由浏览器自行设置 multipart boundary，因此不经过 JSON 通道。
+ */
+export async function postMultipart<T>(path: string, form: FormData): Promise<T> {
+  const headers = new Headers({ Accept: 'application/json' })
+  const token = csrfToken()
+  if (token) headers.set('X-CSRF-Token', token)
+  let response: RawResponse
+  try {
+    const res = await fetch(path, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: form,
+    })
+    const contentType = res.headers.get('content-type') ?? ''
+    let body: unknown
+    if (res.status !== 204) {
+      body = contentType.includes('application/json')
+        ? await res.json().catch(() => undefined)
+        : await res.text()
+    }
+    response = { status: res.status, contentType, body }
+  } catch (error) {
+    throw error
+  }
+  if (response.status === 401) onUnauthorized?.()
+  if (response.status < 200 || response.status >= 300) throw errorFrom(response)
+  invalidateApiCache()
+  return response.body as T
+}
+
 export function postForm<T>(path: string, values: Record<string, string>): Promise<T> {
   return apiPost<T>(path, values)
 }

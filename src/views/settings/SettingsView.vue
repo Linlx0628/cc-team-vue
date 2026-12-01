@@ -206,6 +206,7 @@
         <AuditView v-else-if="view === 'audit'" />
         <QuotaRequestsView v-else-if="view === 'quota-requests'" />
         <DiagnosticsView v-else-if="view === 'diagnostics'" />
+        <MigrationView v-else-if="view === 'migration'" />
         <BudgetAlertsView v-else-if="view === 'budget-alerts'" />
         <ReviewQualityView v-else-if="view === 'review-quality'" />
         <SmartRoutingView v-else-if="view === 'smart-routing'" />
@@ -289,6 +290,7 @@ import DataView from './views/DataView.vue'
 import AuditView from './views/AuditView.vue'
 import QuotaRequestsView from './views/QuotaRequestsView.vue'
 import DiagnosticsView from './views/DiagnosticsView.vue'
+import MigrationView from './views/MigrationView.vue'
 import BudgetAlertsView from './views/BudgetAlertsView.vue'
 import ReviewQualityView from './views/ReviewQualityView.vue'
 import SmartRoutingView from './views/SmartRoutingView.vue'
@@ -325,6 +327,7 @@ const NAV_ICONS: Record<string, string> = {
     'M6 3.5h8a1 1 0 011 1v12l-2.5-1.6L10 16.5l-2.5-1.6L5 16.5v-12a1 1 0 011-1zM7.8 7.5h4.4M7.8 10h4.4M7.8 12.5h3',
   'quota-requests': 'M10 3v10M10 13l-3-3M10 13l3-3M4 16.5h12',
   diagnostics: 'M10 3.5l6 3.2v6.6L10 16.5l-6-3.2V6.7zM10 8.5v4M8 10.5h4',
+  migration: 'M4 10h11M11 6l4 4-4 4M4 5.5h3M4 10h3M4 14.5h3',
 }
 
 /** 设置导航分组的区域配色：方案额度=青绿、成员通知=蓝、系统运维=紫。 */

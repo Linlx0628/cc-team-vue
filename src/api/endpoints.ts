@@ -5,7 +5,7 @@
  */
 
 import { isMockActive } from './client'
-import { apiDelete, apiGet, apiGetQuiet, apiPost, apiPut, apiText } from './client'
+import { apiDelete, apiGet, apiGetQuiet, apiPost, apiPut, apiText, postMultipart } from './client'
 import {
   adaptAdminSettings,
   adaptConcurrency,
@@ -737,6 +737,65 @@ export async function downloadDiagnostics(): Promise<{ blob: Blob; filename: str
     blob: await res.blob(),
     filename: match?.[1] ?? 'cc-team-diagnostics.zip',
   }
+}
+
+export interface LegacyMigrationInfo {
+  running: boolean
+  driver: string
+  dsnMasked: string
+  targetLabel: string
+  tables: number
+  maxUploadMB: number
+  configPath: string
+  hint: string
+}
+
+export interface LegacyMigrationTable {
+  table: string
+  source: number
+  inserted: number
+  skipped: number
+  note?: string
+}
+
+export interface LegacyMigrationReport {
+  mode: 'preview' | 'import'
+  sourceName: string
+  sourceSize: number
+  driver: string
+  dsnMasked: string
+  tables: LegacyMigrationTable[]
+  totalRead: number
+  totalWrite: number
+  warnings?: string[]
+  verify?: Record<string, number[]>
+  mismatched?: string[]
+  configApplied: boolean
+  configBackup?: string
+  tookMs: number
+  startedAt: string
+}
+
+export async function getLegacyMigrationInfo(): Promise<LegacyMigrationInfo> {
+  return apiGet<LegacyMigrationInfo>('/api/migrations/legacy')
+}
+
+export async function analyzeLegacyMigration(file: File): Promise<LegacyMigrationReport> {
+  const form = new FormData()
+  form.append('file', file)
+  return postMultipart<LegacyMigrationReport>('/api/migrations/legacy/analyze', form)
+}
+
+export async function importLegacyMigration(
+  file: File,
+  options: { confirm: string; backupConfirmed: boolean; configFile?: File | null },
+): Promise<LegacyMigrationReport> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('confirm', options.confirm)
+  form.append('backupConfirmed', options.backupConfirmed ? '1' : '0')
+  if (options.configFile) form.append('config', options.configFile)
+  return postMultipart<LegacyMigrationReport>('/api/migrations/legacy/import', form)
 }
 
 export interface QuotaRequestsQuery {
