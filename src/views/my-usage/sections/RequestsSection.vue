@@ -62,9 +62,16 @@
                 <th class="num">输出</th>
                 <th class="num">缓存读</th>
                 <th class="num">缓存写</th>
-                <th class="num" title="计费计权 = 输入/输出/缓存折算后乘以点数倍率与计费系数；扣点 = 计费计权 ÷ 10000">计费计权</th>
+                <th
+                  class="num"
+                  title="计费计权 = 输入/输出/缓存折算后乘以点数倍率与计费系数；扣点 = 计费计权 ÷ 10000"
+                >
+                  计费计权
+                </th>
                 <th class="num">扣点</th>
                 <th class="num">倍率</th>
+                <th class="num" title="网关收到请求到响应结束的总耗时">耗时</th>
+                <th class="num" title="输出 Token ÷ 总耗时">速度</th>
               </tr>
             </thead>
             <tbody>
@@ -85,9 +92,11 @@
                 <td class="num">
                   {{ row.pointRate === undefined ? '—' : fmtMultiplier(row.pointRate) }}
                 </td>
+                <td class="num">{{ row.durationMs ? fmtDuration(row.durationMs) : '—' }}</td>
+                <td class="num">{{ outputSpeed(row) }}</td>
               </tr>
               <tr v-if="rows.length === 0 && !query.isPending.value">
-                <td colspan="12" class="table-empty">当天暂无请求记录</td>
+                <td colspan="14" class="table-empty">当天暂无请求记录</td>
               </tr>
             </tbody>
           </table>
@@ -109,7 +118,8 @@
         </div>
 
         <p class="card-hint">
-          仅记录点数模式下的成功请求；扣点 = 计费计权 Token ÷ 10000，计费计权已含点数倍率与计费系数。明细保留
+          仅记录点数模式下的成功请求；扣点 = 计费计权 Token ÷
+          10000，计费计权已含点数倍率与计费系数。明细保留
           {{ retentionDays }} 天。额度池模式的请求不产生点数明细。
         </p>
       </template>
@@ -122,7 +132,7 @@ import { computed, ref } from 'vue'
 import { useInfiniteQuery } from '@tanstack/vue-query'
 
 import { getMyRequests } from '@/api/endpoints'
-import { clientLabel, fmtMultiplier, fmtNum, fmtPoints } from '@/utils/format'
+import { clientLabel, fmtDuration, fmtMultiplier, fmtNum, fmtPoints } from '@/utils/format'
 import { todayBJ } from '@/utils/time'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -145,6 +155,13 @@ const enabled = computed(() => firstPage.value?.enabled)
 const summary = computed(() => firstPage.value?.summary ?? {})
 const total = computed(() => firstPage.value?.total ?? rows.value.length)
 const retentionDays = computed(() => firstPage.value?.retentionDays ?? 90)
+
+function outputSpeed(row: { durationMs?: number; outputTokens?: number }): string {
+  const ms = Number(row.durationMs ?? 0)
+  const out = Number(row.outputTokens ?? 0)
+  if (!ms || !out || ms <= 0) return '—'
+  return `${(out / (ms / 1000)).toFixed(1)} tok/s`
+}
 
 function turnKindLabel(kind?: string): string {
   if (!kind) return '—'

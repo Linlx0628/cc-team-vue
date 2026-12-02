@@ -36,7 +36,18 @@
           </thead>
           <tbody>
             <tr v-for="row in rows" :key="row.key">
-              <td class="mono-sm users-key-cell" :title="row.key">{{ row.key }}</td>
+              <td
+                class="mono-sm users-key-cell"
+                :class="{ 'is-copied': copiedKey === row.key }"
+                title="点击复制虚拟 Key"
+                role="button"
+                tabindex="0"
+                @click="copyKey(row)"
+                @keydown.enter="copyKey(row)"
+              >
+                {{ row.key }}
+                <span class="users-key-copy">{{ copiedKey === row.key ? '已复制' : '复制' }}</span>
+              </td>
               <td>
                 <input
                   v-model="row.username"
@@ -107,6 +118,7 @@ const emit = defineEmits<{ saved: [] }>()
 const queryClient = useQueryClient()
 
 const rows = ref<Row[]>([])
+const copiedKey = ref('')
 const newKey = ref('')
 const newName = ref('')
 const message = ref('')
@@ -142,6 +154,32 @@ function toDateInput(value: string | number): string {
 function randomKey(): string {
   const text = Math.random().toString(36).slice(2, 10)
   return `jx-${text}`
+}
+
+async function copyKey(row: Row): Promise<void> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(row.key)
+    } else {
+      const input = document.createElement('textarea')
+      input.value = row.key
+      input.style.position = 'fixed'
+      input.style.opacity = '0'
+      document.body.appendChild(input)
+      input.select()
+      document.execCommand('copy')
+      document.body.removeChild(input)
+    }
+    copiedKey.value = row.key
+    window.setTimeout(() => {
+      if (copiedKey.value === row.key) copiedKey.value = ''
+    }, 1600)
+    message.value = `已复制虚拟 Key：${row.key}`
+    messageTone.value = 'ok'
+  } catch {
+    message.value = '复制失败，请手动选择 Key 文本复制'
+    messageTone.value = 'bad'
+  }
 }
 
 async function saveUser(row: Row): Promise<void> {
@@ -217,6 +255,23 @@ async function invalidate(): Promise<void> {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.users-key-cell:hover {
+  color: var(--accent);
+}
+.users-key-cell.is-copied {
+  color: var(--accent);
+}
+.users-key-copy {
+  margin-left: 8px;
+  font-size: 10px;
+  opacity: 0.55;
+}
+.users-key-cell:hover .users-key-copy,
+.users-key-cell.is-copied .users-key-copy {
+  opacity: 1;
 }
 
 .users-table th:nth-child(3) {
