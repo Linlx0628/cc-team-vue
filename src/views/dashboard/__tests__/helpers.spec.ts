@@ -4,8 +4,8 @@ import { defaultFilters, hourSeries } from '../helpers'
 
 const filters = { ...defaultFilters(), start: '2026-12-02', end: '2026-12-02' }
 
-function stats(hourly: Record<string, unknown>) {
-  return { hourly: { '2026-12-02': hourly } } as never
+function stats(hourly: Record<string, unknown>, bucketMinutes?: number) {
+  return { hourly: { '2026-12-02': hourly }, bucketMinutes } as never
 }
 
 describe('hourSeries 15 分钟兼容', () => {
@@ -31,6 +31,21 @@ describe('hourSeries 15 分钟兼容', () => {
       filters,
     )
     expect(rows.slice(0, 4).map((row) => row.requests)).toEqual([5, 5, 10, 10])
+  })
+
+  it('后端声明 15 分钟桶时，即使只有 :00/:30 也不缩放', () => {
+    const { rows } = hourSeries(
+      stats(
+        {
+          '00:00': { requests: 10, inputTokens: 100, outputTokens: 0 },
+          '00:30': { requests: 20, inputTokens: 200, outputTokens: 0 },
+        },
+        15,
+      ),
+      filters,
+    )
+    expect(rows[0].requests).toBe(10)
+    expect(rows[2].requests).toBe(20)
   })
 
   it('更早的整点键拆四格、权重 0.25', () => {

@@ -473,7 +473,7 @@ export function hourSeries(
   const hours = (stats?.hourly?.[date] ?? {}) as Record<string, unknown>
   const users = new Set(visibleUsers(stats, filters))
   // 当天有 :15/:45 键就是新 15 分钟数据；只有 :30 或整点键的是旧半小时数据。
-  const legacy = legacyHalfHourDay(hours)
+  const legacy = stats?.bucketMinutes === 15 ? false : legacyHalfHourDay(hours)
   const rows = QUARTER_HOUR_LABELS.map((label) => {
     if (!legacy) {
       const direct = hours[label]
@@ -557,7 +557,7 @@ export function hourModelSeries(
 ): TrendChartData | null {
   const date = filters.start || filters.end || todayBJ()
   const hours = (stats?.hourlyModels?.[date] ?? {}) as Record<string, Record<string, ModelUsageRow>>
-  const legacy = legacyHalfHourDay(hours)
+  const legacy = stats?.bucketMinutes === 15 ? false : legacyHalfHourDay(hours)
   const totals: Record<string, number> = {}
   for (const perModel of Object.values(hours)) {
     for (const [model, row] of Object.entries(perModel)) {

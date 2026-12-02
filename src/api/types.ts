@@ -250,6 +250,8 @@ export interface ProfileRateSummary {
 
 /** GET /api/stats 的完整返回（旧版一次性合并返回，字段按 section 裁剪）。 */
 export interface StatsPayload {
+  /** 24h 图表桶宽（分钟）；新版后端返回 15，旧版无此字段。 */
+  bucketMinutes?: number
   users?: Record<string, UserUsage>
   daily?: DailyUsage
   models?: Record<string, ModelUsageRow>
