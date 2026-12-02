@@ -54,6 +54,9 @@ async function handleSignOut(): Promise<void> {
           <span class="nav-dot" aria-hidden="true" />
           <span>{{ item.label }}</span>
         </RouterLink>
+      </nav>
+
+      <nav class="nav-section nav-utility" aria-label="辅助入口">
         <RouterLink
           to="/settings/profiles"
           class="nav-link nav-settings"
@@ -69,9 +72,6 @@ async function handleSignOut(): Promise<void> {
           </span>
           <span>设置</span>
         </RouterLink>
-      </nav>
-
-      <nav class="nav-section nav-utility" aria-label="辅助入口">
         <RouterLink
           to="/my-usage/overview"
           class="nav-link"
