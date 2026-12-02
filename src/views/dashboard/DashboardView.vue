@@ -15,7 +15,7 @@ import type { StatsPayload } from '@/api/types'
 import AppDialog from '@/components/ui/AppDialog.vue'
 import { useUiStore } from '@/stores/ui'
 import { fmtCompact } from '@/utils/format'
-import { PERIOD_LABELS, type Period, bjClock, todayBJ, weekStart } from '@/utils/time'
+import { PERIOD_LABELS, type Period, addDays, bjClock, todayBJ, weekStart } from '@/utils/time'
 
 import ClientsWorkspace from './workspaces/ClientsWorkspace.vue'
 import ConcurrencyWorkspace from './workspaces/ConcurrencyWorkspace.vue'
@@ -113,6 +113,14 @@ const effectiveRange = computed<{ start: string; end: string }>(() => {
   }
   return periodWindow(filters.period)
 })
+// 图表需要比“今日指标卡”更长的数据：Token趋势近3个月、方案请求近1个月。
+// 未填日期时一次拉足90天，由各图表在前端按自己的窗口裁剪；填了日期则严格按日期。
+const statsFetchRange = computed(() => {
+  const today = todayBJ()
+  const start = filters.start || addDays(today, -89)
+  const end = filters.end || today
+  return start <= end ? { start, end } : { start: end, end: start }
+})
 const periodOptions = (Object.keys(PERIOD_LABELS) as Period[]).map((period) => ({
   value: period,
   label: PERIOD_LABELS[period],
@@ -137,8 +145,8 @@ const statsQuery = useQuery({
     filters.profile,
     filters.protocol,
     filters.user,
-    effectiveRange.value.start,
-    effectiveRange.value.end,
+    statsFetchRange.value.start,
+    statsFetchRange.value.end,
     refreshTick.value,
   ]),
   queryFn: () =>
@@ -147,8 +155,8 @@ const statsQuery = useQuery({
       profile: filters.profile === 'all' ? undefined : filters.profile,
       protocol: filters.protocol === 'all' ? undefined : filters.protocol,
       user: filters.user === 'all' ? undefined : filters.user,
-      start: effectiveRange.value.start || undefined,
-      end: effectiveRange.value.end || undefined,
+      start: statsFetchRange.value.start || undefined,
+      end: statsFetchRange.value.end || undefined,
     }),
   enabled: computed(() => STATS_WORKSPACES.has(workspace.value)),
   refetchInterval: computed(() =>
