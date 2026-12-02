@@ -59,7 +59,7 @@ async function handleSignOut(): Promise<void> {
       <nav class="nav-section nav-utility" aria-label="辅助入口">
         <RouterLink
           to="/settings/profiles"
-          class="nav-link nav-settings"
+          class="nav-link"
           :class="{ active: route.name === 'settings' }"
         >
           <span class="nav-ico">
