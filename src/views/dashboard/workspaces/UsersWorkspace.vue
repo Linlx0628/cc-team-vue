@@ -23,6 +23,7 @@ const props = defineProps<{
 }>()
 
 const sort = ref<'total' | 'requests' | 'today'>('total')
+const tokenMode = ref<'inputOutput' | 'total'>('inputOutput')
 const focusOnly = ref(false)
 
 const rows = computed(() =>
@@ -51,7 +52,18 @@ const visible = computed(() =>
 )
 
 const chart = computed(() =>
-  horizontalChart(userDistribution(props.stats, props.filters).slice(0, 12)),
+  horizontalChart(
+    userDistribution(
+      props.stats,
+      props.filters,
+      tokenMode.value === 'inputOutput' ? 'inputOutput' : 'total',
+    ).slice(0, 12),
+  ),
+)
+const rangeLabel = computed(() =>
+  props.filters.start && props.filters.end
+    ? `${props.filters.start} ~ ${props.filters.end}`
+    : '',
 )
 
 const totalRequests = computed(() => rows.value.reduce((sum, row) => sum + row.usage.requests, 0))
@@ -104,13 +116,20 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
       <header class="card-head">
         <div>
           <h2 class="card-title">用户用量分布</h2>
-          <p class="card-hint">按用户聚合 · 含缓存 Token（不含缓存写入/命中时口径为输入 + 输出）</p>
+          <p class="card-hint">
+            <template v-if="rangeLabel">{{ rangeLabel }} · </template>按用户聚合 ·
+            {{ tokenMode === 'inputOutput' ? '输入 + 输出（不含缓存）' : '总 Token（含缓存）' }}
+          </p>
         </div>
         <div class="card-tools">
           <label class="check-line">
             <input v-model="focusOnly" type="checkbox" />
             <span>只看配额高水位</span>
           </label>
+          <select v-model="tokenMode" class="select" aria-label="Token 统计口径">
+            <option value="inputOutput">输入 + 输出</option>
+            <option value="total">总 Token（含缓存）</option>
+          </select>
           <select v-model="sort" class="select" aria-label="用户排序">
             <option value="total">按总用量</option>
             <option value="requests">按请求数</option>

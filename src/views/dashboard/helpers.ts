@@ -342,6 +342,7 @@ export function horizontalChart(
 export function userDistribution(
   stats: StatsPayload | undefined,
   filters: DashboardFilters,
+  tokenMode: 'total' | 'inputOutput' = 'total',
 ): NamedValue[] {
   const users = new Set(visibleUsers(stats, filters))
   const totals = new Map<string, UsageRow>()
@@ -361,7 +362,12 @@ export function userDistribution(
     .map(([key, row]) => ({
       key,
       label: userLabel(stats, key),
-      value: rowValue(row, filters.metric),
+      value:
+        filters.metric === 'requests'
+          ? row.requests
+          : tokenMode === 'inputOutput'
+            ? row.inputTokens + row.outputTokens
+            : totalTokens(row),
       meta: { requests: row.requests, tokens: totalTokens(row) },
     }))
     .filter((item) => item.value > 0)
