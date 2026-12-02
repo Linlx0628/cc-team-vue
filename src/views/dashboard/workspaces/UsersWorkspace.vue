@@ -165,7 +165,11 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
                     class="quota-line"
                   >
                     <span class="mono-xs muted">{{ suffix }}</span>
-                    <QuotaBar :pct="cell.pct" :label="suffix" />
+                    <QuotaBar
+                      :pct="cell.pct"
+                      :label="suffix"
+                      :detail="`已用 ${fmtCompact(cell.used)} / ${fmtCompact(cell.limit)}`"
+                    />
                   </div>
                   <span v-if="quotaCells(row).length > 2" class="mono-xs muted">
                     +{{ quotaCells(row).length - 2 }} 个额度池

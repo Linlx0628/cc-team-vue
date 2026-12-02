@@ -13,13 +13,13 @@
               </template>
               <template v-else>
                 配额倍率按高峰/低谷分别计算；计权用量 = (输入 + 输出 + 缓存读×{{
-                  fmtRatio(usage.quota.cacheReadQuotaRate ?? 0)
+                  fmtMultiplier(usage.quota.cacheReadQuotaRate ?? 0)
                 }}) × 倍率。
               </template>
             </p>
           </div>
           <span class="badge" :class="usage.quota.inPeak ? 'badge-warn' : 'badge-ok'">
-            当前{{ usage.quota.inPeak ? '高峰' : '低谷' }} · {{ fmtRatio(usage.quota.rate) }}
+            当前{{ usage.quota.inPeak ? '高峰' : '低谷' }} · {{ fmtMultiplier(usage.quota.rate) }}
           </span>
         </header>
         <div class="table-wrap table-scroll">
@@ -27,37 +27,35 @@
             <thead>
               <tr>
                 <th>模型</th>
-                <th class="num">高峰倍率</th>
-                <th class="num">低谷倍率</th>
+                <th class="num">{{ isPoints ? '高峰点数倍率' : '高峰倍率' }}</th>
+                <th class="num">{{ isPoints ? '低谷点数倍率' : '低谷倍率' }}</th>
                 <th v-if="isPoints" class="num">当前点数/百万</th>
-                <th class="num">上下文</th>
-                <th>多模态</th>
                 <th>方案</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="row in rateRows" :key="`${row.profile}-${row.model}`">
                 <td class="mono">{{ row.model }}</td>
-                <td class="num">{{ fmtRatio(row.peak) }}</td>
-                <td class="num">{{ fmtRatio(row.offPeak) }}</td>
+                <td class="num">
+                  {{ isPoints ? fmtMultiplier(row.pointPeak ?? row.peak) : fmtMultiplier(row.peak) }}
+                </td>
+                <td class="num">
+                  {{ isPoints ? fmtMultiplier(row.pointOffPeak ?? row.offPeak) : fmtMultiplier(row.offPeak) }}
+                </td>
                 <td v-if="isPoints" class="num">
                   {{ row.pointRate ? fmtNum(Math.round(row.pointRate * 100)) : '—' }}
-                </td>
-                <td class="num">{{ row.contextWindow ? fmtNum(row.contextWindow) : '—' }}</td>
-                <td>
-                  {{ row.multimodal === undefined ? '—' : row.multimodal ? '支持' : '不支持' }}
                 </td>
                 <td>{{ row.profile ?? '—' }}</td>
               </tr>
               <tr v-if="rateRows.length === 0">
-                <td :colspan="isPoints ? 7 : 6" class="table-empty">暂无价目数据</td>
+                <td :colspan="isPoints ? 5 : 4" class="table-empty">暂无价目数据</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p class="card-hint">
-          未单独列出的模型按方案默认倍率（高峰 {{ fmtRatio(defaultPeak) }} / 低谷
-          {{ fmtRatio(defaultOffPeak) }}）计算。
+          未单独列出的模型按方案默认倍率（高峰 {{ fmtMultiplier(defaultPeak) }} / 低谷
+          {{ fmtMultiplier(defaultOffPeak) }}）计算。
         </p>
       </div>
 
@@ -89,9 +87,13 @@
                 <td class="num">{{ fmtTokens(row.used) }}</td>
                 <td class="num">{{ fmtTokens(row.limit) }}</td>
                 <td class="num">{{ fmtTokens(row.remaining) }}</td>
-                <td><QuotaBar :pct="row.pct" :width="120" /></td>
-                <td class="num">{{ fmtRatio(row.rate) }}</td>
-                <td class="num">{{ fmtRatio(row.cacheReadQuotaRate ?? 0) }}</td>
+                <td><QuotaBar
+                  :pct="row.pct"
+                  :width="120"
+                  :detail="`已用 ${fmtTokens(row.used)} / ${fmtTokens(row.limit)}`"
+                /></td>
+                <td class="num">{{ fmtMultiplier(row.rate) }}</td>
+                <td class="num">{{ fmtMultiplier(row.cacheReadQuotaRate ?? 0) }}</td>
               </tr>
               <tr v-if="!usage.profileQuotas?.length">
                 <td colspan="8" class="table-empty">暂无配额数据</td>
@@ -108,7 +110,7 @@
 import { computed } from 'vue'
 
 import type { MyUsageResponse } from '@/api/types'
-import { fmtNum, fmtRatio } from '@/utils/format'
+import { fmtMultiplier, fmtNum } from '@/utils/format'
 import QuotaBar from '@/components/ui/QuotaBar.vue'
 import { fmtTokens } from '../helpers'
 
@@ -116,8 +118,12 @@ const props = defineProps<{ usage?: MyUsageResponse }>()
 
 const isPoints = computed(() => Boolean(props.usage?.points?.enabled))
 const rateRows = computed(() => props.usage?.rateCard ?? props.usage?.rateCards ?? [])
-const defaultPeak = computed(() => rateRows.value[0]?.peak ?? 1)
-const defaultOffPeak = computed(() => rateRows.value[0]?.offPeak ?? 1)
+const defaultPeak = computed(() =>
+  isPoints.value ? (rateRows.value[0]?.pointPeak ?? 1) : (rateRows.value[0]?.peak ?? 1),
+)
+const defaultOffPeak = computed(() =>
+  isPoints.value ? (rateRows.value[0]?.pointOffPeak ?? 0.5) : (rateRows.value[0]?.offPeak ?? 1),
+)
 </script>
 
 <style scoped>

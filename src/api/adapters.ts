@@ -1522,6 +1522,8 @@ export function adaptMyUsage(
           peak: n(planRow.peakQuotaRate, n(model.quotaRate, 1)),
           offPeak: n(planRow.offPeakQuotaRate, n(model.quotaRate, 1)),
           pointRate: n(model.pointRate) || undefined,
+          pointPeak: n(model.pointPeakRate) || undefined,
+          pointOffPeak: n(model.pointOffPeakRate) || undefined,
           contextWindow: n(model.contextWindow) || undefined,
           multimodal: model.multimodal === undefined ? undefined : Boolean(model.multimodal),
           profile: s(planRow.name),

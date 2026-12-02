@@ -1001,8 +1001,22 @@ table.table {
 
 .quota {
   display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.quota-main {
+  display: inline-flex;
   align-items: center;
   gap: 7px;
+}
+
+.quota-detail {
+  color: var(--dim2);
+  font-size: 10.5px;
+  line-height: 1.35;
+  white-space: nowrap;
 }
 
 .quota-track {

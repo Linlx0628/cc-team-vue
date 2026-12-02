@@ -155,7 +155,7 @@
               <td class="num">{{ fmtTokens(row.total) }}</td>
               <td class="num">{{ fmtTokens(row.cacheRead) }}</td>
               <td class="num">{{ fmtTokens(row.cacheWrite) }}</td>
-              <td class="num">{{ fmtRatio(row.rate) }}</td>
+              <td class="num">{{ fmtMultiplier(row.rate) }}</td>
               <td class="num">{{ fmtTokens(row.weighted) }}</td>
               <td v-if="pointsMode" class="num">{{ fmtPoints(row.points) }}</td>
             </tr>
@@ -242,7 +242,7 @@
 import { computed } from 'vue'
 
 import type { MyModelStat, MyUsageResponse } from '@/api/types'
-import { clientLabel, fmtNum, fmtPoints, fmtRatio } from '@/utils/format'
+import { clientLabel, fmtMultiplier, fmtNum, fmtPoints } from '@/utils/format'
 import { HALF_HOUR_LABELS, todayBJ, weekStart } from '@/utils/time'
 import type { AnalysisFilters } from '../helpers'
 import { fmtTokens } from '../helpers'

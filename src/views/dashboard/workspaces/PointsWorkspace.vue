@@ -361,7 +361,11 @@ const usageRows = computed(() => usageQuery.data.value?.rows ?? [])
                 <td class="num mono-sm" :title="usedTitle(user)">{{ usedText(user) }}</td>
                 <td class="num mono-sm">{{ fmtPoints(user.remainingPoints ?? 0) }}</td>
                 <td class="usage-cell">
-                  <QuotaBar :pct="user.pct ?? 0" :width="110" />
+                  <QuotaBar
+                    :pct="user.pct ?? 0"
+                    :width="110"
+                    :detail="`已用 ${usedText(user)} / ${fmtPoints(user.budget?.budgetPoints ?? user.limitPoints ?? 0)} 点`"
+                  />
                 </td>
                 <td class="small muted nowrap" :title="windowNote(user)">
                   {{ user.periodStart ?? '—' }} ~ {{ user.periodEnd ?? '—' }}
