@@ -688,7 +688,7 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
             hint="该日没有写入小时聚合；换一天查看，或确认采集任务仍在运行。"
           />
           <p v-if="hasHourData" class="small muted chart-note">
-            仅统计所选单日的小时槽位；Token 含缓存写入与缓存命中。
+            仅统计所选单日的 15 分钟槽位；Token 含缓存写入与缓存命中。
           </p>
         </template>
         <div v-else class="notice">{{ hourEmptyReason }}</div>
