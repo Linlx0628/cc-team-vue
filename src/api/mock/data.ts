@@ -505,7 +505,7 @@ export interface MockStatsBundle {
 
 export function buildStats(config: AppConfig): MockStatsBundle {
   const daily = buildDaily()
-  // 今日数据用 48 个半小时桶汇总，保证 overview 卡片与 24h 图一致
+  // 今日数据用 96 个 15 分钟桶汇总，保证 overview 卡片与 24h 图一致
   const hourlyDay = buildHourly()
   const hourly: StatsPayload['hourly'] = { [MOCK_TODAY]: hourlyDay }
   const todayRow: Record<string, UsageRow> = {}
@@ -800,12 +800,12 @@ export function buildStats(config: AppConfig): MockStatsBundle {
   return { stats, profiles: MOCK_PROFILES }
 }
 
-/** 今日 48 个半小时桶。 */
+/** 今日 96 个 15 分钟桶。 */
 export function buildHourly(): Record<string, Record<string, UsageRow>> {
   const out: Record<string, Record<string, UsageRow>> = {}
-  for (let slot = 0; slot < 48; slot += 1) {
-    const hour = Math.floor(slot / 2)
-    const minute = slot % 2 === 0 ? '00' : '30'
+  for (let slot = 0; slot < 96; slot += 1) {
+    const hour = Math.floor(slot / 4)
+    const minute = String((slot % 4) * 15).padStart(2, '0')
     // 工作时段曲线：9-12、14-19 为高峰
     const curve =
       hour < 7
@@ -830,7 +830,7 @@ export function buildHourly(): Record<string, Record<string, UsageRow>> {
         outputTokens: Math.round(120_000 * w),
         requests: Math.round(90 * w),
       }
-      const scale = (curve * (0.75 + rand() * 0.5)) / 48
+      const scale = (curve * (0.75 + rand() * 0.5)) / 96
       perUser[user.key] = {
         inputTokens: Math.round(usage.inputTokens * scale),
         outputTokens: Math.round(usage.outputTokens * scale),

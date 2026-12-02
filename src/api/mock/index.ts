@@ -1608,11 +1608,11 @@ export class MockBackend {
       cacheCreationTokens: 0,
       cacheReadTokens: 0,
     }
-    const scaled = 1 / 48
+    const scaled = 1 / 96
     const hours: Record<string, unknown> = {}
-    for (let slot = 0; slot < 48; slot += 1) {
-      const hour = Math.floor(slot / 2)
-      const minute = slot % 2 === 0 ? '00' : '30'
+    for (let slot = 0; slot < 96; slot += 1) {
+      const hour = Math.floor(slot / 4)
+      const minute = String((slot % 4) * 15).padStart(2, '0')
       const curve =
         hour < 7
           ? 0.08

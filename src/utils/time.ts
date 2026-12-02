@@ -130,27 +130,40 @@ export function currentPeriodStart(period: Period): string {
   return periodKey(today, period)
 }
 
-export const HALF_HOUR_LABELS: string[] = Array.from({ length: 48 }, (_, i) => {
-  const h = Math.floor(i / 2)
-  return `${pad(h)}:${i % 2 === 0 ? '00' : '30'}`
+export const QUARTER_HOUR_LABELS: string[] = Array.from({ length: 96 }, (_, i) => {
+  const h = Math.floor(i / 4)
+  const m = (i % 4) * 15
+  return `${pad(h)}:${pad(m)}`
 })
 
+/** @deprecated 旧名，现为 15 分钟粒度；请用 QUARTER_HOUR_LABELS。 */
+export const HALF_HOUR_LABELS = QUARTER_HOUR_LABELS
+
+export function quarterHourLabels(): string[] {
+  return QUARTER_HOUR_LABELS
+}
+
+/** @deprecated 旧名；请用 quarterHourLabels()。 */
 export function halfHourLabels(): string[] {
-  return HALF_HOUR_LABELS
+  return QUARTER_HOUR_LABELS
 }
 
 /**
- * 半小时 bucket key → 槽位下标。
- * 只接受严格 "HH:00" / "HH:30"（旧版兼容逻辑：length===5 且第 3 位是冒号），
- * 非法 key 返回 null。
+ * 15 分钟 bucket key → 槽位下标（0..95）。
+ * 接受严格 "HH:00" / "HH:15" / "HH:30" / "HH:45"；非法 key 返回 null。
  */
-export function halfHourSlot(key: string): number | null {
+export function quarterHourSlot(key: string): number | null {
   if (typeof key !== 'string' || key.length !== 5 || key[2] !== ':') return null
   const hour = Number(key.slice(0, 2))
-  const minute = key.slice(3)
+  const minute = Number(key.slice(3))
   if (!Number.isInteger(hour) || hour < 0 || hour > 23) return null
-  if (minute !== '00' && minute !== '30') return null
-  return hour * 2 + (minute === '30' ? 1 : 0)
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59 || minute % 15 !== 0) return null
+  return hour * 4 + minute / 15
+}
+
+/** @deprecated 旧名；请用 quarterHourSlot()。 */
+export function halfHourSlot(key: string): number | null {
+  return quarterHourSlot(key)
 }
 
 export interface HalfHourSlot<T> {
@@ -160,28 +173,34 @@ export interface HalfHourSlot<T> {
 }
 
 /**
- * 把 { "HH:00"|"HH:30"|"HH": T } 展开成 48 槽的有序数组。
- * 旧版兼容：只有某小时的 "HH:00"/"HH:30" 都不存在时，才把 "HH" 整点键按 0.5 权重
- * 摊到两个半小时槽（历史数据只有整点）。
+ * 把 { "HH:00"|"HH:15"|"HH:30"|"HH:45"|"HH": T } 展开成 96 槽的有序数组。
+ * 旧版兼容：只有某小时的精确桶都不存在时，才把 "HH" 整点键按 0.25 权重
+ * 摊到四个 15 分钟槽（更早的历史数据只有整点）。
  */
-export function halfHourSlots<T>(hours: Record<string, T> | null | undefined): HalfHourSlot<T>[] {
+export function quarterHourSlots<T>(hours: Record<string, T> | null | undefined): HalfHourSlot<T>[] {
   if (!hours) return []
   const slots = new Map<number, HalfHourSlot<T>>()
   for (const [key, value] of Object.entries(hours)) {
-    const index = halfHourSlot(key)
+    const index = quarterHourSlot(key)
     if (index != null) slots.set(index, { index, value, weight: 1 })
   }
   for (const [key, value] of Object.entries(hours)) {
     if (!/^\d{2}$/.test(key)) continue
     const hour = Number(key)
     if (hour > 23) continue
-    const first = hour * 2
-    const second = first + 1
-    if (slots.has(first) || slots.has(second)) continue
-    slots.set(first, { index: first, value, weight: 0.5 })
-    slots.set(second, { index: second, value, weight: 0.5 })
+    const first = hour * 4
+    const any = [0, 1, 2, 3].some((offset) => slots.has(first + offset))
+    if (any) continue
+    for (let offset = 0; offset < 4; offset += 1) {
+      slots.set(first + offset, { index: first + offset, value, weight: 0.25 })
+    }
   }
   return [...slots.values()].sort((a, b) => a.index - b.index)
+}
+
+/** @deprecated 旧名；请用 quarterHourSlots()。 */
+export function halfHourSlots<T>(hours: Record<string, T> | null | undefined): HalfHourSlot<T>[] {
+  return quarterHourSlots(hours)
 }
 
 /** 最近 N 个北京日期（含今天，升序），热力图 / 趋势补零用。 */

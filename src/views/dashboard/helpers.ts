@@ -3,7 +3,14 @@ import type { ChartData, ChartOptions } from 'chart.js'
 import type { ModelUsageRow, StatsPayload, UsageRow } from '@/api/types'
 import { clientLabel, fmtAxis, fmtCompact, totalTokens } from '@/utils/format'
 import type { Period } from '@/utils/time'
-import { addDays, HALF_HOUR_LABELS, periodKey, periodLabel, todayBJ, weekStart } from '@/utils/time'
+import {
+  addDays,
+  QUARTER_HOUR_LABELS,
+  periodKey,
+  periodLabel,
+  todayBJ,
+  weekStart,
+} from '@/utils/time'
 
 export type ProtocolFilter = 'all' | 'anthropic' | 'responses'
 export type MetricKind = 'tokens' | 'requests'
@@ -457,7 +464,7 @@ export function modelDistribution(
     .sort((a, b) => b.value - a.value)
 }
 
-/** 半小时粒度 24h 序列（兼容旧数据 'HH' 整点键与 per-user 嵌套）。 */
+/** 15 分钟粒度 24h 序列（兼容旧版半小时/整点历史键与 per-user 嵌套）。 */
 export function hourSeries(
   stats: StatsPayload | undefined,
   filters: DashboardFilters,
@@ -465,14 +472,25 @@ export function hourSeries(
   const date = filters.start || filters.end || todayBJ()
   const hours = (stats?.hourly?.[date] ?? {}) as Record<string, unknown>
   const users = new Set(visibleUsers(stats, filters))
-  const rows = HALF_HOUR_LABELS.map((label) => {
-    const direct = hours[label]
-    if (direct !== undefined) return sumNestedUsage(direct, users)
-    const legacy = hours[label.slice(0, 2)]
-    if (legacy !== undefined) return scaleUsage(sumNestedUsage(legacy, users), 0.5)
+  // 当天有 :15/:45 键就是新 15 分钟数据；只有 :30 或整点键的是旧半小时数据。
+  const legacy = legacyHalfHourDay(hours)
+  const rows = QUARTER_HOUR_LABELS.map((label) => {
+    if (!legacy) {
+      const direct = hours[label]
+      if (direct !== undefined) return sumNestedUsage(direct, users)
+      // 混合数据里若还有更早的整点键，仍按 4 槽摊开。
+      const hourly = hours[label.slice(0, 2)]
+      if (hourly !== undefined) return scaleUsage(sumNestedUsage(hourly, users), 0.25)
+      return emptyUsage()
+    }
+    const minute = Number(label.slice(3))
+    const half = hours[`${label.slice(0, 2)}:${minute < 30 ? '00' : '30'}`]
+    if (half !== undefined) return scaleUsage(sumNestedUsage(half, users), 0.5)
+    const hourly = hours[label.slice(0, 2)]
+    if (hourly !== undefined) return scaleUsage(sumNestedUsage(hourly, users), 0.25)
     return emptyUsage()
   })
-  return { labels: HALF_HOUR_LABELS, rows }
+  return { labels: QUARTER_HOUR_LABELS, rows }
 }
 
 /** 摊平任意层级的 usage 嵌套（date→slot→userKey→UsageRow 或聚合行）。 */
@@ -491,6 +509,47 @@ export function sumNestedUsage(value: unknown, users: Set<string>): UsageRow {
   return acc
 }
 
+/** 取某个模型在 15 分钟槽的用量，兼容旧版半小时/整点键。 */
+function hourModelRow(
+  hours: Record<string, Record<string, ModelUsageRow>>,
+  label: string,
+  model: string,
+  legacy: boolean,
+): ModelUsageRow | undefined {
+  if (!legacy) {
+    const direct = hours[label]?.[model]
+    if (direct) return direct
+    const hourly = hours[label.slice(0, 2)]?.[model]
+    return hourly ? scaleModelUsage(hourly, 0.25) : undefined
+  }
+  const minute = Number(label.slice(3))
+  const half = hours[`${label.slice(0, 2)}:${minute < 30 ? '00' : '30'}`]?.[model]
+  if (half) {
+    return scaleModelUsage(half, 0.5)
+  }
+  const hourly = hours[label.slice(0, 2)]?.[model]
+  if (hourly) return scaleModelUsage(hourly, 0.25)
+  return undefined
+}
+
+function scaleModelUsage(row: ModelUsageRow, factor: number): ModelUsageRow {
+  return {
+    ...row,
+    requests: row.requests * factor,
+    inputTokens: row.inputTokens * factor,
+    outputTokens: row.outputTokens * factor,
+  }
+}
+
+/** 旧版半小时/整点数据：没有 :15/:45 键，但有 :30 或整点键。 */
+function legacyHalfHourDay(hours: Record<string, unknown>): boolean {
+  const keys = Object.keys(hours)
+  const hasQuarter = keys.some((key) => key.endsWith(':15') || key.endsWith(':45'))
+  const hasHalfHour = keys.some((key) => key.endsWith(':30'))
+  const hasHourly = keys.some((key) => /^\d{2}$/.test(key))
+  return !hasQuarter && (hasHalfHour || hasHourly)
+}
+
 /** 24h 模型 Top6 + 其他（今日 hourModels）。 */
 export function hourModelSeries(
   stats: StatsPayload | undefined,
@@ -498,6 +557,7 @@ export function hourModelSeries(
 ): TrendChartData | null {
   const date = filters.start || filters.end || todayBJ()
   const hours = (stats?.hourlyModels?.[date] ?? {}) as Record<string, Record<string, ModelUsageRow>>
+  const legacy = legacyHalfHourDay(hours)
   const totals: Record<string, number> = {}
   for (const perModel of Object.values(hours)) {
     for (const [model, row] of Object.entries(perModel)) {
@@ -511,7 +571,7 @@ export function hourModelSeries(
     .map(([model]) => model)
   if (models.length === 0) return null
   const top = models.slice(0, 6)
-  const labels = HALF_HOUR_LABELS
+  const labels = QUARTER_HOUR_LABELS
   const datasets: {
     label: string
     data: number[]
@@ -524,7 +584,7 @@ export function hourModelSeries(
     borderDash?: number[]
   }[] = top.map((model, index) => {
     const data = labels.map((label) => {
-      const row = hours[label]?.[model]
+      const row = hourModelRow(hours, label, model, legacy)
       if (!row) return 0
       return filters.metric === 'requests' ? row.requests : row.inputTokens + row.outputTokens
     })

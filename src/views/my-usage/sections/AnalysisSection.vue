@@ -97,7 +97,7 @@
         <header class="card-head">
           <div>
             <h2 class="card-title">24 小时用量</h2>
-            <p class="card-hint">半小时粒度 · 最近有数据的一天</p>
+            <p class="card-hint">15 分钟粒度 · 最近有数据的一天</p>
           </div>
         </header>
         <div class="chart-empty">
@@ -243,7 +243,7 @@ import { computed } from 'vue'
 
 import type { MyModelStat, MyUsageResponse } from '@/api/types'
 import { clientLabel, fmtMultiplier, fmtNum, fmtPoints } from '@/utils/format'
-import { HALF_HOUR_LABELS, todayBJ, weekStart } from '@/utils/time'
+import { QUARTER_HOUR_LABELS, todayBJ, weekStart } from '@/utils/time'
 import type { AnalysisFilters } from '../helpers'
 import { fmtTokens } from '../helpers'
 import ChartCanvas from '@/components/charts/ChartCanvas.vue'
@@ -308,7 +308,7 @@ const hasTrendData = computed(() => {
 
 const hourlyData = computed(() => {
   const hourly = props.usage?.hourly ?? {}
-  const slots = HALF_HOUR_LABELS.filter((slot) => slot in hourly)
+  const slots = QUARTER_HOUR_LABELS.filter((slot) => slot in hourly)
   if (slots.length === 0) return null
   return {
     labels: slots,

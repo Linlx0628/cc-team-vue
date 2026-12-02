@@ -65,14 +65,14 @@ src/
   views/        login / dashboard（15 工作区）/ settings（12 视图）/ my-usage（10 section）/
                 setup / errors
   styles/       editorial-light 设计令牌与全局样式
-  utils/        format / time（北京时间、半小时桶、峰谷）/ browser（复制、下载、防抖）
+  utils/        format / time（北京时间、15 分钟桶、峰谷）/ browser（复制、下载、防抖）
 e2e/            Playwright 冒烟（需先安装浏览器，见下）
 ```
 
 ## 设计约定
 
 - 视觉沿用旧版 editorial-light：`#f7f7f3` 画布、白卡片、细边框、黑色主文字、`#2f6e50` 强调色；无 emoji、无发光、无像素字体。
-- 图表颜色/标签/桶规则与旧版一致：12 色调色板、最近 30 桶趋势、24h 48 个半小时桶、模型横条按行数算高。
+- 图表颜色/标签/桶规则与旧版一致：12 色调色板、最近 30 桶趋势、24h 96 个 15 分钟桶、模型横条按行数算高。
 - 全部时间按北京时间（UTC+8）展示；周起点周一。
 - 轮询只在当前菜单可见且页面未隐藏时进行（Dashboard 30s、并发 5s/30s、成员页 30s、评审通知 60s）。
 - 写接口自动从 `tm_csrf` cookie 读取 CSRF token，放入 `X-CSRF-Token`；401 统一跳转登录（成员页回到 Key 门）。

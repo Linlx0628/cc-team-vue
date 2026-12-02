@@ -10,7 +10,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import MetricCard from '@/components/ui/MetricCard.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import { fmtCompact, fmtNum } from '@/utils/format'
-import { addDays, HALF_HOUR_LABELS, todayBJ } from '@/utils/time'
+import { addDays, QUARTER_HOUR_LABELS, todayBJ } from '@/utils/time'
 
 import { type DashboardFilters, detailRows, userLabel } from '../helpers'
 
@@ -119,11 +119,11 @@ const drillChart = computed(() => {
   const hours = hoursQuery.data.value?.hours ?? {}
   return {
     data: {
-      labels: HALF_HOUR_LABELS,
+      labels: QUARTER_HOUR_LABELS,
       datasets: [
         {
           label: '请求数',
-          data: HALF_HOUR_LABELS.map((label) => hours[label]?.requests ?? 0),
+          data: QUARTER_HOUR_LABELS.map((label) => hours[label]?.requests ?? 0),
           backgroundColor: 'rgba(30,92,67,.25)',
           borderColor: '#2f6e50',
           borderWidth: 1,
@@ -132,7 +132,7 @@ const drillChart = computed(() => {
         },
         {
           label: 'Token',
-          data: HALF_HOUR_LABELS.map(
+          data: QUARTER_HOUR_LABELS.map(
             (label) => (hours[label]?.inputTokens ?? 0) + (hours[label]?.outputTokens ?? 0),
           ),
           type: 'line' as const,
@@ -192,7 +192,7 @@ function onPage(next: number): void {
         <div>
           <h2 class="card-title">明细记录</h2>
           <p class="card-hint">
-            按「日期 · 用户」汇总，点击行可下钻查看当日半小时分布与模型/方案构成（小时明细仅保留近 7
+            按「日期 · 用户」汇总，点击行可下钻查看当日 15 分钟分布与模型/方案构成（小时明细仅保留近 7
             天）
           </p>
         </div>
@@ -292,7 +292,7 @@ function onPage(next: number): void {
             :data="drillChart.data"
             :options="drillChart.options"
             height="320px"
-            aria-label="当日半小时用量"
+            aria-label="当日 15 分钟用量"
           />
           <div class="grid-2">
             <section class="drill-block">

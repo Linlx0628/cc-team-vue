@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  HALF_HOUR_LABELS,
+  QUARTER_HOUR_LABELS,
   addDays,
   bjClock,
   dateRange,
-  halfHourSlot,
-  halfHourSlots,
+  quarterHourSlot,
+  quarterHourSlots,
   inPeakWindow,
   parseClock,
   periodKey,
@@ -45,25 +45,26 @@ describe('time（北京时间口径）', () => {
     expect(periodRange('2026-11-07', 'day')).toEqual({ start: '2026-11-07', end: '2026-11-07' })
   })
 
-  it('半小时桶：严格 HH:00 / HH:30，旧整点键按 0.5 摊开', () => {
-    expect(HALF_HOUR_LABELS).toHaveLength(48)
-    expect(HALF_HOUR_LABELS[0]).toBe('00:00')
-    expect(HALF_HOUR_LABELS[47]).toBe('23:30')
-    expect(halfHourSlot('14:30')).toBe(29)
-    expect(halfHourSlot('14:00')).toBe(28)
-    expect(halfHourSlot('14')).toBeNull()
-    expect(halfHourSlot('14:15')).toBeNull()
+  it('15 分钟桶：严格 HH:00 / HH:15 / HH:30 / HH:45，旧整点键按 0.25 摊开', () => {
+    expect(QUARTER_HOUR_LABELS).toHaveLength(96)
+    expect(QUARTER_HOUR_LABELS[0]).toBe('00:00')
+    expect(QUARTER_HOUR_LABELS[95]).toBe('23:45')
+    expect(quarterHourSlot('14:30')).toBe(58)
+    expect(quarterHourSlot('14:15')).toBe(57)
+    expect(quarterHourSlot('14:00')).toBe(56)
+    expect(quarterHourSlot('14')).toBeNull()
+    expect(quarterHourSlot('14:20')).toBeNull()
 
-    const expanded = halfHourSlots<{ requests: number }>({ '09': { requests: 2 } })
-    expect(expanded).toHaveLength(2)
-    expect(expanded[0]).toMatchObject({ index: 18, weight: 0.5 })
-    expect(expanded[1]).toMatchObject({ index: 19, weight: 0.5 })
+    const expanded = quarterHourSlots<{ requests: number }>({ '09': { requests: 2 } })
+    expect(expanded).toHaveLength(4)
+    expect(expanded[0]).toMatchObject({ index: 36, weight: 0.25 })
+    expect(expanded[3]).toMatchObject({ index: 39, weight: 0.25 })
 
-    const precise = halfHourSlots({ '09:00': 1, '09:30': 2 })
+    const precise = quarterHourSlots({ '09:00': 1, '09:30': 2 })
     expect(precise).toHaveLength(2)
     expect(precise.every((slot) => slot.weight === 1)).toBe(true)
 
-    const mixed = halfHourSlots({ '10:00': 5, '10': 99 })
+    const mixed = quarterHourSlots({ '10:00': 5, '10': 99 })
     expect(mixed).toHaveLength(1)
     expect(mixed[0].value).toBe(5)
   })
