@@ -170,13 +170,30 @@ export function bucketSeries(
     }
   }
   let keys = [...buckets.keys()].sort()
-  if (keys.length === 0) keys = fallbackPeriodKeys(filters.period, count)
-  keys = keys.slice(-count)
+  if (keys.length === 0) {
+    keys = filters.start && filters.end
+      ? rangePeriodKeys(filters.start, filters.end, filters.period)
+      : fallbackPeriodKeys(filters.period, count)
+  }
+  keys = keys.slice(-Math.max(count, keys.length))
   return {
     keys,
     labels: keys.map((key) => periodLabel(key, filters.period)),
     rows: keys.map((key) => buckets.get(key) ?? emptyUsage()),
   }
+}
+
+function rangePeriodKeys(start: string, end: string, period: Period): string[] {
+  if (period === 'week') return [periodKey(weekStart(start), period)]
+  if (period === 'month') return [start.slice(0, 7)]
+  if (period === 'year') return [start.slice(0, 4)]
+  const keys: string[] = []
+  let cur = start
+  while (cur <= end && keys.length < 366) {
+    keys.push(cur)
+    cur = addDays(cur, 1)
+  }
+  return keys
 }
 
 function fallbackPeriodKeys(period: Period, count: number): string[] {

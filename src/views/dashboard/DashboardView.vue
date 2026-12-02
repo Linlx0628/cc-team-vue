@@ -14,7 +14,7 @@ import type { StatsPayload } from '@/api/types'
 import AppDialog from '@/components/ui/AppDialog.vue'
 import { useUiStore } from '@/stores/ui'
 import { fmtCompact } from '@/utils/format'
-import { PERIOD_LABELS, type Period, bjClock, todayBJ } from '@/utils/time'
+import { PERIOD_LABELS, type Period, bjClock, todayBJ, weekStart } from '@/utils/time'
 
 import ClientsWorkspace from './workspaces/ClientsWorkspace.vue'
 import ConcurrencyWorkspace from './workspaces/ConcurrencyWorkspace.vue'
@@ -93,6 +93,25 @@ watch(
 )
 
 const filters = reactive<DashboardFilters>(defaultFilters())
+
+// 与旧 Node 版一致：未填开始/结束日期时，周期决定统计窗口；
+// 填了日期则日期优先，周期只决定聚合粒度。
+function periodWindow(period: Period): { start: string; end: string } {
+  const today = todayBJ()
+  if (period === 'week') return { start: weekStart(today), end: today }
+  if (period === 'month') return { start: `${today.slice(0, 8)}01`, end: today }
+  if (period === 'year') return { start: `${today.slice(0, 4)}-01-01`, end: today }
+  return { start: today, end: today }
+}
+const effectiveRange = computed<{ start: string; end: string }>(() => {
+  if (filters.start || filters.end) {
+    return {
+      start: filters.start || filters.end,
+      end: filters.end || filters.start,
+    }
+  }
+  return periodWindow(filters.period)
+})
 const periodOptions = (Object.keys(PERIOD_LABELS) as Period[]).map((period) => ({
   value: period,
   label: PERIOD_LABELS[period],
@@ -117,8 +136,8 @@ const statsQuery = useQuery({
     filters.profile,
     filters.protocol,
     filters.user,
-    filters.start,
-    filters.end,
+    effectiveRange.value.start,
+    effectiveRange.value.end,
     refreshTick.value,
   ]),
   queryFn: () =>
@@ -127,8 +146,8 @@ const statsQuery = useQuery({
       profile: filters.profile === 'all' ? undefined : filters.profile,
       protocol: filters.protocol === 'all' ? undefined : filters.protocol,
       user: filters.user === 'all' ? undefined : filters.user,
-      start: filters.start || undefined,
-      end: filters.end || undefined,
+      start: effectiveRange.value.start || undefined,
+      end: effectiveRange.value.end || undefined,
     }),
   enabled: computed(() => STATS_WORKSPACES.has(workspace.value)),
   refetchInterval: computed(() =>
@@ -137,6 +156,12 @@ const statsQuery = useQuery({
 })
 
 const stats = computed<StatsPayload | undefined>(() => statsQuery.data.value)
+// 子工作区画图时也使用实际窗口，避免日期未填时仍按“最近30天”生成空坐标轴。
+const chartFilters = computed<DashboardFilters>(() => ({
+  ...filters,
+  start: effectiveRange.value.start,
+  end: effectiveRange.value.end,
+}))
 const loading = computed(() => statsQuery.isPending.value && !stats.value)
 const errorText = computed(() => {
   const error = statsQuery.error.value
@@ -396,8 +421,8 @@ function jobLabel(state: string): string {
         </div>
       </div>
       <p class="filter-hint">
-        {{ workspaceLabel(workspace) }} · 当前筛选仅作用于数据类工作区；趋势图默认展示最近 30
-        个数据桶（当前粒度：{{ PERIOD_LABELS[filters.period] }}），设置日期范围可查看更早数据。
+        {{ workspaceLabel(workspace) }} · 当前筛选仅作用于数据类工作区；未填日期时按当前周期取数（{{ effectiveRange.start }} ~
+        {{ effectiveRange.end }}，粒度：{{ PERIOD_LABELS[filters.period] }}），填写开始/结束日期可查看更早数据。
         <template v-if="filters.profile !== 'all'"> · 方案：{{ profileLabel }}</template>
         <template v-if="upstreamHost"> · 上游：{{ upstreamHost }}</template>
       </p>
@@ -423,15 +448,15 @@ function jobLabel(state: string): string {
     <OverviewWorkspace
       v-if="workspace === 'overview'"
       :stats="stats"
-      :filters="filters"
+      :filters="chartFilters"
       :refresh-tick="refreshTick"
       :generated-at="generatedAt"
       :export-jobs="exportJobs"
     />
-    <UsersWorkspace v-else-if="workspace === 'users'" :stats="stats" :filters="filters" />
-    <ClientsWorkspace v-else-if="workspace === 'clients'" :stats="stats" :filters="filters" />
-    <DetailWorkspace v-else-if="workspace === 'detail'" :stats="stats" :filters="filters" />
-    <ProfilesWorkspace v-else-if="workspace === 'profiles'" :stats="stats" :filters="filters" />
+    <UsersWorkspace v-else-if="workspace === 'users'" :stats="stats" :filters="chartFilters" />
+    <ClientsWorkspace v-else-if="workspace === 'clients'" :stats="stats" :filters="chartFilters" />
+    <DetailWorkspace v-else-if="workspace === 'detail'" :stats="stats" :filters="chartFilters" />
+    <ProfilesWorkspace v-else-if="workspace === 'profiles'" :stats="stats" :filters="chartFilters" />
     <RatesWorkspace
       v-else-if="workspace === 'rates'"
       mode="rates"

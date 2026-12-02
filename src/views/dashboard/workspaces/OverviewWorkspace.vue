@@ -505,7 +505,7 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
       <header class="card-head">
         <div>
           <h2 class="card-title">Token 用量趋势</h2>
-          <p class="card-hint">最近 30 个桶 · 口径：{{ trendBasis }} · 堆叠视图</p>
+          <p class="card-hint">当前窗口 · 口径：{{ trendBasis }} · 堆叠视图</p>
         </div>
         <span class="badge">{{ filters.metric === 'requests' ? '请求数' : '含缓存' }}</span>
       </header>
@@ -691,7 +691,7 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
           <div>
             <h2 class="card-title">方案请求情况</h2>
             <p class="card-hint">
-              最近 30 个桶 · 口径：{{ profileBasis }} · 堆叠视图，{{
+              当前窗口 · 口径：{{ profileBasis }} · 堆叠视图，{{
                 dominantProfile ? `当前领先：${dominantProfile.label}` : '暂无数据'
               }}
             </p>
