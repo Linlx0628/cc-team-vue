@@ -148,7 +148,7 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
         <table class="table">
           <thead>
             <tr>
-              <th>用户</th>
+              <th class="user-col">用户</th>
               <th class="num">请求数</th>
               <th class="num">输入</th>
               <th class="num">输出</th>
@@ -164,10 +164,9 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
           </thead>
           <tbody>
             <tr v-for="row in visible" :key="row.key">
-              <td>
+              <td class="user-col">
                 <div class="user-cell">
                   <strong>{{ row.name }}</strong>
-                  <span class="mono-xs muted">{{ row.key.slice(0, 8) }}****</span>
                 </div>
               </td>
               <td class="num mono-sm">{{ fmtNum(row.usage.requests) }}</td>
@@ -232,6 +231,11 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
 
 .quota-col {
   min-width: 86px;
+  white-space: nowrap;
+}
+
+.user-col {
+  min-width: 116px;
   white-space: nowrap;
 }
 
