@@ -124,7 +124,7 @@ const rangeOptions = [
   { value: 'week', label: '本周' },
   { value: 'month', label: '本月' },
 ]
-const range = ref('today')
+const range = ref('week')
 
 const rangeBounds = computed(() => {
   const today = todayBJ()

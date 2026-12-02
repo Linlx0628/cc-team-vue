@@ -119,6 +119,7 @@ export interface StatsQuery {
   section?: string
   profile?: string
   protocol?: string
+  user?: string
   start?: string
   end?: string
 }

@@ -66,7 +66,6 @@
             </div>
           </template>
           <div class="auth-switch">
-            <RouterLink to="/login">管理员登录 →</RouterLink>
             <a href="/wiki/?scope=member" target="_blank" rel="noreferrer">使用手册</a>
           </div>
         </div>

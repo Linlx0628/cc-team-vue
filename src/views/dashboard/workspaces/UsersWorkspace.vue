@@ -54,6 +54,7 @@ const hotUsers = computed(
 const quotaPoolCount = computed(
   () => new Set(rows.value.flatMap((row) => quotaCells(row).map(([suffix]) => suffix))).size,
 )
+const hasQuotaData = computed(() => rows.value.some((row) => quotaCells(row).length > 0))
 
 function quotaCells(
   row: (typeof rows.value)[number],
@@ -118,7 +119,8 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
       <header class="card-head">
         <div>
           <h2 class="card-title">用户用量明细</h2>
-          <p class="card-hint">配额列为各方案 / 额度池占比：绿 &lt; 70%、橙 70–90%、红 ≥ 90%</p>
+          <p v-if="hasQuotaData" class="card-hint">配额列为各方案 / 额度池占比：绿 &lt; 70%、橙 70–90%、红 ≥ 90%</p>
+          <p v-else class="card-hint">当前数据未返回额度池配额，配额列已隐藏。</p>
         </div>
         <div class="card-tools">
           <span class="badge badge-plain">{{ visible.length }} 位用户</span>
@@ -136,7 +138,7 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
               <th class="num">缓存命中</th>
               <th class="num">合计</th>
               <th class="num">今日</th>
-              <th>配额</th>
+              <th v-if="hasQuotaData">配额</th>
               <th>最后活跃</th>
             </tr>
           </thead>
@@ -155,7 +157,7 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
               <td class="num mono-sm">{{ fmtCompact(row.usage.cacheReadTokens ?? 0) }}</td>
               <td class="num mono-sm">{{ fmtCompact(totalTokensOf(row)) }}</td>
               <td class="num mono-sm">{{ fmtNum(row.today.requests) }}</td>
-              <td>
+              <td v-if="hasQuotaData">
                 <div class="quota-list">
                   <div
                     v-for="[suffix, cell] in quotaCells(row).slice(0, 2)"
@@ -167,9 +169,6 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
                   </div>
                   <span v-if="quotaCells(row).length > 2" class="mono-xs muted">
                     +{{ quotaCells(row).length - 2 }} 个额度池
-                  </span>
-                  <span v-if="quotaCells(row).length === 0" class="mono-xs muted">
-                    未分配额度池
                   </span>
                 </div>
               </td>
