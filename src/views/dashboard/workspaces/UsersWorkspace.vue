@@ -16,12 +16,21 @@ import {
   userDistribution,
 } from '../helpers'
 
-const props = defineProps<{ stats?: StatsPayload; filters: DashboardFilters }>()
+const props = defineProps<{
+  stats?: StatsPayload
+  filters: DashboardFilters
+  userNames?: Record<string, string>
+}>()
 
 const sort = ref<'total' | 'requests' | 'today'>('total')
 const focusOnly = ref(false)
 
-const rows = computed(() => userAggregates(props.stats, props.filters))
+const rows = computed(() =>
+  userAggregates(props.stats, props.filters).map((row) => ({
+    ...row,
+    name: props.userNames?.[row.key] ?? row.name,
+  })),
+)
 
 const sorted = computed(() => {
   const list = [...rows.value]

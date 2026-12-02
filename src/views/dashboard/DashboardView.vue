@@ -7,6 +7,7 @@ import {
   exportFileUrl,
   getExportJobs,
   getExportPeriods,
+  getSettings,
   getStats,
   startExport,
 } from '@/api/endpoints'
@@ -198,9 +199,36 @@ const upstreamHost = computed(() => {
     return upstream
   }
 })
-const userOptions = computed(() =>
-  Object.entries(stats.value?.users ?? {}).map(([key, user]) => ({ key, name: user.name || key })),
-)
+const settingsUsersQuery = useQuery({
+  queryKey: ['dashboard-settings-users'],
+  queryFn: getSettings,
+  staleTime: 60_000,
+})
+
+function maskUserKey(key: string): string {
+  return key.length <= 8 ? `${key}****` : `${key.slice(0, 8)}****`
+}
+
+const userNameMap = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const [raw, user] of Object.entries(settingsUsersQuery.data.value?.globalUsers ?? {})) {
+    map[maskUserKey(raw)] = user.username || raw
+  }
+  return map
+})
+
+const userOptions = computed(() => {
+  const names = new Map<string, string>()
+  for (const [raw, user] of Object.entries(settingsUsersQuery.data.value?.globalUsers ?? {})) {
+    names.set(maskUserKey(raw), user.username || raw)
+  }
+  for (const [key, user] of Object.entries(stats.value?.users ?? {})) {
+    if (!names.has(key)) names.set(key, user.name || key)
+  }
+  return [...names.entries()]
+    .map(([key, name]) => ({ key, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+})
 
 function resetFilters(): void {
   Object.assign(filters, defaultFilters())
@@ -448,12 +476,18 @@ function jobLabel(state: string): string {
     <OverviewWorkspace
       v-if="workspace === 'overview'"
       :stats="stats"
-      :filters="chartFilters"
+      :filters="filters"
+      :effective-filters="chartFilters"
       :refresh-tick="refreshTick"
       :generated-at="generatedAt"
       :export-jobs="exportJobs"
     />
-    <UsersWorkspace v-else-if="workspace === 'users'" :stats="stats" :filters="chartFilters" />
+    <UsersWorkspace
+      v-else-if="workspace === 'users'"
+      :stats="stats"
+      :filters="chartFilters"
+      :user-names="userNameMap"
+    />
     <ClientsWorkspace v-else-if="workspace === 'clients'" :stats="stats" :filters="chartFilters" />
     <DetailWorkspace v-else-if="workspace === 'detail'" :stats="stats" :filters="chartFilters" />
     <ProfilesWorkspace v-else-if="workspace === 'profiles'" :stats="stats" :filters="chartFilters" />

@@ -688,7 +688,21 @@ export function userAggregates(
   filters: DashboardFilters,
 ): UserAggregate[] {
   const visible = visibleUsers(stats, filters)
-  const keys = visible.length > 0 ? visible : userKeyList(stats)
+  const matrix = stats?.userQuotaMatrix?.matrix ?? {}
+  const profileProtocol = new Map(
+    (stats?.profiles ?? []).map((profile) => [profile.suffix, profile.protocol] as const),
+  )
+  const matrixKeys = Object.keys(matrix).filter((key) => {
+    const cells = Object.entries(matrix[key] ?? {}).filter(([, cell]) => cell.limit > 0)
+    if (cells.length === 0) return false
+    if (filters.protocol !== 'all') {
+      return cells.some(([suffix]) => profileProtocol.get(suffix) === filters.protocol)
+    }
+    return true
+  })
+  const keys = [...new Set([...(visible.length > 0 ? visible : userKeyList(stats)), ...matrixKeys])].filter(
+    (key) => filters.user === 'all' || key === filters.user,
+  )
   const today = todayBJ()
   return keys.map((key) => {
     const usage = emptyUsage()

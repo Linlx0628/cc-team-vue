@@ -375,7 +375,7 @@ watch(
 const filters = reactive<AnalysisFilters>({ start: '', end: '', profile: '', protocol: '' })
 
 const usageQuery = useQuery({
-  queryKey: ['my-usage', section, filters.start, filters.end, filters.profile, filters.protocol],
+  queryKey: ['my-usage', vk.value, section, filters.start, filters.end, filters.profile, filters.protocol],
   queryFn: () =>
     getMyUsage({
       section: section.value,
@@ -386,27 +386,27 @@ const usageQuery = useQuery({
       heatmap: section.value === 'overview' ? 1 : 0,
     }),
   enabled: computed(() => Boolean(vk.value)),
-  refetchInterval: computed(() => {
-    if (!vk.value || !pageVisible.value) return false
-    return ['overview', 'points', 'analysis'].includes(section.value) ? 30_000 : false
-  }),
+  refetchOnWindowFocus: true,
+  refetchInterval: computed(() => (vk.value && pageVisible.value ? 15_000 : false)),
 })
 
 /** 概览/点数分区需要额外的点数、加量申请与偏好方案数据（后端分区返回）。 */
 const pointsQuery = useQuery({
-  queryKey: ['my-usage-points-extra'],
+  queryKey: ['my-usage-points-extra', vk.value],
   queryFn: () => getMyUsage({ section: 'points' }),
   enabled: computed(() => Boolean(vk.value) && ['overview', 'points'].includes(section.value)),
+  refetchOnWindowFocus: true,
+  refetchInterval: computed(() => (vk.value && pageVisible.value ? 15_000 : false)),
   staleTime: 30_000,
 })
 const quotaRequestQuery = useQuery({
-  queryKey: ['my-quota-request'],
+  queryKey: ['my-quota-request', vk.value],
   queryFn: () => getQuotaRequestStatus(),
   enabled: computed(() => Boolean(vk.value)),
   staleTime: 30_000,
 })
 const preferredQuery = useQuery({
-  queryKey: ['my-preferred-profile'],
+  queryKey: ['my-preferred-profile', vk.value],
   queryFn: () => getPreferredProfile(),
   enabled: computed(() => Boolean(vk.value) && ['overview', 'points'].includes(section.value)),
   staleTime: 60_000,
@@ -604,6 +604,13 @@ const usage = computed(() => {
 })
 
 const pointsMode = computed(() => Boolean(usage.value?.points?.enabled))
+
+watch(pointsMode, (enabled) => {
+  if (!enabled && section.value === 'points') {
+    void router.replace(sectionTo('overview'))
+  }
+})
+
 
 /** 计费方式确定后，访问不适用于当前模式的 tab（如额度池用户的“点数”）时回到概览。 */
 watch([usage, section], () => {

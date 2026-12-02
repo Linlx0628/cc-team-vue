@@ -248,11 +248,13 @@ async function invalidate(): Promise<void> {
 }
 
 .users-table th:nth-child(1) {
-  width: 236px;
+  width: 340px;
 }
 
 .users-key-cell {
+  position: relative;
   overflow: hidden;
+  padding-right: 30px;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
@@ -265,13 +267,22 @@ async function invalidate(): Promise<void> {
   color: var(--accent);
 }
 .users-key-copy {
-  margin-left: 8px;
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  padding-left: 8px;
+  background: var(--surface);
   font-size: 10px;
   opacity: 0.55;
+  transform: translateY(-50%);
 }
 .users-key-cell:hover .users-key-copy,
 .users-key-cell.is-copied .users-key-copy {
   opacity: 1;
+}
+
+.users-table th:nth-child(2) {
+  width: 220px;
 }
 
 .users-table th:nth-child(3) {

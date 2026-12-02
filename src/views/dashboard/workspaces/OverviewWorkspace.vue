@@ -31,6 +31,7 @@ defineOptions({ name: 'OverviewWorkspace' })
 const props = defineProps<{
   stats?: StatsPayload
   filters: DashboardFilters
+  effectiveFilters?: DashboardFilters
   refreshTick: number
   generatedAt?: string
   'export-jobs'?: unknown
@@ -41,7 +42,49 @@ type ModelDim = 'model' | 'profile' | 'modelProfile'
 const modelDim = ref<ModelDim>('model')
 const pieDim = ref<'user' | 'client'>('user')
 
-const cards = computed(() => summaryCards(props.stats, props.filters))
+const cards = computed(() => summaryCards(props.stats, props.effectiveFilters ?? props.filters))
+
+function shiftDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d) + days * 86_400_000)
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`
+}
+
+const hasCustomRange = computed(() => Boolean(props.filters.start || props.filters.end))
+
+/** KPI 用当前窗口；趋势单独固定近 3 个月，有日期则按日期。 */
+const trendFilters = computed<DashboardFilters>(() => {
+  const today = todayBJ()
+  return hasCustomRange.value
+    ? { ...props.filters, period: 'day' }
+    : { ...props.filters, start: shiftDays(today, -89), end: today, period: 'day' }
+})
+
+/** 方案请求趋势：近 1 个月，有日期则按日期。 */
+const schemeFilters = computed<DashboardFilters>(() => {
+  const today = todayBJ()
+  return hasCustomRange.value
+    ? { ...props.filters, period: 'day' }
+    : { ...props.filters, start: shiftDays(today, -29), end: today, period: 'day' }
+})
+
+/** 用户/模型分布：默认当天，填了日期就按日期范围。 */
+const distributionFilters = computed<DashboardFilters>(() => {
+  const today = todayBJ()
+  return hasCustomRange.value
+    ? { ...props.filters, period: 'day' }
+    : { ...props.filters, start: today, end: today, period: 'day' }
+})
+
+const trendWindowLabel = computed(() =>
+  hasCustomRange.value ? '所选日期范围' : '近 3 个月（每日）',
+)
+const schemeWindowLabel = computed(() =>
+  hasCustomRange.value ? '所选日期范围' : '近 1 个月（每日）',
+)
+const distributionWindowLabel = computed(() =>
+  hasCustomRange.value ? '所选日期范围' : '今日（默认）',
+)
 /** 时间轴标签在窄屏会挤成一团：最多 10 个刻度、水平排布。 */
 function withReadableXAxis(options: ChartOptions): ChartOptions {
   const scales = (options.scales ?? {}) as Record<string, Record<string, unknown>>
@@ -57,26 +100,26 @@ function withReadableXAxis(options: ChartOptions): ChartOptions {
 }
 
 const trend = computed(() => {
-  const chart = trendChart(props.stats, props.filters)
+  const chart = trendChart(props.stats, trendFilters.value)
   return { ...chart, options: withReadableXAxis(chart.options) }
 })
 const profiles = computed(() => {
-  const chart = profileSeries(props.stats, props.filters)
+  const chart = profileSeries(props.stats, schemeFilters.value)
   return { ...chart, options: withReadableXAxis(chart.options) }
 })
 const pieItems = computed(() =>
   pieDim.value === 'client'
-    ? clientDistribution(props.stats, props.filters)
-    : userDistribution(props.stats, props.filters),
+    ? clientDistribution(props.stats, distributionFilters.value)
+    : userDistribution(props.stats, distributionFilters.value),
 )
-const clients = computed(() => clientDistribution(props.stats, props.filters).slice(0, 8))
+const clients = computed(() => clientDistribution(props.stats, distributionFilters.value).slice(0, 8))
 
-/** 与旧版一致：24h 两图只在单日口径下渲染；跨日筛选隐藏并说明原因。 */
+/** 24h 两图固定单日：不填日期默认今天；跨日或单边日期不统计。 */
 const singleDay = computed<string | null>(() => {
-  const { start, end, period } = props.filters
+  const { start, end } = props.filters
   if (start && end) return start === end ? start : null
-  if (start || end) return start || end
-  return period === 'day' ? todayBJ() : null
+  if (start || end) return null
+  return todayBJ()
 })
 
 const hourFilters = computed<DashboardFilters>(() =>
@@ -86,7 +129,7 @@ const hourFilters = computed<DashboardFilters>(() =>
 )
 const hours = computed(() => hourSeries(props.stats, hourFilters.value))
 const hourModels = computed(() => hourModelSeries(props.stats, hourFilters.value))
-const hourEmptyReason = '仅统计单日：选「按日」，或将开始/结束日期设为同一天'
+const hourEmptyReason = '仅统计单日：不填日期默认今天；填写时开始/结束需为同一天'
 
 const pieBasis = computed(() => {
   if (props.filters.metric === 'requests') return '请求数'
@@ -115,8 +158,8 @@ const profileQuery = useQuery({
     'overview-profile-daily-models',
     props.filters.protocol,
     props.filters.profile,
-    props.filters.start,
-    props.filters.end,
+    distributionFilters.value.start,
+    distributionFilters.value.end,
     props.refreshTick,
   ]),
   queryFn: () =>
@@ -124,8 +167,8 @@ const profileQuery = useQuery({
       section: 'profile-daily-models',
       protocol: props.filters.protocol === 'all' ? undefined : props.filters.protocol,
       profile: props.filters.profile === 'all' ? undefined : props.filters.profile,
-      start: props.filters.start || undefined,
-      end: props.filters.end || undefined,
+      start: distributionFilters.value.start || undefined,
+      end: distributionFilters.value.end || undefined,
     }),
   enabled: computed(() => modelDim.value !== 'model'),
   refetchInterval: 30_000,
@@ -153,7 +196,7 @@ interface ModelBucket {
 
 const modelBars = computed<ModelBar[]>(() => {
   if (modelDim.value === 'model') {
-    return modelDistribution(props.stats, props.filters, 'model').map((item) => ({
+    return modelDistribution(props.stats, distributionFilters.value, 'model').map((item) => ({
       key: item.key,
       label: item.label,
       axisLabel: shortAxis(item.label),
@@ -171,7 +214,7 @@ const modelBars = computed<ModelBar[]>(() => {
   for (const [suffix, perDate] of Object.entries(payload.profileDailyModels ?? {})) {
     if (props.filters.profile !== 'all' && suffix !== props.filters.profile) continue
     for (const [date, perModel] of Object.entries(perDate)) {
-      if (!dateInRange(date, props.filters)) continue
+      if (!dateInRange(date, distributionFilters.value)) continue
       const profileName = names.get(suffix) ?? suffix
       for (const [model, row] of Object.entries(perModel)) {
         const bucketKey = modelDim.value === 'profile' ? `p:${suffix}` : `m:${model}\u0000${suffix}`
@@ -315,12 +358,12 @@ const modelDimLabel = computed(() => {
 
 const modelCardSub = computed(() => {
   if (modelDim.value === 'modelProfile') {
-    return `按模型+方案拆分 · 口径：${modelBasis.value} · 同模型同色，tooltip 显示全名（无用户维度）`
+    return `${distributionWindowLabel.value} · 按模型+方案拆分 · 口径：${modelBasis.value} · 同模型同色（无用户维度）`
   }
   if (modelDim.value === 'profile') {
-    return `按方案日表汇总 · 口径：${modelBasis.value} · tooltip 显示全名（无用户维度）`
+    return `${distributionWindowLabel.value} · 按方案汇总 · 口径：${modelBasis.value}（无用户维度）`
   }
-  return `窗口内累加 · 口径：${modelBasis.value} · 按用量降序`
+  return `${distributionWindowLabel.value} · 累加 · 口径：${modelBasis.value} · 按用量降序`
 })
 
 // 图表卡固定高度，避免与同排的分布卡高度不齐；行数超出时 Chart.js 会压缩条形。
@@ -505,7 +548,7 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
       <header class="card-head">
         <div>
           <h2 class="card-title">Token 用量趋势</h2>
-          <p class="card-hint">当前窗口 · 口径：{{ trendBasis }} · 堆叠视图</p>
+          <p class="card-hint">{{ trendWindowLabel }} · 口径：{{ trendBasis }} · 堆叠视图</p>
         </div>
         <span class="badge">{{ filters.metric === 'requests' ? '请求数' : '含缓存' }}</span>
       </header>
@@ -523,7 +566,7 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
         <header class="card-head">
           <div>
             <h2 class="card-title">{{ pieTitle }}</h2>
-            <p class="card-hint">窗口内累加 · 口径：{{ pieBasis }}</p>
+            <p class="card-hint">{{ distributionWindowLabel }} · 累加 · 口径：{{ pieBasis }}</p>
           </div>
           <div class="card-tools">
             <div class="seg" aria-label="用户分布维度">
@@ -691,7 +734,7 @@ const metaUpdatedAt = computed(() => props.generatedAt || '—')
           <div>
             <h2 class="card-title">方案请求情况</h2>
             <p class="card-hint">
-              当前窗口 · 口径：{{ profileBasis }} · 堆叠视图，{{
+              {{ schemeWindowLabel }} · 口径：{{ profileBasis }} · 堆叠视图，{{
                 dominantProfile ? `当前领先：${dominantProfile.label}` : '暂无数据'
               }}
             </p>

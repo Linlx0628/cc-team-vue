@@ -1021,14 +1021,17 @@ table.table {
 
 .quota-track {
   position: relative;
+  display: inline-block;
   width: 92px;
   height: 6px;
   overflow: hidden;
+  vertical-align: middle;
   border-radius: 999px;
   background: #ecece6;
 }
 
 .quota-fill {
+  display: block;
   height: 100%;
   border-radius: 999px;
   background: var(--green);
