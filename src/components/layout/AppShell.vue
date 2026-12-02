@@ -149,12 +149,6 @@ async function handleSignOut(): Promise<void> {
           <span class="crumb">CC-Team AI网关系统 / {{ crumb }}</span>
         </div>
         <div class="topbar-tools">
-          <router-link
-            v-if="route.name !== 'dashboard'"
-            to="/dashboard/overview"
-            class="btn btn-ghost btn-sm"
-            >回到总览</router-link
-          >
           <button class="btn btn-ghost btn-sm" type="button" @click="handleSignOut">
             退出登录
           </button>
