@@ -163,16 +163,6 @@
     </aside>
 
     <main class="settings-main">
-      <header class="settings-head">
-        <div class="toolbar settings-head-tools">
-          <span v-if="updatedAt" class="muted">更新于 {{ updatedAt }}</span>
-          <button class="btn ghost sm" :disabled="settingsQuery.isFetching.value" @click="reload">
-            刷新配置
-          </button>
-          <RouterLink to="/dashboard/overview" class="btn ghost sm">返回总览</RouterLink>
-        </div>
-      </header>
-
       <div v-if="settingsQuery.isPending.value" class="skeleton-block" />
       <div v-else-if="settingsQuery.isError.value" class="notice bad">
         读取设置失败：{{ (settingsQuery.error.value as Error)?.message ?? '未知错误' }}
@@ -271,7 +261,6 @@ import {
 } from '@/api/endpoints'
 import { activeProfile } from '@/api/settings-model'
 import type { Protocol } from '@/api/types'
-import { bjClock } from '@/utils/time'
 import { useUiStore } from '@/stores/ui'
 
 import AppDialog from '@/components/ui/AppDialog.vue'
@@ -340,18 +329,9 @@ function groupArea(title: string): string {
 const protocol = ref<Protocol>('anthropic')
 const creating = ref(false)
 const selectedName = ref('')
-const updatedAt = ref('')
 
 const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: getSettings, staleTime: 15_000 })
 const data = computed(() => settingsQuery.data.value)
-watch(
-  () => settingsQuery.dataUpdatedAt.value,
-  (value) => {
-    if (value) updatedAt.value = bjClock(new Date(value))
-  },
-  { immediate: true },
-)
-
 const view = computed(() => {
   const name = String(route.params.view ?? 'profiles')
   return SETTINGS_NAV.some((item) => item.key === name) ? name : 'profiles'

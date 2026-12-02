@@ -63,7 +63,16 @@ const hotUsers = computed(
 const quotaPoolCount = computed(
   () => new Set(rows.value.flatMap((row) => quotaCells(row).map(([suffix]) => suffix))).size,
 )
-const hasQuotaData = computed(() => rows.value.some((row) => quotaCells(row).length > 0))
+const pools = computed(() => props.stats?.userQuotaMatrix?.pools ?? [])
+const hasPoolColumns = computed(() => pools.value.length > 0)
+
+function poolCell(
+  row: (typeof rows.value)[number],
+  poolKey: string,
+): { pct: number; used: number; limit: number; rate?: number | null } | null {
+  const cell = row.quota[poolKey]
+  return cell && cell.limit > 0 ? cell : null
+}
 
 function quotaCells(
   row: (typeof rows.value)[number],
@@ -128,8 +137,8 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
       <header class="card-head">
         <div>
           <h2 class="card-title">用户用量明细</h2>
-          <p v-if="hasQuotaData" class="card-hint">配额列为各方案 / 额度池占比：绿 &lt; 70%、橙 70–90%、红 ≥ 90%</p>
-          <p v-else class="card-hint">当前数据未返回额度池配额，配额列已隐藏。</p>
+          <p v-if="hasPoolColumns" class="card-hint">额度池列为各池当日占比：绿 &lt; 70%、橙 70–90%、红 ≥ 90%；未配置该池显示 “-”</p>
+          <p v-else class="card-hint">当前没有可显示的额度池。</p>
         </div>
         <div class="card-tools">
           <span class="badge badge-plain">{{ visible.length }} 位用户</span>
@@ -147,7 +156,9 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
               <th class="num">缓存命中</th>
               <th class="num">合计</th>
               <th class="num">今日</th>
-              <th v-if="hasQuotaData">配额</th>
+              <th v-for="pool in pools" :key="pool.key" class="num quota-col" :title="pool.label">
+                {{ pool.label }}
+              </th>
               <th>最后活跃</th>
             </tr>
           </thead>
@@ -166,24 +177,15 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
               <td class="num mono-sm">{{ fmtCompact(row.usage.cacheReadTokens ?? 0) }}</td>
               <td class="num mono-sm">{{ fmtCompact(totalTokensOf(row)) }}</td>
               <td class="num mono-sm">{{ fmtNum(row.today.requests) }}</td>
-              <td v-if="hasQuotaData">
-                <div class="quota-list">
-                  <div
-                    v-for="[suffix, cell] in quotaCells(row).slice(0, 2)"
-                    :key="suffix"
-                    class="quota-line"
-                  >
-                    <span class="mono-xs muted">{{ suffix }}</span>
-                    <QuotaBar
-                      :pct="cell.pct"
-                      :label="suffix"
-                      :detail="`已用 ${fmtCompact(cell.used)} / ${fmtCompact(cell.limit)}`"
-                    />
-                  </div>
-                  <span v-if="quotaCells(row).length > 2" class="mono-xs muted">
-                    +{{ quotaCells(row).length - 2 }} 个额度池
-                  </span>
-                </div>
+              <td v-for="pool in pools" :key="pool.key" class="num quota-col">
+                <QuotaBar
+                  v-if="poolCell(row, pool.key)"
+                  :pct="poolCell(row, pool.key)!.pct"
+                  :label="pool.label"
+                  :width="54"
+                  :title="`${pool.label} · 已用 ${fmtCompact(poolCell(row, pool.key)!.used)} / ${fmtCompact(poolCell(row, pool.key)!.limit)}`"
+                />
+                <span v-else class="muted">-</span>
               </td>
               <td class="small muted nowrap">{{ row.lastActive ? ago(row.lastActive) : '—' }}</td>
             </tr>
@@ -228,17 +230,9 @@ function totalTokensOf(row: (typeof rows.value)[number]): number {
   gap: 6px;
 }
 
-.quota-list {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 150px;
-}
-
-.quota-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.quota-col {
+  min-width: 86px;
+  white-space: nowrap;
 }
 
 .mono-xs {

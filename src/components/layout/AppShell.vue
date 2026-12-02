@@ -6,13 +6,17 @@ import { isMockActive } from '@/api/client'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import ThemePicker from '@/components/ui/ThemePicker.vue'
 import { useSessionStore } from '@/stores/session'
+import { WORKSPACES, workspaceLabel } from '@/views/dashboard/helpers'
 
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 
+const activeWorkspace = computed(() =>
+  route.name === 'dashboard' ? String(route.params.workspace ?? 'overview') : '',
+)
 const crumb = computed(() => {
-  if (route.name === 'dashboard') return '数据看板'
+  if (route.name === 'dashboard') return `数据看板 / ${workspaceLabel(activeWorkspace.value)}`
   if (route.name === 'settings') return '设置'
   if (route.name === 'my-usage') return '我的用量'
   if (route.name === 'setup') return '接入指南'
@@ -38,39 +42,25 @@ async function handleSignOut(): Promise<void> {
         </span>
       </RouterLink>
 
-      <nav class="nav-section area-teal" aria-label="运营">
-        <div class="nav-title">运营</div>
+      <nav class="nav-section area-teal" aria-label="数据看板">
+        <div class="nav-title">数据看板</div>
         <RouterLink
-          to="/dashboard/overview"
-          class="nav-link"
-          :class="{ active: route.name === 'dashboard' }"
+          v-for="item in WORKSPACES"
+          :key="item.key"
+          :to="`/dashboard/${item.key}`"
+          class="nav-link nav-workspace"
+          :class="{ active: activeWorkspace === item.key }"
         >
-          <span class="nav-ico">
-            <svg
-              class="nav-icon"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-            >
-              <path d="M3 3h6v7H3zM11 3h6v4h-6zM11 9h6v8h-6zM3 12h6v5H3z" stroke-linejoin="round" />
-            </svg>
-          </span>
-          <span>数据看板</span>
+          <span class="nav-dot" aria-hidden="true" />
+          <span>{{ item.label }}</span>
         </RouterLink>
         <RouterLink
           to="/settings/profiles"
-          class="nav-link"
+          class="nav-link nav-settings"
           :class="{ active: route.name === 'settings' }"
         >
           <span class="nav-ico">
-            <svg
-              class="nav-icon"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-            >
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M4 6h12M4 10h12M4 14h12" stroke-linecap="round" />
               <circle cx="7" cy="6" r="1.6" fill="var(--surface)" />
               <circle cx="13" cy="10" r="1.6" fill="var(--surface)" />

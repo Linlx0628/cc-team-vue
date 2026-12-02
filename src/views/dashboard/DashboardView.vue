@@ -341,18 +341,6 @@ function jobLabel(state: string): string {
       </div>
     </header>
 
-    <nav class="tabs workspace-tabs" aria-label="数据看板工作区">
-      <RouterLink
-        v-for="item in WORKSPACES"
-        :key="item.key"
-        class="tab"
-        :class="{ 'is-active': workspace === item.key }"
-        :to="`/dashboard/${item.key}`"
-      >
-        {{ item.label }}
-      </RouterLink>
-    </nav>
-
     <section v-if="FILTER_WORKSPACES.has(workspace)" class="card filter-card" aria-label="筛选条件">
       <div class="filter-grid">
         <div class="filter-field filter-field--protocol">
