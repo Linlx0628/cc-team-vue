@@ -5,9 +5,12 @@
  * - 所有请求走同源相对路径（Vite dev 由 proxy 转发到 Go 后端）；
  * - Cookie 会话（tm_token HttpOnly）+ 写请求自动带 X-CSRF-Token（来自 tm_csrf cookie）；
  * - 401 通知应用跳转登录页（成员面 Bearer Key 的 401 不触发跳转）；
- * - 后端未就绪时自动回退到本地 mock（见 src/api/mock），便于前端独立开发与演示：
- *   - VITE_USE_MOCK=1 强制 mock；VITE_USE_MOCK=0 禁用；未设置时真实网络错误才回退。
+ * - 开发环境后端未就绪时自动回退到本地 mock（见 src/api/mock），便于前端独立开发：
+ *   - VITE_USE_MOCK=1 强制 mock；VITE_USE_MOCK=0 禁用；未设置时仅 dev 自动回退。
+ *   - 生产构建绝不自动回退：后端不可达必须暴露错误，避免把演示数据当成真实统计。
  */
+
+import { ref } from 'vue'
 
 import { mockBackend } from './mock'
 
@@ -36,19 +39,20 @@ function mockMode(): MockMode {
   const flag = import.meta.env.VITE_USE_MOCK
   if (flag === '0') return 'off'
   if (flag === '1') return 'on'
-  return 'auto'
+  // 自动回退只允许出现在开发环境；生产必须显式 VITE_USE_MOCK=1 才能演示。
+  return import.meta.env.DEV ? 'auto' : 'off'
 }
 
-let mockActive = mockMode() === 'on'
+const mockActive = ref(mockMode() === 'on')
 let memberKey: string | null = null
 let onUnauthorized: (() => void) | null = null
 
 export function isMockActive(): boolean {
-  return mockActive
+  return mockActive.value
 }
 
 export function enableMock(): void {
-  mockActive = true
+  mockActive.value = true
 }
 
 export function setMemberKey(key: string | null): void {
@@ -207,13 +211,13 @@ async function request<T>(
   }
 
   let response: RawResponse
-  const cacheable = method === 'GET' && !mockActive
+  const cacheable = method === 'GET' && !mockActive.value
   const key = cacheKey(path)
   if (cacheable) {
     const hit = getCache.get(key)
     if (hit) headers.set('If-None-Match', hit.etag)
   }
-  if (mockActive) {
+  if (mockActive.value) {
     response = await callMock(method, path, body, headers)
   } else {
     try {
@@ -221,8 +225,8 @@ async function request<T>(
     } catch (error) {
       if (mockMode() === 'off') throw error
       // 真实后端不可达（网络错误 / dev proxy 502）：回退 mock，并在控制台提示一次。
-      if (!mockActive) {
-        mockActive = true
+      if (!mockActive.value) {
+        mockActive.value = true
         console.info('[cc-team] 后端不可达，已切换到本地演示数据（mock）。')
       }
       response = await callMock(method, path, body, headers)

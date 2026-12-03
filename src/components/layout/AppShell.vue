@@ -144,6 +144,10 @@ async function handleSignOut(): Promise<void> {
     </aside>
 
     <main class="main">
+      <div v-if="isMockActive()" class="mock-banner">
+        <strong>演示数据</strong>
+        <span>当前为演示模式，显示的是浏览器内模拟的用户与统计，不是真实数据库内容。关闭演示模式或刷新页面后恢复。</span>
+      </div>
       <header class="topbar">
         <div class="page-title">
           <span class="crumb">CC-Team AI网关系统 / {{ crumb }}</span>
