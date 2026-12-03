@@ -31,7 +31,10 @@
           </div>
           <div class="card-hint">
             {{ pool.label || '未设置显示名' }} · {{ pool.profiles?.length ?? 0 }} 个方案引用 ·
-            {{ poolMemberRows(pool.name).length }} 名成员
+            {{ quotaMemberCount(pool.name) }} 名参与额度池
+            <template v-if="pointsMemberCount(pool.name)">
+              · {{ pointsMemberCount(pool.name) }} 名点数计费不计入
+            </template>
           </div>
         </div>
         <div class="card-tools">
@@ -62,12 +65,14 @@
         <div class="sub-head">
           <div>
             <div class="sub-title">成员限额</div>
-            <div class="card-hint">成员限额 0 表示继承全池限额；移出成员需保存后才生效。</div>
+            <div class="card-hint">
+              成员限额 0 表示继承全池限额；点数计费成员不参与额度池，输入已停用。
+            </div>
           </div>
           <div class="card-tools add-member">
             <select v-model="addMemberUser[pool.name]" class="select input-sm">
               <option value="">选择成员</option>
-              <option v-for="user in users" :key="user.key" :value="user.key">
+              <option v-for="user in addableUsers" :key="user.key" :value="user.key">
                 {{ user.username }} · {{ user.key }}
               </option>
             </select>
@@ -90,10 +95,15 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(member, index) in poolMemberRows(pool.name)" :key="member.userKey">
+              <tr
+                v-for="(member, index) in poolMemberRows(pool.name)"
+                :key="member.userKey"
+                :class="{ 'member-points': member.pointsMode }"
+              >
                 <td class="member-cell">
                   <span class="member-name">{{ member.username }}</span>
                   <span class="mono-sm member-key">{{ member.userKey }}</span>
+                  <span v-if="member.pointsMode" class="badge badge-plain points-badge">点数计费</span>
                 </td>
                 <td class="num">
                   <input
@@ -102,7 +112,9 @@
                     class="input input-sm num"
                     min="0"
                     step="1000"
-                    placeholder="0 = 继承全池"
+                    :disabled="member.pointsMode"
+                    :title="member.pointsMode ? '该成员已启用点数计费，不参与额度池' : undefined"
+                    :placeholder="member.pointsMode ? '点数计费' : '0 = 继承全池'"
                     @change="setMemberLimit(pool.name, member.userKey, member.limit)"
                   />
                 </td>
@@ -136,7 +148,7 @@
           <select v-model="opUser[pool.name]" class="select input-sm op-user">
             <option value="">选择成员</option>
             <option
-              v-for="member in poolMemberRows(pool.name)"
+              v-for="member in eligiblePoolMembers(pool.name)"
               :key="member.userKey"
               :value="member.userKey"
             >
@@ -187,7 +199,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
 import { createQuotaPool, deleteQuotaPool, saveQuotaDailyOp, saveQuotaPool } from '@/api/endpoints'
@@ -202,6 +214,7 @@ const ui = useUiStore()
 
 const pools = ref<SettingsQuotaPool[]>([])
 const users = ref<{ key: string; username: string; disabled: boolean }[]>([])
+const addableUsers = computed(() => users.value.filter((user) => !isPointsMode(user.key)))
 const addMemberUser = reactive<Record<string, string>>({})
 const message = ref('')
 const opUser = reactive<Record<string, string>>({})
@@ -213,25 +226,47 @@ const opTone = reactive<Record<string, 'ok' | 'warn' | 'bad'>>({})
 watch(
   () => props.view,
   () => {
-    pools.value = quotaPoolList(props.view).map((pool) => ({
-      ...pool,
-      users: { ...(pool.users ?? {}) },
-    }))
+    pools.value = quotaPoolList(props.view).map((pool) => {
+      const users = { ...(pool.users ?? {}) }
+      // 点数计费成员不参与额度池，加载时把旧限额归零，避免保存时继续下发。
+      for (const key of Object.keys(users)) {
+        if (isPointsMode(key)) users[key] = { dailyTokenLimit: 0 }
+      }
+      return { ...pool, users }
+    })
     users.value = globalUserOptions(props.view)
   },
   { immediate: true },
 )
 
-function poolMemberRows(poolName: string): { userKey: string; username: string; limit: number }[] {
+function isPointsMode(userKey: string): boolean {
+  return Boolean(props.view.pointBudgets?.[userKey]?.enabled)
+}
+
+function poolMemberRows(
+  poolName: string,
+): { userKey: string; username: string; limit: number; pointsMode: boolean }[] {
   const pool = pools.value.find((item) => item.name === poolName)
   if (!pool) return []
   const limits = pool.users ?? {}
-  const rows = Object.entries(limits).map(([userKey, value]) => ({
+  return Object.entries(limits).map(([userKey, value]) => ({
     userKey,
     username: users.value.find((user) => user.key === userKey)?.username ?? userKey,
-    limit: value.dailyTokenLimit ?? 0,
+    limit: isPointsMode(userKey) ? 0 : (value.dailyTokenLimit ?? 0),
+    pointsMode: isPointsMode(userKey),
   }))
-  return rows
+}
+
+function eligiblePoolMembers(poolName: string) {
+  return poolMemberRows(poolName).filter((member) => !member.pointsMode)
+}
+
+function quotaMemberCount(poolName: string): number {
+  return poolMemberRows(poolName).filter((member) => !member.pointsMode).length
+}
+
+function pointsMemberCount(poolName: string): number {
+  return poolMemberRows(poolName).filter((member) => member.pointsMode).length
 }
 
 async function savePool(pool: SettingsQuotaPool): Promise<void> {
@@ -274,6 +309,7 @@ async function removePool(pool: SettingsQuotaPool): Promise<void> {
 }
 
 function setMemberLimit(poolName: string, userKey: string, limit: number): void {
+  if (isPointsMode(userKey)) return
   const pool = pools.value.find((item) => item.name === poolName)
   if (!pool) return
   pool.users = { ...(pool.users ?? {}), [userKey]: { dailyTokenLimit: Number(limit) || 0 } }
@@ -436,6 +472,15 @@ async function resetToday(pool: SettingsQuotaPool): Promise<void> {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.points-badge {
+  margin-left: 2px;
+  flex: none;
+}
+
+.member-points td {
+  color: var(--dim2);
 }
 
 .col-limit {
