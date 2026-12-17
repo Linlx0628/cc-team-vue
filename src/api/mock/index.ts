@@ -1175,10 +1175,27 @@ export class MockBackend {
         const index = rows.findIndex((row) => String(row.id) === beforeId)
         rows = index >= 0 ? rows.slice(index + 1) : rows
       }
+      const billingMode = state.config.pointBudgets[user.key]?.enabled ? 'points' : 'quota'
+      const summary = rows.reduce(
+        (acc, row) => ({
+          points: acc.points + (row.points ?? 0),
+          billingWeightedTokens: acc.billingWeightedTokens + (row.billingWeightedTokens ?? 0),
+          requests: acc.requests + 1,
+          inputTokens: acc.inputTokens + (row.inputTokens ?? 0),
+          outputTokens: acc.outputTokens + (row.outputTokens ?? 0),
+        }),
+        { points: 0, billingWeightedTokens: 0, requests: 0, inputTokens: 0, outputTokens: 0 },
+      )
       return ok({
         items: rows.slice(0, limit),
         cursor: rows[limit]?.id ?? null,
         hasMore: rows.length > limit,
+        enabled: true,
+        billingMode,
+        total: rows.length,
+        summary,
+        retentionDays: 90,
+        range: { start: date, end: date },
       })
     }
     if (pathname === '/api/my-activity') {

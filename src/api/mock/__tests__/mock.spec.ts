@@ -65,7 +65,18 @@ describe('mock 后端覆盖主要契约', () => {
       authorization: `Bearer ${DEMO_KEY}`,
     })
     expect(requests.status).toBe(200)
-    expect((requests.body as { items: unknown[] }).items.length).toBe(5)
+    const requestBody = requests.body as {
+      items: Array<{ reasoningEffort?: string }>
+      enabled?: boolean
+      billingMode?: string
+      summary?: { requests?: number; inputTokens?: number; outputTokens?: number }
+    }
+    expect(requestBody.items.length).toBe(5)
+    expect(requestBody.enabled).toBe(true)
+    expect(['points', 'quota']).toContain(requestBody.billingMode)
+    expect(requestBody.summary?.requests).toBeGreaterThan(0)
+    expect(requestBody.summary?.inputTokens).toBeGreaterThan(0)
+    expect(requestBody.items[0].reasoningEffort).toBeTruthy()
 
     const checkin = call('POST', '/api/checkin', undefined, { authorization: `Bearer ${DEMO_KEY}` })
     expect(checkin.status).toBe(200)

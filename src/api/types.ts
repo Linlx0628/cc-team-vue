@@ -1983,6 +1983,8 @@ export interface MyRequestRow {
   pointRate?: number
   points?: number
   durationMs?: number
+  reasoningEffort?: string
+  pointsMode?: boolean
   status?: string
   statusCode?: number
 }
@@ -1992,9 +1994,16 @@ export interface MyRequestsResponse {
   cursor?: string | null
   hasMore?: boolean
   total?: number
-  /** false = 当前为额度池模式，请求明细只在点数模式记录 */
+  /** 两种计费模式都会记录请求；保留供旧服务端兼容 */
   enabled?: boolean
-  summary?: { points?: number; billingWeightedTokens?: number; requests?: number }
+  billingMode?: 'points' | 'quota' | string
+  summary?: {
+    points?: number
+    billingWeightedTokens?: number
+    requests?: number
+    inputTokens?: number
+    outputTokens?: number
+  }
   retentionDays?: number
   range?: { start?: string; end?: string }
 }

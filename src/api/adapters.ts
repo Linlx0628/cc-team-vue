@@ -817,6 +817,8 @@ export function adaptMyRequests(rawValue: unknown): MyRequestsResponse {
     pointRate: n(row.pointRate),
     points: n(row.points),
     durationMs: n(row.durationMs) || undefined,
+    reasoningEffort: s(row.reasoningEffort) || undefined,
+    pointsMode: row.pointsMode === undefined ? undefined : Boolean(row.pointsMode),
     status: s(row.status) || undefined,
   }))
   const cursor = raw.nextBeforeId
@@ -828,10 +830,13 @@ export function adaptMyRequests(rawValue: unknown): MyRequestsResponse {
     hasMore: Boolean(raw.hasMore),
     total: n(raw.total),
     enabled: raw.enabled === undefined ? undefined : Boolean(raw.enabled),
+    billingMode: s(raw.billingMode) || undefined,
     summary: {
       points: n(summary.points),
       billingWeightedTokens: n(summary.billingWeightedTokens),
       requests: n(summary.requests),
+      inputTokens: n(summary.inputTokens),
+      outputTokens: n(summary.outputTokens),
     },
     retentionDays: n(raw.retentionDays) || undefined,
     range: {

@@ -910,8 +910,13 @@ export function buildMyRequests(
       outputTokens: ri(120, 6_800),
       cacheReadTokens: ri(0, 60_000),
       cacheCreationTokens: ri(0, 9_000),
+      weightedTokens: 0,
+      billingWeightedTokens: Math.round((ri(800, 42_000) + ri(120, 6_800)) * 10.2),
+      pointRate: 1,
       points: Math.round(rand() * 600) / 100,
       durationMs: ri(1_200, 92_000),
+      reasoningEffort: pick(['low', 'medium', 'high', 'xhigh', 'max']),
+      pointsMode: true,
       status: rand() > 0.96 ? 'error' : 'ok',
       statusCode: rand() > 0.96 ? 502 : 200,
     })

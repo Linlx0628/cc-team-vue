@@ -55,6 +55,7 @@ export const router = createRouter({
       path: '/usage/:vk/:section?',
       name: 'usage-legacy',
       component: () => import('@/views/my-usage/MyUsageView.vue'),
+      meta: { public: true, layout: 'plain', title: '我的用量' },
     },
     {
       path: '/403',
