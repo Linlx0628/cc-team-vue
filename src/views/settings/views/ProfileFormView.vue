@@ -734,10 +734,34 @@ const unpricedModels = computed(() => {
   return allowedModels.value.filter((model) => !priced.has(model))
 })
 
+// 表单快照：reset() 之后立刻记一份，用来判断用户有没有未保存的改动。
+let baseline = ''
+function snapshot(): string {
+  try {
+    return JSON.stringify(buildProfile())
+  } catch {
+    return ''
+  }
+}
+
 watch(
-  () => [props.profileName, props.creating, props.view] as const,
+  () => [props.profileName, props.creating] as const,
   () => reset(),
   { immediate: true },
+)
+
+// 设置数据刷新（保存后回读、窗口聚焦重拉、定时刷新）时：表单没动过就用新数据
+// 覆盖；有未保存改动则保留用户正在编辑的内容，避免后台刷新把输入冲掉。
+watch(
+  () => props.view,
+  () => {
+    if (props.creating || snapshot() === baseline) {
+      reset()
+      return
+    }
+    // 正在编辑的方案已被删除/重命名：只能重置到新的选中项。
+    if (!findProfile(props.view, props.profileName)) reset()
+  },
 )
 
 function reset(): void {
@@ -780,6 +804,7 @@ function reset(): void {
   }))
   originalMemberKeys.value = memberList.value.map((row) => row.userKey.trim()).filter(Boolean)
   message.value = ''
+  baseline = snapshot()
 }
 
 const quickAliases = ['jx-fable', 'jx-opus', 'jx-haiku', 'jx-sonnet']
@@ -918,6 +943,7 @@ async function save(makeDefault: boolean): Promise<void> {
     }
     queryClient.setQueryData(['settings'], fresh)
     ui.toast(`方案「${profile.name}」已保存`)
+    baseline = snapshot()
     emit('saved')
     emit('select', profile.name)
   } catch (err) {

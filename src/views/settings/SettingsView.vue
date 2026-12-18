@@ -176,7 +176,7 @@
           :creating="creating"
           @saved="onSaved"
           @cancel="creating = false"
-          @select="onSaved"
+          @select="onSelect"
         />
         <QuotaPoolsView v-else-if="view === 'quota-pools'" :view="data" @saved="onSaved" />
         <PointBudgetsView v-else-if="view === 'point-budgets'" :view="data" @saved="onSaved" />
@@ -407,10 +407,6 @@ async function saveGroup(): Promise<void> {
   }
 }
 
-function profileNames(): string[] {
-  return protocolProfiles.value.map((item) => item.name)
-}
-
 function selectProtocol(next: Protocol): void {
   protocol.value = next
   creating.value = false
@@ -482,17 +478,36 @@ function onSaved(): void {
   void reload()
 }
 
+/** 表单保存/重命名后点名要继续停留在哪个方案上。 */
+function onSelect(name: string): void {
+  if (name) selectedName.value = name
+  onSaved()
+}
+
+// 只在首次拿到设置时用「当前方案」推断协议页签；之后不再跟着后台刷新
+// 把协议切回 activeProfile 所在的那一侧（否则保存/定时刷新会把用户正在编辑的
+// 方案重置成另一侧协议的第一个方案）。
+const protocolInitialized = ref(false)
 watch(
   data,
   (value) => {
     if (!value) return
-    const profile = activeProfile(value)
-    if (profile?.protocol === 'responses') protocol.value = 'responses'
-    if (!selectedName.value) {
-      selectedName.value = profile?.name ?? profileNames()[0] ?? ''
+    if (!protocolInitialized.value) {
+      protocolInitialized.value = true
+      if (route.query.protocol !== 'responses' && route.query.protocol !== 'anthropic') {
+        const active = activeProfile(value)
+        if (active?.protocol === 'responses') protocol.value = 'responses'
+      }
     }
-    if (selectedName.value && !profileNames().includes(selectedName.value)) {
-      selectedName.value = profileNames()[0] ?? ''
+    if (!selectedName.value) {
+      selectedName.value =
+        protocolProfiles.value[0]?.name ?? activeProfile(value)?.name ?? ''
+    }
+    // 仅当所选方案真的不存在了（被删除/重命名）才回退；协议页签切换造成的
+    // "不在当前列表里"不算，用户切回去时仍保留选择。
+    const stillExists = (value.profiles ?? []).some((item) => item.name === selectedName.value)
+    if (selectedName.value && !stillExists) {
+      selectedName.value = protocolProfiles.value[0]?.name ?? ''
     }
   },
   { immediate: true },
