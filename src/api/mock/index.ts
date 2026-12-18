@@ -1528,6 +1528,15 @@ export class MockBackend {
         offPeak: 0.5,
         pointPeak: 1.5,
         pointOffPeak: 0.8,
+        modelRates:
+          index === 0
+            ? [
+                { model: 'glm-4.6', peak: 1.2, offPeak: 0.6 },
+                { model: 'glm-4.5-air', peak: 0.5, offPeak: 0.3 },
+              ]
+            : undefined,
+        pointDefault: { peak: 1.5, offPeak: 0.8, set: true },
+        pointCap: index === 0 ? ({ scope: 'user', points: 500, period: 'week' } as const) : undefined,
         cacheReadQuotaRate: 0.1,
         limit: 2_000_000,
         userLimit: index === 0 ? 1_000_000 : 0,

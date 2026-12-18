@@ -23,6 +23,7 @@ import type {
   MyPointStats,
   MyPointsInfo,
   MyPreferredPlan,
+  PointModelRate,
   MyPreferredProfiles,
   MyProductionProfile,
   MyProductionTotals,
@@ -1196,6 +1197,24 @@ function adaptPlan(value: unknown): MyPreferredPlan | null {
   if (n(raw.offPeak) > 0) plan.offPeak = n(raw.offPeak)
   if (n(raw.pointPeak) > 0) plan.pointPeak = n(raw.pointPeak)
   if (n(raw.pointOffPeak) > 0) plan.pointOffPeak = n(raw.pointOffPeak)
+  if (Array.isArray(raw.modelRates)) {
+    const rates: PointModelRate[] = []
+    for (const item of raw.modelRates) {
+      const r = rec(item)
+      const model = s(r.model)
+      if (model) rates.push({ model, peak: n(r.peak, 1), offPeak: n(r.offPeak, 1) })
+    }
+    if (rates.length > 0) plan.modelRates = rates
+  }
+  const pointDefault = rec(raw.pointDefault)
+  if (pointDefault && Boolean(pointDefault.set)) {
+    plan.pointDefault = { peak: n(pointDefault.peak, 1), offPeak: n(pointDefault.offPeak, 1), set: true }
+  }
+  const pointCap = rec(raw.pointCap)
+  const capScope = pointCap.scope
+  if (capScope === 'user' || capScope === 'total') {
+    plan.pointCap = { scope: capScope, points: n(pointCap.points), period: s(pointCap.period, 'month') }
+  }
   if (raw.cacheReadQuotaRate !== undefined) plan.cacheReadQuotaRate = n(raw.cacheReadQuotaRate)
   if (raw.inPeak !== undefined) plan.inPeak = Boolean(raw.inPeak)
   if (raw.isDefault !== undefined) plan.isDefault = Boolean(raw.isDefault)

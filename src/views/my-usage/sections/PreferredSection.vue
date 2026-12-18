@@ -62,7 +62,7 @@
                   </span>
                   <span v-if="plan.inPeak" class="badge badge-warn">高峰</span>
                 </div>
-                <div v-if="plan.quotaPoolLabel" class="small muted">
+                <div v-if="plan.quotaPoolLabel && !pointsMode" class="small muted">
                   额度池：{{ plan.quotaPoolLabel }}
                 </div>
                 <div v-if="planBlocked(plan)" class="small muted">
@@ -99,9 +99,19 @@
                 </div>
               </td>
               <td class="num small">
-                <span>峰 ×{{ fmtRate(ratePair(plan).peak) }}</span>
-                <span class="muted"> · </span>
-                <span>谷 ×{{ fmtRate(ratePair(plan).off) }}</span>
+                <template v-if="pointsMode">
+                  <div v-for="line in pointRateLines(plan)" :key="line.model" class="pref-rate">
+                    <span :class="line.model ? 'mono-sm' : 'muted'">{{ line.model || '其他模型' }}</span>
+                    <span :class="{ 'pref-rate-now': plan.inPeak === true }">峰 ×{{ fmtRate(line.peak) }}</span>
+                    <span :class="{ 'pref-rate-now': plan.inPeak === false }">谷 ×{{ fmtRate(line.off) }}</span>
+                  </div>
+                  <span v-if="pointRateLines(plan).length === 0" title="未设置点数倍率，按 ×1 计">—</span>
+                </template>
+                <template v-else>
+                  <span>峰 ×{{ fmtRate(ratePair(plan).peak) }}</span>
+                  <span class="muted"> · </span>
+                  <span>谷 ×{{ fmtRate(ratePair(plan).off) }}</span>
+                </template>
               </td>
               <td>
                 <span :class="['badge', plan.pointsEligible ? 'badge-info' : 'badge-plain']">
@@ -145,6 +155,7 @@ import { setMyPreferredProfile } from '@/api/endpoints'
 import type { MyPreferredPlan, MyPreferredProfiles, Protocol } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
 import { copyText } from '@/utils/browser'
+import { periodLabel } from '@/views/settings/helpers'
 import { fmtTokens } from '../helpers'
 
 const props = defineProps<{
@@ -222,16 +233,22 @@ function directHint(plan: MyPreferredPlan): string {
 }
 
 function ratePair(plan: MyPreferredPlan): { peak: number; off: number } {
-  if (props.pointsMode) {
-    return {
-      peak: Number(plan.pointPeak ?? plan.peak ?? 1),
-      off: Number(plan.pointOffPeak ?? plan.offPeak ?? 1),
-    }
-  }
   return {
     peak: Number(plan.peak ?? 1),
     off: Number(plan.offPeak ?? 1),
   }
+}
+
+/** 点数模式下要展示的倍率行：模型级优先（与计费口径一致），方案级默认只管未单独配置的模型。 */
+function pointRateLines(plan: MyPreferredPlan): { model: string; peak: number; off: number }[] {
+  const lines = (plan.modelRates ?? []).map((rate) => ({
+    model: rate.model,
+    peak: Number(rate.peak ?? 1),
+    off: Number(rate.offPeak ?? 1),
+  }))
+  const def = plan.pointDefault
+  if (def?.set) lines.push({ model: '', peak: Number(def.peak ?? 1), off: Number(def.offPeak ?? 1) })
+  return lines
 }
 
 function fmtRate(value: number): string {
@@ -239,7 +256,19 @@ function fmtRate(value: number): string {
   return (Math.round(num * 100) / 100).toFixed(2)
 }
 
+/**
+ * 限额列。额度池模式沿用池 / 个人日限额；点数模式对成员不执行池限额，
+ * 只展示对该成员真正生效的方案点数上限（个人上限优先于方案总上限）。
+ */
 function limitLabel(plan: MyPreferredPlan): string {
+  if (props.pointsMode) {
+    const cap = plan.pointCap
+    if (cap && cap.points > 0) {
+      const period = periodLabel(cap.period).replace(/^每/, '')
+      return `${Math.round(cap.points)} 点/${period} · ${cap.scope === 'user' ? '个人' : '方案'}`
+    }
+    return '不限'
+  }
   if (plan.userLimit && plan.userLimit > 0) return `${fmtTokens(plan.userLimit)}/天 · 个人`
   if (plan.limit && plan.limit > 0) return `${fmtTokens(plan.limit)}/天 · 池`
   return '不限'
@@ -336,5 +365,22 @@ async function choose(protocol: Protocol, suffix: string): Promise<void> {
   color: var(--muted, #6b7280);
   cursor: default;
   text-decoration: line-through;
+}
+
+.pref-rate {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.pref-rate + .pref-rate {
+  margin-top: 2px;
+}
+
+/* 当前所处时段（峰 / 谷）的那一侧加粗，另一侧弱化。 */
+.pref-rate-now {
+  color: var(--accent, #2f6e50);
+  font-weight: 600;
 }
 </style>

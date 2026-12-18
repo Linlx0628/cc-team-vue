@@ -1737,6 +1737,13 @@ export interface PreferredProfileInfo {
   reason?: string
 }
 
+/** 首选方案里的一个模型级点数倍率。 */
+export interface PointModelRate {
+  model: string
+  peak: number
+  offPeak: number
+}
+
 /** 首选方案下拉的一个选项（后端 plans 明细）。 */
 export interface MyPreferredPlan extends PreferredProfileInfo {
   protocol?: Protocol
@@ -1749,6 +1756,12 @@ export interface MyPreferredPlan extends PreferredProfileInfo {
   offPeak?: number
   pointPeak?: number
   pointOffPeak?: number
+  /** 点数模式：按模型的峰/谷点数倍率，口径与计费一致（配置了模型级就整体生效，未配置的一侧为 ×1） */
+  modelRates?: PointModelRate[]
+  /** 点数模式：方案级默认倍率，只对没有模型级配置的模型生效 */
+  pointDefault?: { peak: number; offPeak: number; set: boolean }
+  /** 点数模式：对该成员真正生效的方案点数上限（额度池限额对点数成员无效，后端不再下发） */
+  pointCap?: { scope: 'user' | 'total'; points: number; period: string }
   cacheReadQuotaRate?: number
   /** 额度池上限（Token） */
   limit?: number
